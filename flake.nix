@@ -53,7 +53,7 @@
 
         viteShim = pkgs.writeShellApplication {
           name = "vite";
-          runtimeInputs = [ pkgs.nodejs_24 ];
+          runtimeInputs = [ pkgs.nodejs_26 ];
           text = ''
             set -euo pipefail
             if [ -x "$PWD/node_modules/.bin/vite" ]; then
@@ -68,7 +68,7 @@
 
         frontendToolchain =
           (with pkgs; [
-            nodejs_24
+            nodejs_26
             pnpm
             corepack
           ]) ++ [ viteShim ];
@@ -99,12 +99,12 @@
 
         mkdocs-llmstxt = py.buildPythonPackage rec {
           pname = "mkdocs-llmstxt";
-          version = "0.5.0";
+          version = "0.5.1";
           pyproject = true;
           src = pkgs.fetchPypi {
             pname = "mkdocs_llmstxt";
             inherit version;
-            hash = "sha256-svqebWjfQddGfpSKR0VyW2yZQ0o2s2IEhX29e7Pf4EE=";
+            hash = "sha256-yJCzr0qdDa0VW9yozGMsd42TQOe51IAULyan6jihCGI=";
           };
           build-system = [ py.pdm-backend ];
           dependencies = [

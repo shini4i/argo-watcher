@@ -226,4 +226,61 @@ describe('useAppSummaries', () => {
 
     expect(result.current.range.start).toBe(nowSeconds - WINDOW_SECONDS['30d']);
   });
+
+  it('reports a manual refetch over rows on screen as a refresh', async () => {
+    httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
+    const { result } = renderHook(() => useAppSummaries('24h'));
+    await waitFor(() => expect(result.current.apps).toHaveLength(1));
+
+    let release: (value: unknown) => void = () => {};
+    httpClient.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    act(() => {
+      result.current.refetch();
+    });
+
+    expect(result.current.isRefreshing).toBe(true);
+    expect(result.current.isPending).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.apps.map(app => app.app)).toEqual(['checkout']);
+
+    await act(async () => {
+      release({ data: { apps: [{ app: 'payments' }], total_apps: 1 }, status: 200, headers: {} });
+    });
+
+    expect(result.current.isRefreshing).toBe(false);
+    expect(result.current.apps.map(app => app.app)).toEqual(['payments']);
+  });
+
+  // Returning to a window must start a fresh request, not match the answer it
+  // got before the detour, or the refetch runs without a refresh indicator.
+  it('reports a refresh when the window returns before the detour answers', async () => {
+    httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
+    const { result, rerender } = renderHook(
+      ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
+      { initialProps: { w: '24h' as '24h' | '30d' } },
+    );
+    await waitFor(() => expect(result.current.apps).toHaveLength(1));
+
+    httpClient.mockImplementation(() => new Promise(() => {}));
+    rerender({ w: '30d' });
+    rerender({ w: '24h' });
+
+    await waitFor(() => expect(httpClient).toHaveBeenCalledTimes(3));
+    expect(result.current.isRefreshing).toBe(true);
+  });
+
+  it('keeps the previous range when the next window fails', async () => {
+    httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
+    const { result, rerender } = renderHook(
+      ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
+      { initialProps: { w: '24h' as '24h' | '30d' } },
+    );
+    await waitFor(() => expect(result.current.apps).toHaveLength(1));
+
+    httpClient.mockImplementation(() => Promise.reject(new Error('network down')));
+    rerender({ w: '30d' });
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.range.start).toBe(Math.floor(NOW_MS / 1000) - WINDOW_SECONDS['24h']);
+  });
 });

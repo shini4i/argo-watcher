@@ -344,6 +344,15 @@ override_param() {
   return
 }
 
+# known_hosts_lines <host>: turn the host public keys on stdin, one per line, into
+# known_hosts lines pinned to <host>. Blank lines are dropped, so empty input yields
+# nothing and the caller's emptiness check still fires.
+known_hosts_lines() {
+  local host="$1"
+  awk -v host="$host" 'NF { print host, $0 }'
+  return
+}
+
 # other_tag <app>: echo a pullable tag DIFFERENT from the one <app> currently runs,
 # so deploying it forces a real write-back. An unchanged tag is byte-compared and
 # skipped (#472), which would make a write-back assertion pass vacuously — and

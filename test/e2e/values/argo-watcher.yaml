@@ -30,7 +30,7 @@ argo:
 updater:
   sshSecretName: argo-watcher-ssh       # holds sshPrivateKey
   sshKey: sshPrivateKey
-  knownHostsConfigMap: e2e-ssh-known-hosts   # holds the gitea-ssh host key
+  knownHostsConfigMap: e2e-ssh-known-hosts   # holds the gitea-ssh host keys
   knownHostsKey: ssh_known_hosts
 
 # Base lab runs single-replica, in-memory state — enough to exercise the real

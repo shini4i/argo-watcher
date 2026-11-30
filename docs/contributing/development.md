@@ -5,7 +5,7 @@ Setting up a local environment. What a change must satisfy before it can be merg
 ## Prerequisites
 
 - **Go** — the version in `go.mod` is authoritative
-- **Node.js 24+** for the frontend
+- **Node.js 26+** for the frontend
 - **Docker** and Docker Compose
 - **[Task](https://taskfile.dev/)** — every automation lives in `Taskfile.yml`
 - **[pre-commit](https://pre-commit.com/)** — `pre-commit install`

@@ -3,7 +3,7 @@
 #   1. create org `e2e` + public repo `gitops`, push the fixture chart (HTTP)
 #   2. generate an SSH keypair; register the public key as a write deploy key
 #   3. store the private key in Secret argo-watcher/argo-watcher-ssh
-#   4. capture Gitea's SSH host key into ConfigMap argo-watcher/e2e-ssh-known-hosts
+#   4. capture Gitea's SSH host keys into ConfigMap argo-watcher/e2e-ssh-known-hosts
 #
 # Argo reads the repo over HTTP (public, no creds); argo-watcher writes back over
 # SSH with the deploy key. Idempotent: safe to re-run.
@@ -84,14 +84,15 @@ kubectl -n "$NS_AW" create secret generic argo-watcher-ssh \
   --from-file=sshPrivateKey="${work}/id_rsa" \
   --dry-run=client -o yaml | kubectl apply -f -
 
-# Read Gitea's SSH host public key straight from the pod (its built-in Go SSH
-# server does not answer ssh-keyscan cleanly from outside the cluster). The key is
-# per-server, so we prefix it with the in-cluster hostname argo-watcher uses.
+# Read Gitea's SSH host keys from the pod (its Go SSH server does not answer ssh-keyscan
+# cleanly from outside the cluster). Gitea serves one key per type and the client may
+# negotiate any of them, so all are pinned under the in-cluster hostname argo-watcher uses.
 gitea_pod="$(kubectl -n "$NS_GITEA" get pod -l app.kubernetes.io/name=gitea -o name | head -1)"
-hostkey="$(kubectl -n "$NS_GITEA" exec "$gitea_pod" -- cat /data/ssh/gitea.rsa.pub)"
-[[ -n "$hostkey" ]] || die "failed to read gitea host key"
+hostkeys="$(kubectl -n "$NS_GITEA" exec "$gitea_pod" -- sh -c 'cat /data/ssh/gitea.*.pub')"
+[[ -n "$hostkeys" ]] || die "failed to read gitea host keys"
+known_hosts="$(printf '%s\n' "$hostkeys" | known_hosts_lines "$SSH_HOST")"
 kubectl -n "$NS_AW" create configmap e2e-ssh-known-hosts \
-  --from-literal=ssh_known_hosts="${SSH_HOST} ${hostkey}" \
+  --from-literal=ssh_known_hosts="$known_hosts" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 echo "seeded ${GITEA_ORG}/${GITEA_REPO}, deploy key + ssh secret + known-hosts ready"

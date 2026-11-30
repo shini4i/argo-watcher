@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18.6
+    image: postgres:18.7
     restart: always
     environment:
       POSTGRES_USER: watcher
@@ -16,7 +16,7 @@ services:
     ports:
       - "5432:5432"
   migrations:
-    image: migrate/migrate:v4.19.1
+    image: migrate/migrate:v4.20.1
     command: -path=/migrations/ -database postgres://watcher:watcher@postgres:5432/watcher?sslmode=disable up
     volumes:
       - ./db/migrations:/migrations
@@ -24,7 +24,7 @@ services:
       postgres:
         condition: service_healthy
   backend:
-    image: golang:1.27.3-alpine3.24
+    image: golang:1.27.4-alpine3.24
     volumes:
       - .:/app
     working_dir: /app
@@ -48,7 +48,7 @@ services:
     ports:
       - "8080:8080"
   frontend:
-    image: node:24-alpine3.24
+    image: node:26-alpine3.24
     volumes:
       - ./web:/app
     working_dir: /app
@@ -63,7 +63,7 @@ services:
     ports:
       - "3100:3100"
   mock:
-    image: golang:1.27.3-alpine3.24
+    image: golang:1.27.4-alpine3.24
     volumes:
       - .:/app
     working_dir: /app
@@ -76,7 +76,7 @@ services:
   # bring it up with `docker compose --profile monitoring up`.
   prometheus:
     profiles: [monitoring]
-    image: prom/prometheus:v3.14.0
+    image: prom/prometheus:v3.16.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
     volumes:
@@ -89,7 +89,7 @@ services:
 
   grafana:
     profiles: [monitoring]
-    image: grafana/grafana:12.4.10
+    image: grafana/grafana:13.3.2
     environment:
       # Local example only: anonymous admin access, no login prompt.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -108,7 +108,7 @@ services:
   # the default `docker compose up` because the dev stack does not need it.
   gitea:
     profiles: [integration]
-    image: gitea/gitea:1.27
+    image: gitea/gitea:28.4
     environment:
       GITEA__security__INSTALL_LOCK: "true"
       GITEA__service__DISABLE_REGISTRATION: "false"
@@ -128,7 +128,7 @@ services:
   # so docker-compose cannot run one. Test code polls the admin API instead.
   toxiproxy:
     profiles: [integration]
-    image: ghcr.io/shopify/toxiproxy:2.12.0
+    image: ghcr.io/shopify/toxiproxy:2.13.0
     command: -host=0.0.0.0
     ports:
       - "8474:8474"
@@ -145,7 +145,7 @@ services:
   # realm's OIDC discovery endpoint for readiness instead.
   keycloak:
     profiles: [integration]
-    image: quay.io/keycloak/keycloak:26.7.3
+    image: quay.io/keycloak/keycloak:26.8.2
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin

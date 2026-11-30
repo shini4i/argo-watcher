@@ -81,8 +81,10 @@ describe('ImagesCell', () => {
 
     const badge = screen.getByText(tag);
     expect(badge).toHaveStyle({
-      // inline-flex would ignore text-overflow and clip the tag mid-character.
-      display: 'inline-block',
+      // A flex item's inline-block computes to block. Either way the badge is
+      // not a flex container, which would ignore text-overflow and clip the
+      // tag mid-character.
+      display: 'block',
       maxWidth: `${TAG_MAX_WIDTH}px`,
       overflow: 'hidden',
       textOverflow: 'ellipsis',
