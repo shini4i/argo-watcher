@@ -37,7 +37,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -45,7 +45,7 @@ jobs:
       # `task build-race-image` runs `task build-ui` to produce web/dist.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
 
@@ -54,7 +54,7 @@ jobs:
         with:
           # An exact version skips the unauthenticated go-task tags API
           # lookup, which shares the runner IP 60 req/h anonymous quota.
-          version: 3.53.1
+          version: 3.54.0
 
       - name: Install build dependencies
         run: task install-deps
@@ -62,8 +62,8 @@ jobs:
       - name: Install kind, kubectl, helm
         env:
           KIND_VERSION: v0.33.0
-          KUBECTL_VERSION: v1.37.0
-          HELM_VERSION: v4.2.4
+          KUBECTL_VERSION: v1.37.3
+          HELM_VERSION: v4.3.2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"

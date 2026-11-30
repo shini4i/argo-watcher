@@ -6,7 +6,7 @@ fullnameOverride: keycloak
 image:
   repository: quay.io/keycloak/keycloak
   # Pinned to the version docker-compose runs, so both suites exercise one provider.
-  tag: "26.7.0"
+  tag: "26.8.2"
 
 service:
   type: ClusterIP

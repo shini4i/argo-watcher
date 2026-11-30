@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Update backend and frontend dependencies to their latest releases, including `pgx` 5.13,
+  Material UI 9.6, Vite 8.4 and `golang.org/x/crypto` 0.59. The frontend toolchain moves to
+  Node.js 26, the current LTS. `react-router` stays on 7, because react-admin 5.15.7 still
+  peer-requires `^6.28.1 || ^7.1.1`.
+
 ## [1.6.0] - 2026-11-30
 
 ### Added

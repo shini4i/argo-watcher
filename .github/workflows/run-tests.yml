@@ -52,7 +52,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -61,7 +61,7 @@ jobs:
         with:
           # An exact version skips the unauthenticated go-task tags API
           # lookup, which shares the runner IP 60 req/h anonymous quota.
-          version: 3.53.1
+          version: 3.54.0
 
       - uses: $/.github/actions/setup-bats
 
@@ -94,7 +94,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:18.4
+        image: postgres:18.7
         env:
           POSTGRES_PASSWORD: postgres
         options: >-
@@ -111,7 +111,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -120,7 +120,7 @@ jobs:
         with:
           # An exact version skips the unauthenticated go-task tags API
           # lookup, which shares the runner IP 60 req/h anonymous quota.
-          version: 3.53.1
+          version: 3.54.0
 
       - name: Install environment dependencies
         run: task install-deps
@@ -171,7 +171,7 @@ jobs:
 
     services:
       gitea:
-        image: gitea/gitea:1.22
+        image: gitea/gitea:28.4
         env:
           GITEA__security__INSTALL_LOCK: "true"
           GITEA__service__DISABLE_REGISTRATION: "false"
@@ -190,7 +190,7 @@ jobs:
       # No health check: the toxiproxy image is distroless (no shell or wget),
       # so --health-cmd cannot run. Test code polls the admin API instead.
       toxiproxy:
-        image: ghcr.io/shopify/toxiproxy:2.9.0
+        image: ghcr.io/shopify/toxiproxy:2.13.0
         ports:
           - 8474:8474
           - 12222:12222
@@ -200,7 +200,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -209,7 +209,7 @@ jobs:
         with:
           # An exact version skips the unauthenticated go-task tags API
           # lookup, which shares the runner IP 60 req/h anonymous quota.
-          version: 3.53.1
+          version: 3.54.0
 
       - name: Install environment dependencies
         run: task install-deps
@@ -228,7 +228,7 @@ jobs:
             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
             -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
             -v "${GITHUB_WORKSPACE}/test/keycloak/argo-watcher-e2e-realm.json:/opt/keycloak/data/import/argo-watcher-e2e-realm.json:ro" \
-            quay.io/keycloak/keycloak:26.7.0 start-dev --import-realm
+            quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm
 
       - name: Run integration tests
         # SSH_KEY_PATH and GIT_TIMEOUT are set per-test via t.Setenv inside
@@ -252,7 +252,7 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
           cache-dependency-path: web/package-lock.json
 
@@ -286,7 +286,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
 
@@ -295,7 +295,7 @@ jobs:
         with:
           # An exact version skips the unauthenticated go-task tags API
           # lookup, which shares the runner IP 60 req/h anonymous quota.
-          version: 3.53.1
+          version: 3.54.0
 
       - name: Install environment dependencies
         run: task install-deps

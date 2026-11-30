@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { HttpError } from 'react-admin';
 import { buildQueryString, httpClient } from '../../data/httpClient';
 import type { AppSummariesResponse, AppSummary, OverviewWindow, TimeRange } from './types';
@@ -10,11 +10,24 @@ interface AppSummariesState {
   readonly isPending: boolean;
   /** True while a fetch runs over rows already on screen. */
   readonly isRefreshing: boolean;
-  /** The range the rows on screen were counted over, in unix seconds. */
+  /**
+   * The range the rows on screen were counted over, in unix seconds. Zero
+   * until the first answer lands; nothing reads it while `isPending` is true.
+   */
   readonly range: TimeRange;
   readonly error: unknown;
   readonly refetch: () => void;
 }
+
+/** The outcome of the most recent fetch that finished, keyed by its request. */
+interface SettledFetch {
+  readonly key: number;
+  readonly apps: AppSummary[];
+  readonly range: TimeRange;
+  readonly error: unknown;
+}
+
+const NO_RANGE: TimeRange = { start: 0, end: 0 };
 
 /**
  * @description Loads the per-application aggregate for one window. Counts come
@@ -26,31 +39,36 @@ interface AppSummariesState {
  * and a refetch callback
  */
 export const useAppSummaries = (window: OverviewWindow): AppSummariesState => {
-  const [apps, setApps] = useState<AppSummary[]>([]);
-  const [isFetching, setIsFetching] = useState(true);
-  const [error, setError] = useState<unknown>(null);
-  const [reloadToken, setReloadToken] = useState(0);
+  const [settled, setSettled] = useState<SettledFetch | null>(null);
+  const [requestKey, setRequestKey] = useState(0);
+  const [requestedWindow, setRequestedWindow] = useState(window);
 
-  const refetch = useCallback(() => setReloadToken(token => token + 1), []);
+  const refetch = useCallback(() => setRequestKey(key => key + 1), []);
 
-  // The range is pinned per fetch rather than per render, so a re-render
-  // cannot slide it and make two numbers on screen disagree.
-  const requestedRange = useMemo<TimeRange>(() => {
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    return { start: nowSeconds - WINDOW_SECONDS[window], end: nowSeconds };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [window, reloadToken]);
-  // Follows the rows, not the request: while the next window loads, the rows
-  // on screen still belong to the previous range.
-  const [range, setRange] = useState<TimeRange>(requestedRange);
+  // Every fetch gets its own key: two refetches inside the same second still
+  // run twice, and returning to a window cannot match the answer it got
+  // before the detour. Adjusting state during render is React's pattern for
+  // reacting to a prop change without an extra effect pass.
+  if (requestedWindow !== window) {
+    setRequestedWindow(window);
+    setRequestKey(key => key + 1);
+  }
 
-  // requestedRange is a new object on every refetch, so two refetches inside
-  // the same second still run twice even though their numbers match.
   useEffect(() => {
     let cancelled = false;
-    setIsFetching(true);
-    // Retry replaces the failure, so the error screen must go with the click.
-    setError(null);
+    // The range is pinned per fetch rather than per render, so a re-render
+    // cannot slide it and make two numbers on screen disagree.
+    const end = Math.floor(Date.now() / 1000);
+    const requestedRange: TimeRange = { start: end - WINDOW_SECONDS[window], end };
+
+    // A failure clears the rows but keeps the range of the rows it replaced.
+    const settleWithError = (error: unknown) =>
+      setSettled(previous => ({
+        key: requestKey,
+        apps: [],
+        range: previous?.range ?? requestedRange,
+        error,
+      }));
 
     const query = buildQueryString({
       from_timestamp: requestedRange.start,
@@ -65,30 +83,24 @@ export const useAppSummaries = (window: OverviewWindow): AppSummariesState => {
         // an error keeps the page from rendering zeros as if they were counts.
         // Stale rows go with it: they belong to a window nobody asked for.
         if (data?.error) {
-          setError(new HttpError(data.error, status, data));
-          setApps([]);
+          settleWithError(new HttpError(data.error, status, data));
           return;
         }
-        setError(null);
-        setApps(data?.apps ?? []);
-        setRange(requestedRange);
+        setSettled({ key: requestKey, apps: data?.apps ?? [], range: requestedRange, error: null });
       })
       .catch(cause => {
         if (!cancelled) {
-          setError(cause);
-          setApps([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsFetching(false);
+          settleWithError(cause);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [requestedRange]);
+  }, [window, requestKey]);
+
+  const apps = settled?.apps ?? [];
+  const isFetching = settled?.key !== requestKey;
 
   // Both flags key on what is currently on screen rather than on how many
   // fetches have run: a retry after a failure has nothing to show and owes the
@@ -97,8 +109,9 @@ export const useAppSummaries = (window: OverviewWindow): AppSummariesState => {
     apps,
     isPending: isFetching && apps.length === 0,
     isRefreshing: isFetching && apps.length > 0,
-    range,
-    error,
+    range: settled?.range ?? NO_RANGE,
+    // Retry replaces the failure, so the error screen goes with the click.
+    error: isFetching ? null : settled.error,
     refetch,
   };
 };

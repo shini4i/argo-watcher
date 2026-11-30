@@ -43,7 +43,7 @@ jobs:
         with:
           # An exact version skips the unauthenticated go-task tags API
           # lookup, which shares the runner IP 60 req/h anonymous quota.
-          version: 3.53.1
+          version: 3.54.0
 
       - uses: $/.github/actions/setup-bats
 
@@ -51,7 +51,7 @@ jobs:
       # evaluate the tests with the same PromQL engine. jq comes from the image.
       - name: Install promtool
         env:
-          PROMETHEUS_VERSION: 3.15.0
+          PROMETHEUS_VERSION: 3.16.0
           PROMETHEUS_SHA256: 2a542df32eac02ee17b9d844fb2aa1de00dafa5476579ba8a3ba862e9d572ea0
         run: |
           set -euo pipefail
