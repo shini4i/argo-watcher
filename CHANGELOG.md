@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-11-30
+
 ### Added
 
 - Application deploy tokens can be scoped by name prefix through `app_prefixes`, and a
@@ -1621,7 +1623,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped the Go toolchain to `1.25.11`, resolving a `net/textproto` standard
   library vulnerability present in `go1.25.9`.
 
-[Unreleased]: https://github.com/shini4i/argo-watcher/compare/v1.5.2...HEAD
+[Unreleased]: https://github.com/shini4i/argo-watcher/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/shini4i/argo-watcher/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/shini4i/argo-watcher/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/shini4i/argo-watcher/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/shini4i/argo-watcher/compare/v1.4.3...v1.5.0
