@@ -37,7 +37,7 @@ Read the client's last log line first — it distinguishes these:
 | Client says | Meaning |
 |---|---|
 | `The deployment has failed` | Argo CD reported a failure, or the timeout elapsed. Continue with [Deployment times out](#deployment-times-out). A reason beginning `Git write-back error:` means the image tag was not committed to the GitOps repository, so there was no rollout to wait on — read the rest of that line and check the repository, not Argo CD. |
-| `Application <name> does not exist` | `ARGO_APP` does not match an Argo CD application (names are case-sensitive). |
+| `Application <name> does not exist` | `ARGO_APP` does not match an Argo CD application (names are case-sensitive). If the reason mentions `permission denied`, the application may instead exist but be hidden from argo-watcher's Argo CD account by RBAC: Argo CD answers the same for both. |
 | `Image "<name>" is not part of application` | The application does not declare that image — see [Image is not part of application](#image-is-not-part-of-application). |
 | `The deployment was aborted before its outcome could be confirmed` | Argo CD became unreachable during the check. The application itself may be perfectly healthy — check Argo CD before blaming the deployment. |
 | `The deployment was cancelled because a newer deployment superseded it` | Expected, not a fault: a newer deployment of the same image took over. Confirm that one succeeded; nothing else to do. |

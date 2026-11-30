@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stored as a literal name that matched nothing.
 - Rolling back migration `000014` refuses while any prefix-scoped token exists. Delete
   those tokens first.
+- An `app not found` task whose lookup Argo CD answered with `permission denied` now
+  explains that the application does not exist or argo-watcher's Argo CD account cannot
+  read it. Argo CD gives that answer for both cases, and the bare `permission denied`
+  pointed everyone at RBAC.
 
 ## [1.5.2] - 2026-11-03
 

@@ -51,6 +51,10 @@ const (
 	// tag to the GitOps repository. Kept apart from ArgoAPIErrorTemplate because the
 	// two send an operator to a different system: nothing reached ArgoCD at all.
 	GitWriteBackErrorTemplate = "Git write-back error: %s"
+	// appNotFoundOrForbiddenTemplate explains a "permission denied" answer; it takes the
+	// app name and ArgoCD's original message.
+	appNotFoundOrForbiddenTemplate = "application %q does not exist, or argo-watcher's ArgoCD account " +
+		"has no permission to read it (ArgoCD reports both as: %s)"
 	// supersededTaskReason is the status reason stored on a deployment that was
 	// cancelled because a newer deployment of the same image superseded it.
 	supersededTaskReason = "superseded by a newer deployment for the same image"

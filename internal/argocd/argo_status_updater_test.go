@@ -340,6 +340,37 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		updater.WaitForRollout(task, false, neverDraining)
 	})
 
+	// ArgoCD answers "permission denied" for an app that does not exist, so the stored
+	// reason must not read as a pure RBAC problem.
+	t.Run("Status Updater - Application not found reported as permission denied", func(t *testing.T) {
+		apiMock := newArgoApiMock(ctrl)
+		metricsMock := mocks.NewMockMetricsInterface(ctrl)
+		stateMock := newTaskRepositoryMock(ctrl)
+
+		argo := &Argo{}
+		argo.Init(stateMock, apiMock, metricsMock)
+		stateMock.EXPECT().GetTask(gomock.Any()).Return(&models.Task{Status: models.StatusInProgressMessage}, nil).AnyTimes()
+
+		updater := initTestUpdater(t, newUpdaterTestConfig(mockLocker), argo)
+
+		task := models.Task{
+			Id:        "test-id",
+			App:       "test-app",
+			Validated: true,
+		}
+
+		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).
+			Return(nil, &ArgoAPIError{StatusCode: http.StatusForbidden, Message: "permission denied"})
+		metricsMock.EXPECT().AddInProgressTask()
+		metricsMock.EXPECT().AddUnconfirmedFailure()
+		metricsMock.EXPECT().RemoveInProgressTask()
+		stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusAppNotFoundMessage,
+			"ArgoCD API Error: application \"test-app\" does not exist, or argo-watcher's ArgoCD account "+
+				"has no permission to read it (ArgoCD reports both as: permission denied)")
+
+		updater.WaitForRollout(task, false, neverDraining)
+	})
+
 	t.Run("Status Updater - ArgoCD unavailable", func(t *testing.T) {
 		apiMock := newArgoApiMock(ctrl)
 		metricsMock := mocks.NewMockMetricsInterface(ctrl)
