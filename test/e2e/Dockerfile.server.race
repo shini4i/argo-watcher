@@ -4,7 +4,7 @@
 # GO_VERSION comes from go.mod via the build-race-image task. The golang image
 # sets GOTOOLCHAIN=local, so a base older than the go directive fails outright.
 ARG GO_VERSION
-FROM golang:${GO_VERSION}-bookworm AS build
+FROM golang:${GO_VERSION}-trixie AS build
 
 WORKDIR /src
 
@@ -16,9 +16,9 @@ COPY . .
 # CGO_ENABLED=1 is mandatory for -race: the detector is a C runtime.
 RUN CGO_ENABLED=1 go build -race -o /out/argo-watcher ./cmd/argo-watcher
 
-# base-debian12 carries the glibc and dynamic loader the race binary needs;
+# base-debian13 carries the glibc and dynamic loader the race binary needs;
 # the production base (distroless/static) has neither.
-FROM gcr.io/distroless/base-debian12:nonroot
+FROM gcr.io/distroless/base-debian13:nonroot
 
 WORKDIR /app
 
