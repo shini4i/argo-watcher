@@ -1,6 +1,8 @@
 module github.com/shini4i/argo-watcher
 
-go 1.27.3
+go 1.27.0
+
+toolchain go1.27.4
 
 require (
 	github.com/Shopify/toxiproxy/v2 v2.13.0
@@ -64,7 +66,7 @@ require (
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/mod v0.41.0 // indirect
-	golang.org/x/net v0.61.0 // indirect
+	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect

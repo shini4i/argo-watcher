@@ -30,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read it. Argo CD gives that answer for both cases, and the bare `permission denied`
   pointed everyone at RBAC.
 
+### Security
+
+- Build with Go 1.27.4 for GO-2026-6859 in `net/http`, and bump `golang.org/x/net` to
+  0.62.0 for CVE-2026-78661.
+- Web UI: bump `swagger-ui-dist` to 5.36.0, whose bundled DOMPurify 3.4.17 fixes
+  CVE-2026-116802, CVE-2026-116803 and CVE-2026-116804. Bump react-admin to 5.15.7, which
+  replaces the `decode-uri-component` 0.2.2 copy affected by CVE-2026-118664 with a
+  patched fork.
+
 ## [1.5.2] - 2026-11-03
 
 ### Added
