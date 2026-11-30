@@ -373,3 +373,35 @@ gomod_fixture() {
   assert_failure
   assert_output --partial "SAMPLE: FAIL (2 failed assertion(s))"
 }
+
+# --- known_hosts_lines -------------------------------------------------------
+
+@test "known_hosts_lines pins every key under the host" {
+  run known_hosts_lines '[gitea]:2222' <<'KEYS'
+ssh-rsa AAAArsa
+ecdsa-sha2-nistp256 AAAAecdsa
+ssh-ed25519 AAAAed25519
+KEYS
+  assert_success
+  assert_output - <<'OUT'
+[gitea]:2222 ssh-rsa AAAArsa
+[gitea]:2222 ecdsa-sha2-nistp256 AAAAecdsa
+[gitea]:2222 ssh-ed25519 AAAAed25519
+OUT
+}
+
+@test "known_hosts_lines keeps a key comment" {
+  run known_hosts_lines '[gitea]:2222' <<<'ssh-ed25519 AAAAed25519 root@gitea'
+  assert_output '[gitea]:2222 ssh-ed25519 AAAAed25519 root@gitea'
+}
+
+@test "known_hosts_lines drops blank lines" {
+  run known_hosts_lines '[gitea]:2222' <<<$'ssh-rsa AAAArsa\n\n   \nssh-ed25519 AAAAed25519'
+  assert_output $'[gitea]:2222 ssh-rsa AAAArsa\n[gitea]:2222 ssh-ed25519 AAAAed25519'
+}
+
+@test "known_hosts_lines yields nothing for no keys" {
+  run known_hosts_lines '[gitea]:2222' </dev/null
+  assert_success
+  assert_output ''
+}

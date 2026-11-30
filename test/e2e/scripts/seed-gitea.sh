@@ -90,7 +90,7 @@ kubectl -n "$NS_AW" create secret generic argo-watcher-ssh \
 gitea_pod="$(kubectl -n "$NS_GITEA" get pod -l app.kubernetes.io/name=gitea -o name | head -1)"
 hostkeys="$(kubectl -n "$NS_GITEA" exec "$gitea_pod" -- sh -c 'cat /data/ssh/gitea.*.pub')"
 [[ -n "$hostkeys" ]] || die "failed to read gitea host keys"
-known_hosts="$(printf '%s\n' "$hostkeys" | awk -v host="$SSH_HOST" 'NF { print host, $0 }')"
+known_hosts="$(printf '%s\n' "$hostkeys" | known_hosts_lines "$SSH_HOST")"
 kubectl -n "$NS_AW" create configmap e2e-ssh-known-hosts \
   --from-literal=ssh_known_hosts="$known_hosts" \
   --dry-run=client -o yaml | kubectl apply -f -
