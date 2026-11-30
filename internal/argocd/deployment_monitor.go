@@ -487,7 +487,7 @@ func (monitor *DeploymentMonitor) recordStatus(task *models.Task, status, reason
 // at all (issue #552).
 func (monitor *DeploymentMonitor) HandleArgoAPIFailure(task *models.Task, err error, confirmed bool) bool {
 	finalStatus := determineFailureStatus(*task, err)
-	reason := fmt.Sprintf(ArgoAPIErrorTemplate, err.Error())
+	reason := argoFailureReason(*task, err)
 	slog.Warn("Deployment not completed", "status", finalStatus, "reason", reason, "id", task.Id)
 
 	recorded := monitor.recordStatus(task, finalStatus, reason)
@@ -504,6 +504,16 @@ func (monitor *DeploymentMonitor) HandleArgoAPIFailure(task *models.Task, err er
 	}
 
 	return recorded
+}
+
+// argoFailureReason returns the status reason stored for an ArgoCD API failure. ArgoCD
+// answers "permission denied" both for an app that does not exist and for one its RBAC
+// hides (argoproj/argo-cd#13000), so that answer is spelled out as either cause.
+func argoFailureReason(task models.Task, err error) string {
+	if strings.Contains(err.Error(), models.ArgoPermissionDeniedMessage) {
+		return fmt.Sprintf(ArgoAPIErrorTemplate, fmt.Sprintf(appNotFoundOrForbiddenTemplate, task.App, err.Error()))
+	}
+	return fmt.Sprintf(ArgoAPIErrorTemplate, err.Error())
 }
 
 // HandleWriteBackFailure fails the task with the git write-back as its reason. The status

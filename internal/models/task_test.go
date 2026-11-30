@@ -124,6 +124,8 @@ func TestTask_IsAppNotFoundError(t *testing.T) {
 		App: "test",
 	}
 	assert.Equal(t, true, task.IsAppNotFoundError(errors.New("applications.argoproj.io \"test\" not found")))
+	// ArgoCD answers "permission denied" for a missing app too.
+	assert.Equal(t, true, task.IsAppNotFoundError(errors.New("rpc error: code = PermissionDenied desc = permission denied")))
 }
 
 func TestTask_IsAppNotFoundError_Fail(t *testing.T) {

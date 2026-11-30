@@ -82,13 +82,17 @@ func (task *Task) ListImages() []string {
 	return list
 }
 
+// ArgoPermissionDeniedMessage is what ArgoCD answers for an app its RBAC hides, and since
+// ArgoCD 2.6.7 also for an app that does not exist.
+const ArgoPermissionDeniedMessage = "permission denied"
+
 // IsAppNotFoundError reports whether err means ArgoCD does not have this app.
 func (task *Task) IsAppNotFoundError(err error) bool {
 	var appNotFoundError = fmt.Sprintf("applications.argoproj.io \"%s\" not found", task.App)
 
 	// Since ArgoCD 2.6.7 a missing app can also surface as "permission denied"
 	// (argoproj/argo-cd#13000, closed but not actually fixed), so treat both as not-found.
-	return strings.Contains(err.Error(), appNotFoundError) || strings.Contains(err.Error(), "permission denied")
+	return strings.Contains(err.Error(), appNotFoundError) || strings.Contains(err.Error(), ArgoPermissionDeniedMessage)
 }
 
 // TasksResponse is the body of GET /api/v1/tasks. Error is set, with no tasks and
