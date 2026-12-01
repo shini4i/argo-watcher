@@ -55,6 +55,11 @@ const ListBody = ({
   return <>{children}</>;
 };
 
+/**
+ * @description The react-admin list shell shared by the Recent and History task lists.
+ * List params live only in the react-admin store under `listProps.storeKey`; the URL
+ * belongs to the filter toolbar. `listProps` is forwarded to `<List>` and overrides defaults.
+ */
 export const TaskListLayout = ({
   title,
   perPageStorageKey,
@@ -100,6 +105,10 @@ export const TaskListLayout = ({
       pagination={resolvedPagination}
       actions={actions}
       storeKey={storeKey}
+      // The filter toolbar (useFilterState) owns the URL. Synced, react-admin
+      // saves every URL param into its store and later writes it back, which
+      // resurrects removed or stale filters on Back.
+      disableSyncWithLocation
       empty={false}
       {...rest}
     >

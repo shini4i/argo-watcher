@@ -98,6 +98,20 @@ describe('useFilterState', () => {
     );
   });
 
+  // A filter write resets the page, so Back to an unchanged list must not write.
+  it('does not rewrite filterValues on mount when they already match', () => {
+    const setFilters = vi.fn();
+    const wrapper = wrapperFactory({
+      initialEntry: '/?app=demo',
+      setFilters,
+      filterValues: { app: 'demo' },
+    });
+
+    renderHook(() => useFilterState({ storageKey: 'history', schema, defaults }), { wrapper });
+
+    expect(setFilters).not.toHaveBeenCalled();
+  });
+
   it('falls back to localStorage when URL is empty', () => {
     localStorage.setItem('history.app', 'beta');
     localStorage.setItem('history.start', '1700000000');

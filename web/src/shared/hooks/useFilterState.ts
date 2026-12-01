@@ -121,10 +121,11 @@ const valuesEqual = <T>(a: T, b: T): boolean => {
 };
 
 /**
- * Single owner of URL ⇄ react-admin filterValues ⇄ localStorage reconciliation.
+ * @description Single owner of URL ⇄ react-admin filterValues ⇄ localStorage reconciliation.
  *
  * On mount: URL params win, then localStorage, then defaults; the merged values
- * are pushed into react-admin's filterValues.
+ * are pushed into react-admin's filterValues unless they already match, since
+ * every filter write resets the list to page 1.
  *
  * `setValue` / `setMany` update local state only — call `apply()` to mirror
  * pending values into the URL, storage, and filterValues. `applied` reflects
@@ -163,6 +164,9 @@ export const useFilterState = <T extends object>(
     hasMountedRef.current = true;
     if (!setFilters) return;
     const merged = buildFilterValues(schema, initial, filterValues as Record<string, unknown>);
+    // Every filter write resets the page to 1, so an unchanged filter (Back from a
+    // task) must not be written, or the reader loses the page they were on.
+    if (valuesEqual(merged, filterValues)) return;
     setFilters(merged, {}, false);
     // We only do this once on mount — treat schema/initial/filterValues as stable inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
