@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for example because it keeps less history than the range, every application was listed
   with its lifetime count. The same applied to a replica whose own target was down at the
   start of the range while another replica was up.
+- Going Back from a task to the Recent or History list no longer brings back a filter you
+  never set or already removed, such as an `app:` chip from an old visit. The list now also
+  returns to the page you were on. Page and sort no longer appear in list URLs.
 
 ## [1.6.0] - 2026-11-30
 

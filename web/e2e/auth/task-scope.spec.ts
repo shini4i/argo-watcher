@@ -1,8 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Request } from '@playwright/test';
 import { KEYCLOAK_ORIGIN, PRIVILEGED_USER, seedTask, signIn, waitForDeployed } from '../helpers';
 
 const OTHER_AUTHOR = 'someone-else@example.com';
 const OWN_AUTHOR = 'priv-user@example.com';
+
+/** @description Matches a task-list API call scoped to the signed-in author. */
+const isScopedListRequest = (req: Request): boolean => {
+  const url = new URL(req.url());
+  return url.pathname === '/api/v1/tasks' && url.searchParams.get('author') === OWN_AUTHOR;
+};
 
 /**
  * @description The Mine/Everyone switch exists only for a signed-in reader: it
@@ -32,19 +38,20 @@ test('the scope switch narrows the list to the signed-in user', async ({ page, r
   // The shortcut is advertised only when there is an identity to scope by.
   await expect(page.getByText('m mine')).toBeVisible();
 
+  // The projection is server-side, so the list request has to name the address.
+  const scopedRequest = page.waitForRequest(isScopedListRequest);
   await page.getByRole('tab', { name: 'Mine' }).click();
-
-  // The projection is server-side, so the applied filter has to name the address.
-  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OWN_AUTHOR)));
+  await scopedRequest;
 
   await expect(page.getByText(OWN_AUTHOR).first()).toBeVisible();
   await expect(page.getByText(OTHER_AUTHOR)).toHaveCount(0);
 
   // The choice is remembered under its own storage key, so a real page load is
   // the only place that proves the bundle reads back the key it wrote.
+  const reloadedRequest = page.waitForRequest(isScopedListRequest);
   await page.reload();
+  await reloadedRequest;
 
   await expect(page.getByRole('tab', { name: 'Mine' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OWN_AUTHOR)));
   await expect(page.getByText(OTHER_AUTHOR)).toHaveCount(0);
 });

@@ -41,7 +41,7 @@ test.describe('task detail deep link', () => {
 
     await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-    // react-admin appends its own list query (sort, page, filters) to /tasks.
+    // The list may carry filter params of its own after /tasks.
     await expect(page).toHaveURL(/\/tasks(\?|$)/);
     await expect(page.getByRole('columnheader', { name: 'Application' })).toBeVisible();
   });

@@ -103,6 +103,9 @@ const LocationObserver = () => {
   return null;
 };
 
+// A filter left over from an earlier visit, which the toolbar must rewrite without.
+const STALE_AUTHOR = { author: 'stale@example.com' };
+
 const renderToolbar = (initialEntry: string, filterValues: Record<string, unknown> = {}) => {
   const setFilters = vi.fn();
   const refetch = vi.fn();
@@ -249,7 +252,7 @@ describe('RecentTasksToolbar scope', () => {
   });
 
   it('defaults a signed-in user to every deployment', async () => {
-    const { setFilters } = renderToolbar('/tasks');
+    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
 
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(setFilters).toHaveBeenCalled());
@@ -302,7 +305,7 @@ describe('RecentTasksToolbar scope', () => {
   // so it must leave the reader's own Mine standing for next time.
   it('lets a link ask for Everyone without erasing a stored "mine"', async () => {
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { setFilters } = renderToolbar('/tasks?scope=everyone');
+    const { setFilters } = renderToolbar('/tasks?scope=everyone', STALE_AUTHOR);
 
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(setFilters).toHaveBeenCalled());
@@ -316,7 +319,7 @@ describe('RecentTasksToolbar scope', () => {
   // it, so that key is not evidence of a choice and must not win the default.
   it('ignores a scope left behind by an earlier release', async () => {
     localStorage.setItem('recentTasks.scope', 'mine');
-    const { setFilters } = renderToolbar('/tasks');
+    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
 
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(setFilters).toHaveBeenCalled());
@@ -367,7 +370,7 @@ describe('RecentTasksToolbar scope', () => {
 
   it('hides the scope control and stays global in anonymous mode', async () => {
     identityMock.mockReturnValue({ data: undefined });
-    const { setFilters } = renderToolbar('/tasks');
+    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
 
     expect(screen.queryByRole('tablist', { name: 'Deployment scope' })).toBeNull();
     await waitFor(() => expect(setFilters).toHaveBeenCalled());
@@ -381,7 +384,7 @@ describe('RecentTasksToolbar scope', () => {
   it('ignores a remembered "mine" when there is no identity', async () => {
     identityMock.mockReturnValue({ data: undefined });
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { setFilters } = renderToolbar('/tasks');
+    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
 
     expect(screen.queryByRole('tablist', { name: 'Deployment scope' })).toBeNull();
     expect(screen.queryByText(/Remove filter author/i)).toBeNull();
@@ -537,7 +540,6 @@ describe('RecentTasksToolbar keyboard shortcuts', () => {
 
   it('leaves a key alone when a modifier is held', async () => {
     const { setFilters } = renderToolbar('/tasks');
-    await waitFor(() => expect(setFilters).toHaveBeenCalled());
 
     const callsBefore = setFilters.mock.calls.length;
     fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
