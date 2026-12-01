@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   observability docs, no longer list applications that stopped sending unauthenticated
   reads. When Prometheus held no successful scrape from the start of the selected range,
   for example because it keeps less history than the range, every application was listed
-  with its lifetime count.
+  with its lifetime count. The same applied to a replica whose own target was down at the
+  start of the range while another replica was up.
 
 ## [1.6.0] - 2026-11-30
 

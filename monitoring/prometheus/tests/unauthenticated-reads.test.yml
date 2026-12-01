@@ -33,12 +33,18 @@ tests:
       # A process restart that keeps the labels: the counter resets from 10 to 1.
       - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="reset",job="argo-watcher",instance="a"}'
         values: '10x70 1x49'
+      # A second replica of the same job that was down at the range start, while
+      # replica a was up: its old counter must not count as new.
+      - series: 'up{job="argo-watcher",instance="d"}'
+        values: '1x50 0x20 1x50'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="replica-down-at-start",job="argo-watcher",instance="d"}'
+        values: '30x50 _x20 30x50'
       # A scrape gap across the range start makes an old counter look new, so its whole
       # value counts although one read happened in the range. It can only add an app.
       - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="scrape-gap",job="argo-watcher",instance="a"}'
         values: '5x50 _x30 5 6x38'
     promql_expr_test:
-      - expr: &panel_expr 'round(sum by (app) (((max_over_time(unauthenticated_reads[1h]) unless unauthenticated_reads offset 1h) and on(job) count by (job) (up offset 1h == 1)) or increase(unauthenticated_reads[1h]))) > 0'
+      - expr: &panel_expr 'round(sum by (app) ((((max_over_time(unauthenticated_reads[1h]) unless unauthenticated_reads offset 1h) and on(job) count by (job) (up offset 1h == 1)) unless on(job, instance) (up offset 1h == 0)) or increase(unauthenticated_reads[1h]))) > 0'
         eval_time: 2h
         exp_samples:
           - labels: '{app="growing"}'

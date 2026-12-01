@@ -200,18 +200,20 @@ With [OIDC](../guides/oidc.md) enabled the browser-facing reads require a creden
 ```promql
 # Unauthenticated reads per application over the last day. The first arm counts
 # series created inside the window, which increase() alone reports as zero. It
-# applies only when the job was scraped successfully at the window's start;
-# without that, every series would look new and count its whole lifetime.
+# applies only when the job was scraped successfully at the window's start, and
+# never to a target whose own scrape failed there; without that, every such
+# series would look new and count its whole lifetime.
 round(sum by (app) (
-  ((max_over_time(unauthenticated_reads[1d]) unless unauthenticated_reads offset 1d)
-    and on(job) count by (job) (up offset 1d == 1))
+  (((max_over_time(unauthenticated_reads[1d]) unless unauthenticated_reads offset 1d)
+      and on(job) count by (job) (up offset 1d == 1))
+    unless on(job, instance) (up offset 1d == 0))
   or increase(unauthenticated_reads[1d])
 )) > 0
 ```
 
 Each application named is a pipeline running such a client; group by `path` for the endpoint breakdown. A read labelled `unknown` came from a task whose application Argo CD has not confirmed yet, or from an id that matched no task. When the query stays empty across a full deployment cycle for every project, nothing depends on the exemption and you can close it with `OIDC_REQUIRE_TASK_READ_AUTH=true` — see [Closing the task lookup](../guides/oidc.md#closing-the-task-lookup). The example dashboard's **Clients Without Auth** table shows the same list for the selected time range.
 
-The query joins `unauthenticated_reads` to Prometheus's `up` series on `job`, so both must carry the same `job` label. When they do not, or when Prometheus holds less history than the window, only `increase()` counts: an application whose first unauthenticated read falls inside the window then shows one read fewer, and one with a single read is not listed.
+The query joins `unauthenticated_reads` to Prometheus's `up` series on `job` and `instance`, so both must carry the same labels. When Prometheus holds less history than the window, when the `job` labels differ, or when a series's own target was down at the window's start, only `increase()` counts for it: an application whose first unauthenticated read falls inside the window then shows one read fewer, and one with a single read is not listed. When only the `instance` labels differ, a replica that was down at the window's start counts its whole lifetime instead.
 
 Two caveats: the counter records that a credential was *present*, not that it was valid, and once the endpoint is closed the counter stops moving and its series disappears from `/metrics` after the next restart — which matters if you alert on it with `absent()`.
 
