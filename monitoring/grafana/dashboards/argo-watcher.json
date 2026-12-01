@@ -953,7 +953,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Applications whose pipelines polled GET /api/v1/tasks/{id} without a credential inside the selected range, i.e. still run a client that sends no auth on reads. Reads unauthenticated_reads, which only moves while OIDC is enabled; \"unknown\" is a read that did not resolve to a task. A series created inside the range (a first unauthenticated read, or a replica restart) counts its whole value, since increase() alone cannot see a counter born at 1. Only reads with no credential at all are counted: a pipeline sending an invalid token is not listed, yet is still rejected once OIDC_REQUIRE_TASK_READ_AUTH=true closes the endpoint.",
+      "description": "Applications whose pipelines polled GET /api/v1/tasks/{id} without a credential inside the selected range, i.e. still run a client that sends no auth on reads. Reads unauthenticated_reads, which only moves while OIDC is enabled; \"unknown\" is a read that did not resolve to a task. A series created inside the range (a first unauthenticated read, or a replica restart) counts its whole value, since increase() alone cannot see a counter born at 1. When the job was not scraped successfully at the start of the range, as on a server keeping less history than the range, only increase() counts. Only reads with no credential at all are counted: a pipeline sending an invalid token is not listed, yet is still rejected once OIDC_REQUIRE_TASK_READ_AUTH=true closes the endpoint.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1030,7 +1030,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "round(sum by (app) ((max_over_time(unauthenticated_reads[$__range]) unless unauthenticated_reads offset $__range) or increase(unauthenticated_reads[$__range]))) > 0",
+          "expr": "round(sum by (app) (((max_over_time(unauthenticated_reads[$__range]) unless unauthenticated_reads offset $__range) and on(job) count by (job) (up offset $__range == 1)) or increase(unauthenticated_reads[$__range]))) > 0",
           "format": "table",
           "instant": true,
           "refId": "A",
