@@ -7,35 +7,44 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
+      # The scrape target behind every series below, up for the whole two hours.
+      - series: 'up{job="argo-watcher",instance="a"}'
+        values: '1x120'
       # A counter that existed before the range and grew from 6 to 8 inside it.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="growing",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="growing",job="argo-watcher",instance="a"}'
         values: '5x60 6 7 8x58'
       # A counter created inside the range by its first read, never incremented again.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="first-read",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="first-read",job="argo-watcher",instance="a"}'
         values: '_x99 1x20'
       # A counter created on the last scrape, so only one sample lies in the range.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="last-scrape",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="last-scrape",job="argo-watcher",instance="a"}'
         values: '_x119 1'
       # A counter that existed before the range and saw no reads inside it.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="idle",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="idle",job="argo-watcher",instance="a"}'
         values: '4x120'
       # Reads only before the range.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="before-range",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="before-range",job="argo-watcher",instance="a"}'
         values: '1 2 3x40'
       # A replica that stops mid-range, and the replacement that starts at 2.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="restarted",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="restarted",job="argo-watcher",instance="a"}'
         values: '10x80'
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="restarted",instance="b"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="restarted",job="argo-watcher",instance="b"}'
         values: '_x95 2x24'
       # A process restart that keeps the labels: the counter resets from 10 to 1.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="reset",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="reset",job="argo-watcher",instance="a"}'
         values: '10x70 1x49'
+      # A second replica of the same job that was down at the range start, while
+      # replica a was up: its old counter must not count as new.
+      - series: 'up{job="argo-watcher",instance="d"}'
+        values: '1x50 0x20 1x50'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="replica-down-at-start",job="argo-watcher",instance="d"}'
+        values: '30x50 _x20 30x50'
       # A scrape gap across the range start makes an old counter look new, so its whole
       # value counts although one read happened in the range. It can only add an app.
-      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="scrape-gap",instance="a"}'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="scrape-gap",job="argo-watcher",instance="a"}'
         values: '5x50 _x30 5 6x38'
     promql_expr_test:
-      - expr: 'round(sum by (app) ((max_over_time(unauthenticated_reads[1h]) unless unauthenticated_reads offset 1h) or increase(unauthenticated_reads[1h]))) > 0'
+      - expr: &panel_expr 'round(sum by (app) ((((max_over_time(unauthenticated_reads[1h]) unless unauthenticated_reads offset 1h) and on(job) count by (job) (up offset 1h == 1)) unless on(job, instance) (up offset 1h == 0)) or increase(unauthenticated_reads[1h]))) > 0'
         eval_time: 2h
         exp_samples:
           - labels: '{app="growing"}'
@@ -50,3 +59,29 @@ tests:
             value: 1
           - labels: '{app="scrape-gap"}'
             value: 6
+
+  # No successful scrape at the range start, from retention shorter than the range or
+  # a target that was down: no series may count as created inside the range on that
+  # ground alone.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="argo-watcher",instance="a"}'
+        values: '_x89 1x30'
+      # An old counter, its earlier samples already dropped, with no reads since.
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="stale",job="argo-watcher",instance="a"}'
+        values: '_x89 50x30'
+      # An old counter that grew by one inside the stored data.
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="still-reading",job="argo-watcher",instance="a"}'
+        values: '_x89 7x10 8x20'
+      # A second job whose only target was down at the range start: its scrape failed
+      # there, so its old counter must not count as new either.
+      - series: 'up{job="down-at-start",instance="c"}'
+        values: '1x50 0x20 1x50'
+      - series: 'unauthenticated_reads{path="/api/v1/tasks/:id",app="down-at-start",job="down-at-start",instance="c"}'
+        values: '30x50 _x20 30x50'
+    promql_expr_test:
+      - expr: *panel_expr
+        eval_time: 2h
+        exp_samples:
+          - labels: '{app="still-reading"}'
+            value: 1

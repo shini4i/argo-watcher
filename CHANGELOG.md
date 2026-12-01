@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Node.js 26, the current LTS. `react-router` stays on 7, because react-admin 5.15.7 still
   peer-requires `^6.28.1 || ^7.1.1`.
 
+### Fixed
+
+- The example dashboard's **Clients Without Auth** table, and the matching query in the
+  observability docs, no longer list applications that stopped sending unauthenticated
+  reads. When Prometheus held no successful scrape from the start of the selected range,
+  for example because it keeps less history than the range, every application was listed
+  with its lifetime count. The same applied to a replica whose own target was down at the
+  start of the range while another replica was up.
+
 ## [1.6.0] - 2026-11-30
 
 ### Added
