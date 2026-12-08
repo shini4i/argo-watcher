@@ -385,6 +385,13 @@ func TestServe_FailsWhenTheMetricsPortIsTaken(t *testing.T) {
 	require.NoError(t, err)
 
 	s := newServeTestServer(t, port)
+	// A failing closer also exercises the error log, which must not stop the exit.
+	poolClosed := false
+	s.closeLockPool = func() error {
+		poolClosed = true
+		return errors.New("pool already closed")
+	}
 
 	assert.Equal(t, 1, s.serve(make(chan os.Signal)))
+	assert.True(t, poolClosed, "a failed startup must release the advisory-lock pool")
 }
