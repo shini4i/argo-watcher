@@ -10,6 +10,9 @@ import { defineConfig, devices } from '@playwright/test';
 const NO_AUTH_PORT = 8100;
 const AUTH_PORT = 8101;
 const MOCK_PORT = 8081;
+// Both servers run side by side, so each needs its own metrics listener.
+const NO_AUTH_METRICS_PORT = 8110;
+const AUTH_METRICS_PORT = 8111;
 
 const NO_AUTH_URL = `http://localhost:${NO_AUTH_PORT}`;
 const AUTH_URL = `http://localhost:${AUTH_PORT}`;
@@ -95,7 +98,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 180_000,
       stdout: 'ignore',
-      env: { ...serverEnv, PORT: String(NO_AUTH_PORT) },
+      env: { ...serverEnv, PORT: String(NO_AUTH_PORT), METRICS_PORT: String(NO_AUTH_METRICS_PORT) },
     },
     {
       name: 'argo-watcher-oidc',
@@ -108,6 +111,7 @@ export default defineConfig({
       env: {
         ...serverEnv,
         PORT: String(AUTH_PORT),
+        METRICS_PORT: String(AUTH_METRICS_PORT),
         OIDC_ENABLED: 'true',
         OIDC_ISSUER_URL: KEYCLOAK_REALM_URL,
         OIDC_CLIENT_ID: 'argo-watcher',

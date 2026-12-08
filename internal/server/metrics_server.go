@@ -1,8 +1,10 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -18,17 +20,30 @@ func (env *Env) CreateMetricsRouter() http.Handler {
 	return mux
 }
 
-// StartMetricsServer creates and returns an HTTP server for the metrics port,
-// bound to the same host as the API. The caller starts and stops it.
-func (env *Env) StartMetricsServer(handler http.Handler) *http.Server {
-	bind := fmt.Sprintf("%s:%s", env.config.Host, env.config.MetricsPort)
-	slog.Debug("metrics listening", "address", bind)
-	return &http.Server{
-		Addr:              bind,
-		Handler:           handler,
+// StartMetricsServer binds METRICS_PORT on the API's host, returning a bind failure as
+// the error, and serves CreateMetricsRouter on it in the background. The returned
+// server's Addr is the bound address; the caller stops it with Close.
+func (env *Env) StartMetricsServer() (*http.Server, error) {
+	listener, err := net.Listen("tcp", fmt.Sprintf("%s:%s", env.config.Host, env.config.MetricsPort))
+	if err != nil {
+		return nil, fmt.Errorf("failed to bind the metrics port: %w", err)
+	}
+	slog.Debug("metrics listening", "address", listener.Addr().String())
+
+	srv := &http.Server{
+		Addr:              listener.Addr().String(),
+		Handler:           env.CreateMetricsRouter(),
 		ReadHeaderTimeout: 10 * time.Second, // Prevent Slowloris attacks
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+
+	go func() {
+		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("metrics server stopped", "error", err)
+		}
+	}()
+
+	return srv, nil
 }

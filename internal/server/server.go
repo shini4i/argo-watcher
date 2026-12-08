@@ -197,13 +197,11 @@ func (s *Server) Run() {
 		}
 	}()
 
-	metricsSrv := s.env.StartMetricsServer(s.env.CreateMetricsRouter())
-	go func() {
-		if err := metricsSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			slog.Error("failed to start metrics server", "error", err)
-			os.Exit(1)
-		}
-	}()
+	metricsSrv, err := s.env.StartMetricsServer()
+	if err != nil {
+		slog.Error("failed to start metrics server", "error", err)
+		os.Exit(1)
+	}
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)

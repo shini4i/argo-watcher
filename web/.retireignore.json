@@ -1,8 +1,14 @@
 [
 	{
 		"component": "DOMPurify",
-		"version": "3.4.13",
-		"identifiers": { "githubID": "GHSA-p98j-92pf-mc4p" },
-		"justification": "Copy inlined by swagger-ui-dist, which no release yet updates. The bug needs IN_PLACE sanitization with a node-removing afterSanitize hook; Swagger UI calls sanitize without IN_PLACE and registers only a beforeSanitizeElements hook. Remove once swagger-ui-dist bundles DOMPurify 3.4.16 or later."
+		"version": "3.4.17",
+		"identifiers": { "githubID": "GHSA-qm7q-q8h9-jg8q" },
+		"justification": "Copy inlined by swagger-ui-dist 5.36.0, which no release yet updates. The bypass needs SAFE_FOR_TEMPLATES; Swagger UI's only sanitize call leaves it off and forbids <form>. Remove once swagger-ui-dist bundles DOMPurify 3.4.18 or later."
+	},
+	{
+		"component": "DOMPurify",
+		"version": "3.4.17",
+		"identifiers": { "githubID": "GHSA-hrxw-jjj6-2g2j" },
+		"justification": "Copy inlined by swagger-ui-dist 5.36.0, which no release yet updates. The bypass needs SAFE_FOR_TEMPLATES and a nested <form>; Swagger UI's only sanitize call leaves the option off and forbids <form>. Remove once swagger-ui-dist bundles DOMPurify 3.5.0 or later."
 	}
 ]

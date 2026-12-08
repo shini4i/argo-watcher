@@ -1,6 +1,8 @@
 package server
 
 import (
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -45,15 +47,44 @@ func TestMetricsRouter(t *testing.T) {
 }
 
 func TestStartMetricsServer(t *testing.T) {
-	env := &Env{config: &config.ServerConfig{Host: "127.0.0.1", Port: "8080", MetricsPort: "9101"}}
-	router := env.CreateMetricsRouter()
+	t.Run("serves metrics on the bound port until closed", func(t *testing.T) {
+		env := &Env{config: &config.ServerConfig{Host: "127.0.0.1", MetricsPort: "0"}}
 
-	srv := env.StartMetricsServer(router)
+		srv, err := env.StartMetricsServer()
+		require.NoError(t, err)
 
-	assert.Equal(t, "127.0.0.1:9101", srv.Addr)
-	assert.Equal(t, router, srv.Handler)
-	assert.Equal(t, 10*time.Second, srv.ReadHeaderTimeout)
-	assert.Equal(t, 30*time.Second, srv.ReadTimeout)
-	assert.Equal(t, 30*time.Second, srv.WriteTimeout)
-	assert.Equal(t, 120*time.Second, srv.IdleTimeout)
+		assert.Equal(t, 10*time.Second, srv.ReadHeaderTimeout)
+		assert.Equal(t, 30*time.Second, srv.ReadTimeout)
+		assert.Equal(t, 30*time.Second, srv.WriteTimeout)
+		assert.Equal(t, 120*time.Second, srv.IdleTimeout)
+
+		url := "http://" + srv.Addr + "/metrics"
+		resp, err := http.Get(url) // #nosec G107 -- loopback address of the server under test
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+		assert.Contains(t, string(body), "go_goroutines")
+
+		require.NoError(t, srv.Close())
+
+		_, err = http.Get(url) // #nosec G107 -- loopback address of the server under test
+		assert.Error(t, err, "the listener must be gone after Close")
+	})
+
+	t.Run("reports a port already in use", func(t *testing.T) {
+		taken, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = taken.Close() })
+
+		_, port, err := net.SplitHostPort(taken.Addr().String())
+		require.NoError(t, err)
+		env := &Env{config: &config.ServerConfig{Host: "127.0.0.1", MetricsPort: port}}
+
+		srv, err := env.StartMetricsServer()
+
+		assert.Nil(t, srv)
+		assert.ErrorContains(t, err, "address already in use")
+	})
 }

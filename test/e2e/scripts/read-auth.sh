@@ -211,7 +211,9 @@ fi
 
 # The API port answers every unmatched path with the Web UI, so the status code
 # proves nothing here; the body must not be the Prometheus exposition format.
-if curl -s -m 10 "${AW_URL}/metrics" | grep -q '^# TYPE '; then
+if ! api_body="$(curl -fsS -m 10 "${AW_URL}/metrics")"; then
+  bad "GET /metrics on the API port failed (want the Web UI)"
+elif grep -q '^# TYPE ' <<<"$api_body"; then
   bad "GET /metrics on the API port served metrics (want the Web UI)"
 else
   ok "GET /metrics on the API port does not serve metrics"
