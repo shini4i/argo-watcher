@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
 	"net/url"
 	"os"
 	"testing"
@@ -331,4 +332,66 @@ func TestShutdown_ReadinessDelayPrecedesTheHTTPDrain(t *testing.T) {
 
 	assert.GreaterOrEqual(t, elapsedAtShutdown, s.drainDelay,
 		"the HTTP drain must not start until the readiness change has had time to propagate")
+}
+
+// newServeTestServer builds an in-memory Server bound to loopback, with the API on
+// a random port and the metrics listener on metricsPort.
+func newServeTestServer(t *testing.T, metricsPort string) *Server {
+	t.Helper()
+
+	staticPath := t.TempDir()
+	require.NoError(t, os.WriteFile(staticPath+"/index.html", []byte("<html></html>"), 0o600))
+	argoURL, err := url.Parse("https://argo.example.com")
+	require.NoError(t, err)
+
+	s, err := NewServer(&config.ServerConfig{
+		ArgoUrl:        config.URL{URL: *argoURL},
+		ArgoToken:      "test-token",
+		StateType:      "in-memory",
+		Host:           "127.0.0.1",
+		Port:           "0",
+		MetricsPort:    metricsPort,
+		StaticFilePath: staticPath,
+	}, prometheus.NewRegistry())
+	require.NoError(t, err)
+	s.drainDelay = 0
+	t.Cleanup(s.probeCancel)
+
+	return s
+}
+
+func TestServe_StopsOnSignal(t *testing.T) {
+	s := newServeTestServer(t, "0")
+
+	stop := make(chan os.Signal, 1)
+	done := make(chan int, 1)
+	go func() { done <- s.serve(stop) }()
+
+	stop <- os.Interrupt
+
+	select {
+	case code := <-done:
+		assert.Equal(t, 0, code)
+	case <-time.After(shutdownBudget):
+		t.Fatal("serve did not return after the stop signal")
+	}
+}
+
+func TestServe_FailsWhenTheMetricsPortIsTaken(t *testing.T) {
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = taken.Close() })
+	_, port, err := net.SplitHostPort(taken.Addr().String())
+	require.NoError(t, err)
+
+	s := newServeTestServer(t, port)
+	// A failing closer also exercises the error log, which must not stop the exit.
+	poolClosed := false
+	s.closeLockPool = func() error {
+		poolClosed = true
+		return errors.New("pool already closed")
+	}
+
+	assert.Equal(t, 1, s.serve(make(chan os.Signal)))
+	assert.True(t, poolClosed, "a failed startup must release the advisory-lock pool")
 }

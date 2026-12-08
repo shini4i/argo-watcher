@@ -128,7 +128,7 @@ Enabling OIDC closes the endpoints only the Web UI consumes, so no pipeline is a
 | `POST /api/v1/tasks` | Unchanged — optional credential, which governs the git write-back |
 | `GET /api/v1/tasks/{id}` | **Open** unless `OIDC_REQUIRE_TASK_READ_AUTH=true` ([below](#closing-the-task-lookup)) |
 | `GET /api/v1/config` | **Open** — the Web UI reads the issuer and client id from it before it can hold a token |
-| `/livez`, `/readyz`, `/metrics` | **Open** — probes and Prometheus cannot perform an OIDC flow |
+| `/livez`, `/readyz`, `/metrics` | **Open** — probes and Prometheus cannot perform an OIDC flow. `/metrics` is on `METRICS_PORT`, not the API port |
 
 Any configured credential is accepted on a read: an OIDC session, the `ARGO_WATCHER_DEPLOY_TOKEN`, a [JWT](gitops-updater.md#jwt-configuration), or an [application deploy token](gitops-updater.md#application-deploy-tokens) of any scope. Read access is deliberately **not** limited to `OIDC_PRIVILEGED_GROUPS` — that gate covers the deploy lock and the token endpoints.
 

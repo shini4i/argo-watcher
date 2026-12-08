@@ -68,12 +68,11 @@ func TestSecurityHeadersOnEveryRoute(t *testing.T) {
 	router := newHeaderRouter(t, config.ServerConfig{})
 
 	// One request per kind of response the server produces: a probe, an API payload,
-	// the metrics endpoint, a served file, the SPA fallback, the swagger page, and
-	// the websocket route — the one route the CORS gate deliberately exempts.
+	// a served file, the SPA fallback, the swagger page, and the websocket route — the
+	// one route the CORS gate deliberately exempts.
 	routes := map[string]int{
 		"/livez":                 http.StatusOK,
 		"/api/v1/config":         http.StatusOK,
-		"/metrics":               http.StatusOK,
 		"/index.html":            http.StatusOK,
 		"/deep/link/into/the/ui": http.StatusOK,
 		"/swagger/":              http.StatusOK,

@@ -31,6 +31,7 @@ NS_GITEA="${NS_GITEA:-gitea}"
 AW_URL="${AW_URL:-http://localhost:30080}"
 AW_API="${AW_URL}/api/v1"
 AW_WS_URL="${AW_WS_URL:-ws://localhost:30080/ws}"
+AW_METRICS_URL="${AW_METRICS_URL:-http://localhost:30082}"
 WHT_URL="${WHT_URL:-http://localhost:30081}"
 GITEA_URL="${GITEA_URL:-http://localhost:30300}"
 # Keycloak as the HOST reaches it. The issuer argo-watcher is configured with is the
@@ -211,7 +212,7 @@ post_task() {
 # `_bucket` / `_sum` siblings.
 metric_sum() {
   local metric="$1" text="${2-}"
-  [[ -n "$text" ]] || text="$(curl -s -m 10 "${AW_URL}/metrics")"
+  [[ -n "$text" ]] || text="$(curl -s -m 10 "${AW_METRICS_URL}/metrics")"
   awk -v k="^${metric}[ {]" '$0 ~ k {s+=$NF} END{print s+0}' <<<"$text"
   return
 }
@@ -220,7 +221,7 @@ metric_sum() {
 # the series carrying <label>="<value>".
 metric_label_sum() {
   local metric="$1" label="$2" value="$3" text="${4-}"
-  [[ -n "$text" ]] || text="$(curl -s -m 10 "${AW_URL}/metrics")"
+  [[ -n "$text" ]] || text="$(curl -s -m 10 "${AW_METRICS_URL}/metrics")"
   awk -v k="^${metric}[{].*${label}=\"${value}\"" '$0 ~ k {s+=$NF} END{print s+0}' <<<"$text"
   return
 }
@@ -234,7 +235,7 @@ metric_label_sum() {
 # gauges exist to catch. An empty result fails the comparison instead.
 metric_raw() {
   local metric="$1" text="${2-}"
-  [[ -n "$text" ]] || text="$(curl -s -m 10 "${AW_URL}/metrics")"
+  [[ -n "$text" ]] || text="$(curl -s -m 10 "${AW_METRICS_URL}/metrics")"
   awk -v k="^${metric} " '$0 ~ k {print $NF}' <<<"$text"
   return
 }

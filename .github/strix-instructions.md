@@ -2,7 +2,7 @@
 
 argo-watcher watches Argo CD applications and reports whether a deployment
 reached the requested image. CI clients submit a deploy task over the HTTP API;
-a React UI and a Prometheus scrape target sit on the same server.
+a React UI sits on the same server.
 
 The running target is `http://172.17.0.1:8080`. It serves both the JSON API
 under `/api/v1` and the built UI as static files. The OpenAPI description of
@@ -63,8 +63,8 @@ Authorization is the interesting surface. Worth proving or disproving:
 - `GET /api/v1/config` is always open: the UI reads it to bootstrap its login.
 - `GET /api/v1/tasks/{id}` is open unless `OIDC_REQUIRE_TASK_READ_AUTH` is set,
   which it is not here.
-- `GET /metrics` is an unauthenticated Prometheus scrape target, secured at the
-  network layer rather than in the application.
+- `/metrics` is not on this port. It is served on `METRICS_PORT` (9101), which is
+  out of scope; `GET /metrics` on 8080 answers with the UI per the fallback rule.
 - `/api/v1/app-tokens` is not registered at all in this configuration — it needs
   `STATE_TYPE=postgres` and this instance runs in-memory. It answers with the UI
   per the fallback rule above; that is not an unauthenticated token store.

@@ -102,7 +102,7 @@ podman `ctr import` locally, so the lab runs unchanged in both places.
 ## Reaching the lab
 
 Five services are published on fixed **localhost** ports (no ingress, no
-port-forward): argo-watcher `30080`, webhook-tester `30081`, Gitea `30300`, ArgoCD
+port-forward): argo-watcher `30080` (API) and `30082` (metrics), webhook-tester `30081`, Gitea `30300`, ArgoCD
 `30443`, Keycloak `30500`. `fixtures/nodeports/` assigns the node ports and
 `kind-config.yaml` maps them to the host; kind requires the two to use the same
 number, which `ports.bats` asserts. The URLs are exported by `scripts/lib.sh` (`AW_URL`,

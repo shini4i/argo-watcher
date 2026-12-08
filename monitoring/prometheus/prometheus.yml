@@ -3,7 +3,7 @@ global:
   evaluation_interval: 15s
 
 scrape_configs:
-  # argo-watcher exposes its metrics on the same port as the API, at /metrics.
+  # argo-watcher serves /metrics on METRICS_PORT, apart from the API.
   - job_name: argo-watcher
     static_configs:
-      - targets: ["backend:8080"]
+      - targets: ["backend:9101"]

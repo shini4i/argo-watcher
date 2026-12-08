@@ -23,6 +23,11 @@ nodes:
         hostPort: 30080
         listenAddress: "127.0.0.1"
         protocol: TCP
+      # argo-watcher Prometheus metrics (container METRICS_PORT 9101)
+      - containerPort: 30082
+        hostPort: 30082
+        listenAddress: "127.0.0.1"
+        protocol: TCP
       # webhook-tester capture API (the notifications phase reads it back)
       - containerPort: 30081
         hostPort: 30081

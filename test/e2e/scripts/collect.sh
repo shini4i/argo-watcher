@@ -34,7 +34,7 @@ done
 [[ "$races" -eq 0 ]] || bad "$races DATA RACE line(s)"
 
 echo "=== metrics ==="
-metrics="$(curl -s -m 10 "${AW_URL}/metrics")"
+metrics="$(curl -s -m 10 "${AW_METRICS_URL}/metrics")"
 fd=$(metric_sum failed_deployment "$metrics")
 dt=$(metric_sum deployments_total "$metrics")
 # "At least this soak's successes", not an exact tally or a zero-failures gate: the

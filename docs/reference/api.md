@@ -1,6 +1,6 @@
 # API Reference
 
-The server exposes a REST API on its own port (default `8080`), with every endpoint under `/api/v1` except the probes, `/metrics`, `/ws` and `/swagger`.
+The server exposes a REST API on its own port (default `8080`), with every endpoint under `/api/v1` except the probes, `/ws` and `/swagger`. Prometheus metrics are served on a separate port; see [Observability](../operations/observability.md).
 
 ## Conventions
 
