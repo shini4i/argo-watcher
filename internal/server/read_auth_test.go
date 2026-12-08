@@ -281,12 +281,6 @@ func TestReadAuthOpenEndpoints(t *testing.T) {
 		}
 	})
 
-	t.Run("metrics stays open for scraping", func(t *testing.T) {
-		// Prometheus cannot perform an OIDC flow; this endpoint is governed by
-		// network policy instead.
-		assert.Equal(t, http.StatusOK, getWith(t, env, "/metrics", "", "").Code)
-	})
-
 	t.Run("task submission stays open without a credential", func(t *testing.T) {
 		// The highest-blast-radius invariant in this change: moving POST /tasks into
 		// the authenticated group would reject every uncredentialed pipeline in the

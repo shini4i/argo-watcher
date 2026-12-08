@@ -27,6 +27,7 @@ Turning `ARGO_REFRESH_APP` off also disables the [fail-fast image check](../oper
 |---|---|---|---|
 | `HOST` | Listen address | `0.0.0.0` | No |
 | `PORT` | Listen port | `8080` | No |
+| `METRICS_PORT` | Listen port for `/metrics`, on the same `HOST` | `9101` | No |
 | `STATIC_FILES_PATH` | Directory holding the built Web UI | `static` | No |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` | No |
 | `SKIP_TLS_VERIFY` | Skip TLS verification on outgoing API calls | `false` | No |

@@ -17,7 +17,7 @@ With `OIDC_ENABLED` unset — the default — every endpoint below answers any c
 | `GET /api/v1/config` | Every non-secret server setting: `argo_cd_url` and its alias, `registry_proxy_url` — both of which usually name an internal host — the OIDC issuer, client id and `privileged_groups`, the lockdown schedule, the state backend type, and the timeouts. Tokens, secrets and the database DSN are excluded |
 | `GET /api/v1/reachability`, `GET /api/v1/version`, `GET /api/v1/deploy-lock` | Argo CD and database reachability, the build version, the lock state |
 | `/ws` | The deploy-lock and reachability transitions, as they happen |
-| `/metrics` | Every application name Argo Watcher has seen, with deployment counts, outcomes and durations |
+| `/metrics` (on `METRICS_PORT`, not the API port) | Every application name Argo Watcher has seen, with deployment counts, outcomes and durations |
 | `/livez`, `/readyz` | Up/down only |
 | `/`, `/swagger` | The Web UI and the API specification |
 
@@ -41,12 +41,13 @@ By default nothing limits how many anonymous tasks are in flight, and each keeps
 
 [OIDC](../guides/oidc.md) closes the reads only the Web UI consumes — `GET /api/v1/tasks`, `/apps/summary`, `/version`, `/reachability`, `GET /api/v1/deploy-lock` and `/ws` — and makes the deploy-lock writes available to `OIDC_PRIVILEGED_GROUPS` alone. [Protected endpoints](../guides/oidc.md#protected-endpoints) is the full table.
 
-Four things stay open by design, and OIDC does not change any of them:
+Five things stay open by design, and OIDC does not change any of them:
 
 - **`POST /api/v1/tasks`.** The credential remains optional, because a pipeline that commits image tags elsewhere is a supported setup. Enabling OIDC does not close the submission endpoint.
 - **`GET /api/v1/config`.** The Web UI reads the issuer and client id from it before it can hold a token.
 - **`GET /api/v1/tasks/{id}`.** Open until you also set [`OIDC_REQUIRE_TASK_READ_AUTH=true`](../guides/oidc.md#closing-the-task-lookup), which every pipeline must be ready for.
-- **`/metrics`, `/livez`, `/readyz`.** Prometheus and the kubelet cannot perform an OIDC flow.
+- **`/livez`, `/readyz`.** The kubelet cannot perform an OIDC flow.
+- **`/metrics`.** Prometheus cannot perform an OIDC flow. It is served on `METRICS_PORT`, so an ingress routed to the API port does not publish it.
 
 ## What to put in front
 
@@ -54,7 +55,7 @@ Argo Watcher expects something else to decide who reaches it. In rough order of 
 
 - **Keep it off the public internet unless you need it there.** Cluster-internal access, a VPN, or an identity-aware proxy in front of the ingress all remove the whole table above from public reach. This is the only control that covers `POST /api/v1/tasks`.
 - **Enable [OIDC](../guides/oidc.md)** whenever the Web UI has more than one user, then set `OIDC_REQUIRE_TASK_READ_AUTH=true` once every pipeline sends a credential. The [`unauthenticated_reads`](observability.md#tracking-the-read-auth-migration) metric tells you when that is true.
-- **Restrict `/metrics` at the ingress** to your Prometheus. Application names are usually the most sensitive thing a default install publishes, and nothing in Argo Watcher gates that route.
+- **Keep `METRICS_PORT` off the ingress** and reachable only by your Prometheus. Application names are usually the most sensitive thing a default install publishes, and nothing in Argo Watcher gates `/metrics`.
 - **Terminate TLS.** The deploy token and CI JWT travel in a header on every submission and every status poll. The client refuses a redirect that steps down from `https` to `http`, but it cannot rescue a plain-`http` endpoint you pointed it at. The server applies the same rule to its own calls to Argo CD: an `https` `ARGO_URL` never lets `ARGO_TOKEN` follow a redirect to `http`, while an `http` one sends it in the clear on every call.
 - **Encrypt the database hop.** With `STATE_TYPE=postgres` the connection carries the whole deployment history, the deploy lock, task leases and the application-token rows. By default the driver attempts TLS but accepts any certificate, and falls back to cleartext if the server refuses TLS outright — neither path detects an attacker on the path. `require` does not check the certificate either. Only `verify-ca` and `verify-full` do, so set [`DB_SSL_MODE=verify-full`](../reference/server-env.md#database) with `PGSSLROOTCERT` whenever the database is not reached over a loopback interface or a Unix socket.
 

@@ -1,12 +1,12 @@
 # Observability
 
-The server exposes Prometheus metrics at `/metrics`, on the same port as the API. With the Helm chart, set `podMonitor.enabled: true` to have Prometheus Operator scrape it; otherwise add a target:
+The server exposes Prometheus metrics at `/metrics` on its own port, `METRICS_PORT` (default `9101`), apart from the API port. Point Prometheus at the pod, not the ingress. With the Helm chart, set `podMonitor.enabled: true` to have Prometheus Operator scrape it; otherwise add a target:
 
 ```yaml
 scrape_configs:
   - job_name: argo-watcher
     static_configs:
-      - targets: ["argo-watcher.example.com:8080"]
+      - targets: ["argo-watcher.example.com:9101"]
 ```
 
 ## Metrics

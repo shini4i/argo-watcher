@@ -2239,8 +2239,8 @@ func TestRouterCompatibility(t *testing.T) {
 		{"root loads the UI", http.MethodGet, "/", http.StatusOK, "", "SPA-INDEX"},
 		// 307 rather than 301, because only 307 obliges the client to repeat the body.
 		{"non-GET trailing slash keeps the method", http.MethodPost, "/api/v1/tasks/", http.StatusTemporaryRedirect, "/api/v1/tasks", ""},
-		{"metrics is served", http.MethodGet, "/metrics", http.StatusOK, "", "@contains:go_goroutines"},
-		{"metrics is a GET-only endpoint", http.MethodPost, "/metrics", http.StatusOK, "", "SPA-INDEX"},
+		// Metrics live on their own port; see TestMetricsRouter.
+		{"metrics is not on the API port", http.MethodGet, "/metrics", http.StatusOK, "", "SPA-INDEX"},
 		// Nothing may put a foreign host in the Location header. A request line may
 		// carry an absolute URI; a path may start with "//"; and percent-encoding hides
 		// both that and the backslash a browser resolves as a second leading slash.

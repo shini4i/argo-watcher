@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Prometheus metrics moved off the API port. `/metrics` is now served only on
+  `METRICS_PORT` (default `9101`), so an ingress in front of the API no longer publishes
+  every application name. Point scrape targets and PodMonitors at the new port; the API
+  port answers `/metrics` with the Web UI.
 - Update backend and frontend dependencies to their latest releases, including `pgx` 5.13,
   Material UI 9.6, Vite 8.4 and `golang.org/x/crypto` 0.59. The frontend toolchain moves to
   Node.js 26, the current LTS. `react-router` stays on 7, because react-admin 5.15.7 still

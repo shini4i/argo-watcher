@@ -1140,3 +1140,29 @@ func TestNewServerConfig_MaxAnonymousRollouts(t *testing.T) {
 		assert.Error(t, err)
 	})
 }
+
+func TestNewServerConfig_MetricsPort(t *testing.T) {
+	t.Run("defaults to its own port", func(t *testing.T) {
+		t.Setenv("ARGO_URL", "https://example.com")
+		t.Setenv("ARGO_TOKEN", "secret-token")
+		t.Setenv("STATE_TYPE", "in-memory")
+
+		cfg, err := NewServerConfig()
+
+		require.NoError(t, err)
+		assert.Equal(t, "9101", cfg.MetricsPort)
+		assert.NotEqual(t, cfg.Port, cfg.MetricsPort)
+	})
+
+	t.Run("is configurable", func(t *testing.T) {
+		t.Setenv("ARGO_URL", "https://example.com")
+		t.Setenv("ARGO_TOKEN", "secret-token")
+		t.Setenv("STATE_TYPE", "in-memory")
+		t.Setenv("METRICS_PORT", "9200")
+
+		cfg, err := NewServerConfig()
+
+		require.NoError(t, err)
+		assert.Equal(t, "9200", cfg.MetricsPort)
+	})
+}

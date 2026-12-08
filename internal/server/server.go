@@ -169,7 +169,8 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 	}, nil
 }
 
-// Run starts the HTTP server and handles graceful shutdown on SIGINT/SIGTERM.
+// Run starts the API and metrics HTTP servers and handles graceful shutdown on
+// SIGINT/SIGTERM.
 func (s *Server) Run() {
 	slog.Info("Starting web server")
 
@@ -196,6 +197,14 @@ func (s *Server) Run() {
 		}
 	}()
 
+	metricsSrv := s.env.StartMetricsServer(s.env.CreateMetricsRouter())
+	go func() {
+		if err := metricsSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			slog.Error("failed to start metrics server", "error", err)
+			os.Exit(1)
+		}
+	}()
+
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
@@ -207,6 +216,12 @@ func (s *Server) Run() {
 	}
 
 	s.shutdown(srv)
+
+	// Closed last so the drain phases stay observable. A scrape cut off here is
+	// harmless; Prometheus retries on its next interval.
+	if err := metricsSrv.Close(); err != nil {
+		slog.Error("failed to close the metrics server", "error", err)
+	}
 
 	slog.Info("server exited")
 }

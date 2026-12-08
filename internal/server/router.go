@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/cors"
 )
 
@@ -52,7 +51,6 @@ func (env *Env) CreateRouter() *chi.Mux {
 	// perform an OIDC flow, and they expose no state beyond up/down.
 	router.Get("/livez", env.livez)
 	router.Get("/readyz", env.readyz)
-	router.Method(http.MethodGet, "/metrics", promhttp.Handler())
 
 	// Static file serving. The SPA handler is also what answers every unmatched
 	// path and every unmatched method, so a deep link into the Web UI loads the

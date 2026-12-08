@@ -202,11 +202,19 @@ for probe in livez readyz; do
   fi
 done
 
-req GET "${AW_URL}/metrics"
+req GET "${AW_METRICS_URL}/metrics"
 if [[ "$CODE" == "200" ]]; then
   ok "GET /metrics -> 200 (scrape unaffected)"
 else
   bad "GET /metrics: code=${CODE} (want 200)"
+fi
+
+# The API port answers every unmatched path with the Web UI, so the status code
+# proves nothing here; the body must not be the Prometheus exposition format.
+if curl -s -m 10 "${AW_URL}/metrics" | grep -q '^# TYPE '; then
+  bad "GET /metrics on the API port served metrics (want the Web UI)"
+else
+  ok "GET /metrics on the API port does not serve metrics"
 fi
 
 # A malformed body proves the request reached addTask: 406 comes from payload
@@ -229,7 +237,7 @@ else
   bad "unauthenticated_reads did not count a credential-less lookup (${before} -> ${after_open})"
 fi
 
-if curl -s -m 10 "${AW_URL}/metrics" | grep -q 'unauthenticated_reads{app="unknown",path="/api/v1/tasks/:id"}'; then
+if curl -s -m 10 "${AW_METRICS_URL}/metrics" | grep -q 'unauthenticated_reads{app="unknown",path="/api/v1/tasks/:id"}'; then
   ok "the counter is labelled with the route pattern, app unknown for a lookup that matched no task"
 else
   bad "no unauthenticated_reads series labelled app=\"unknown\",path=\"/api/v1/tasks/:id\""
@@ -259,7 +267,7 @@ if [[ -z "$task_id" ]]; then
   bad "could not create a task to assert the app label"
 else
   req GET "${AW_API}/tasks/${task_id}"
-  if curl -s -m 10 "${AW_URL}/metrics" | grep -q "unauthenticated_reads{app=\"${labelled_app}\",path=\"/api/v1/tasks/:id\"}"; then
+  if curl -s -m 10 "${AW_METRICS_URL}/metrics" | grep -q "unauthenticated_reads{app=\"${labelled_app}\",path=\"/api/v1/tasks/:id\"}"; then
     ok "the counter names the app behind the uncredentialed lookup"
   else
     bad "no unauthenticated_reads series labelled app=\"${labelled_app}\""

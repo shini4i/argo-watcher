@@ -29,3 +29,9 @@ spec:
       targetPort: 8080
       nodePort: 30080
       protocol: TCP
+    # METRICS_PORT, which the API port does not serve.
+    - name: metrics
+      port: 9101
+      targetPort: 9101
+      nodePort: 30082
+      protocol: TCP

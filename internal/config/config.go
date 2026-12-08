@@ -211,6 +211,7 @@ type ServerConfig struct {
 	LogLevel            string           `env:"LOG_LEVEL" envDefault:"info" json:"log_level"`
 	Host                string           `env:"HOST" envDefault:"0.0.0.0" json:"-"`
 	Port                string           `env:"PORT" envDefault:"8080" json:"-"`
+	MetricsPort         string           `env:"METRICS_PORT" envDefault:"9101" json:"-"` // Serves /metrics apart from the API, so an ingress in front of the API never exposes it.
 	DeployToken         string           `env:"ARGO_WATCHER_DEPLOY_TOKEN" json:"-"`
 	JWTSecret           string           `env:"JWT_SECRET" json:"-"`
 	JWTIssuer           string           `env:"JWT_ISSUER" json:"-"`
