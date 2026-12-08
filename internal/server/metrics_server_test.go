@@ -50,7 +50,7 @@ func TestStartMetricsServer(t *testing.T) {
 	t.Run("serves metrics on the bound port until closed", func(t *testing.T) {
 		env := &Env{config: &config.ServerConfig{Host: "127.0.0.1", MetricsPort: "0"}}
 
-		srv, err := env.StartMetricsServer()
+		srv, serveErr, err := env.StartMetricsServer()
 		require.NoError(t, err)
 
 		assert.Equal(t, 10*time.Second, srv.ReadHeaderTimeout)
@@ -71,6 +71,31 @@ func TestStartMetricsServer(t *testing.T) {
 
 		_, err = http.Get(url) // #nosec G107 -- loopback address of the server under test
 		assert.Error(t, err, "the listener must be gone after Close")
+
+		select {
+		case err := <-serveErr:
+			t.Fatalf("a deliberate Close must not be reported as a failure, got %v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+	})
+
+	t.Run("reports a serve failure", func(t *testing.T) {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		srv := &http.Server{ReadHeaderTimeout: time.Second}
+		t.Cleanup(func() { _ = srv.Close() })
+
+		serveErr := serveInBackground(srv, listener)
+		// Closing the listener behind the server's back fails Serve's next Accept with
+		// an error other than http.ErrServerClosed.
+		require.NoError(t, listener.Close())
+
+		select {
+		case err := <-serveErr:
+			assert.Error(t, err)
+		case <-time.After(2 * time.Second):
+			t.Fatal("a failed Serve must be reported")
+		}
 	})
 
 	t.Run("reports a port already in use", func(t *testing.T) {
@@ -82,9 +107,10 @@ func TestStartMetricsServer(t *testing.T) {
 		require.NoError(t, err)
 		env := &Env{config: &config.ServerConfig{Host: "127.0.0.1", MetricsPort: port}}
 
-		srv, err := env.StartMetricsServer()
+		srv, serveErr, err := env.StartMetricsServer()
 
 		assert.Nil(t, srv)
+		assert.Nil(t, serveErr)
 		assert.ErrorContains(t, err, "address already in use")
 	})
 }

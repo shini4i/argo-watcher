@@ -22,11 +22,12 @@ func (env *Env) CreateMetricsRouter() http.Handler {
 
 // StartMetricsServer binds METRICS_PORT on the API's host, returning a bind failure as
 // the error, and serves CreateMetricsRouter on it in the background. The returned
-// server's Addr is the bound address; the caller stops it with Close.
-func (env *Env) StartMetricsServer() (*http.Server, error) {
+// server's Addr is the bound address; the caller stops it with Close. The channel
+// delivers a later serving failure, and stays silent after a Close.
+func (env *Env) StartMetricsServer() (*http.Server, <-chan error, error) {
 	listener, err := net.Listen("tcp", fmt.Sprintf("%s:%s", env.config.Host, env.config.MetricsPort))
 	if err != nil {
-		return nil, fmt.Errorf("failed to bind the metrics port: %w", err)
+		return nil, nil, fmt.Errorf("failed to bind the metrics port: %w", err)
 	}
 	slog.Debug("metrics listening", "address", listener.Addr().String())
 
@@ -39,11 +40,17 @@ func (env *Env) StartMetricsServer() (*http.Server, error) {
 		IdleTimeout:       120 * time.Second,
 	}
 
+	return srv, serveInBackground(srv, listener), nil
+}
+
+// serveInBackground runs srv on listener in a goroutine. The returned channel
+// receives the error if Serve fails for any reason other than srv being closed.
+func serveInBackground(srv *http.Server, listener net.Listener) <-chan error {
+	serveErr := make(chan error, 1)
 	go func() {
 		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			slog.Error("metrics server stopped", "error", err)
+			serveErr <- fmt.Errorf("metrics server stopped: %w", err)
 		}
 	}()
-
-	return srv, nil
+	return serveErr
 }

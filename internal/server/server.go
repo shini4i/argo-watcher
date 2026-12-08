@@ -169,10 +169,37 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 	}, nil
 }
 
-// Run starts the API and metrics HTTP servers and handles graceful shutdown on
-// SIGINT/SIGTERM.
+// Run starts the API and metrics HTTP servers, shuts down gracefully on
+// SIGINT/SIGTERM, and exits with status 1 when serve reports a failure.
 func (s *Server) Run() {
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	if code := s.serve(quit); code != 0 {
+		os.Exit(code)
+	}
+}
+
+// serve runs both HTTP servers until stop delivers a signal or the metrics server
+// fails, then runs the shutdown sequence. It returns the process exit code: 0 after
+// a signal, 1 when the metrics port cannot be bound or the metrics server dies.
+func (s *Server) serve(stop <-chan os.Signal) int {
 	slog.Info("Starting web server")
+
+	// Bound first: a taken port then fails startup before anything else is running.
+	metricsSrv, metricsErr, err := s.env.StartMetricsServer()
+	if err != nil {
+		slog.Error("failed to start metrics server", "error", err)
+		if s.probeCancel != nil {
+			s.probeCancel()
+		}
+		if s.closeLockPool != nil {
+			if err := s.closeLockPool(); err != nil {
+				slog.Error("failed to close the advisory-lock connection pool", "error", err)
+			}
+		}
+		return 1
+	}
 
 	srv := s.env.StartRouter(s.router)
 
@@ -197,15 +224,15 @@ func (s *Server) Run() {
 		}
 	}()
 
-	metricsSrv, err := s.env.StartMetricsServer()
-	if err != nil {
-		slog.Error("failed to start metrics server", "error", err)
-		os.Exit(1)
+	// A dead metrics listener drains like a SIGTERM, then exits non-zero so the
+	// pod restarts instead of running unobserved.
+	exitCode := 0
+	select {
+	case <-stop:
+	case err := <-metricsErr:
+		slog.Error("stopping because the metrics server failed", "error", err)
+		exitCode = 1
 	}
-
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
 
 	slog.Info("shutting down server...")
 
@@ -222,6 +249,8 @@ func (s *Server) Run() {
 	}
 
 	slog.Info("server exited")
+
+	return exitCode
 }
 
 // httpShutdowner is the one method of *http.Server the shutdown sequence needs.
