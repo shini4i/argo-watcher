@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
@@ -1164,5 +1165,67 @@ func TestNewServerConfig_MetricsPort(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, "9200", cfg.MetricsPort)
+	})
+}
+
+func TestNewServerConfig_MetricsAppExpiry(t *testing.T) {
+	baseEnv := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("ARGO_URL", "https://example.com")
+		t.Setenv("ARGO_TOKEN", "secret-token")
+		t.Setenv("STATE_TYPE", "in-memory")
+	}
+
+	t.Run("defaults to a day of idleness swept hourly", func(t *testing.T) {
+		baseEnv(t)
+
+		cfg, err := NewServerConfig()
+
+		require.NoError(t, err)
+		assert.Equal(t, 24*time.Hour, cfg.MetricsAppIdleTTL)
+		assert.Equal(t, time.Hour, cfg.MetricsAppExpiryInterval)
+	})
+
+	t.Run("custom values accepted", func(t *testing.T) {
+		baseEnv(t)
+		t.Setenv("METRICS_APP_IDLE_TTL", "6h")
+		t.Setenv("METRICS_APP_EXPIRY_INTERVAL", "10m")
+
+		cfg, err := NewServerConfig()
+
+		require.NoError(t, err)
+		assert.Equal(t, 6*time.Hour, cfg.MetricsAppIdleTTL)
+		assert.Equal(t, 10*time.Minute, cfg.MetricsAppExpiryInterval)
+	})
+
+	t.Run("zero ttl disables expiry and ignores the interval", func(t *testing.T) {
+		baseEnv(t)
+		t.Setenv("METRICS_APP_IDLE_TTL", "0")
+		t.Setenv("METRICS_APP_EXPIRY_INTERVAL", "0")
+
+		cfg, err := NewServerConfig()
+
+		require.NoError(t, err)
+		assert.Zero(t, cfg.MetricsAppIdleTTL)
+	})
+
+	t.Run("negative ttl rejected", func(t *testing.T) {
+		baseEnv(t)
+		t.Setenv("METRICS_APP_IDLE_TTL", "-1h")
+
+		_, err := NewServerConfig()
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "MetricsAppIdleTTL")
+	})
+
+	t.Run("non-positive interval rejected while expiry is on", func(t *testing.T) {
+		baseEnv(t)
+		t.Setenv("METRICS_APP_EXPIRY_INTERVAL", "0")
+
+		_, err := NewServerConfig()
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "MetricsAppExpiryInterval")
 	})
 }

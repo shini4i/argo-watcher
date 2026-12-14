@@ -168,6 +168,8 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&application, nil).MinTimes(2).MaxTimes(3)
 		metricsMock.EXPECT().AddInProgressTask()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusDeployedMessage)
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		metricsMock.EXPECT().ObserveDeploymentDuration(task.App, gomock.Any())
@@ -216,6 +218,8 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&healthyApp, nil).Times(1)
 		metricsMock.EXPECT().AddInProgressTask()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusDeployedMessage)
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		metricsMock.EXPECT().ObserveDeploymentDuration(task.App, gomock.Any())
@@ -256,6 +260,8 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&application, nil).MinTimes(2).MaxTimes(3)
 		metricsMock.EXPECT().AddInProgressTask()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusDeployedMessage)
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		metricsMock.EXPECT().ObserveDeploymentDuration(task.App, gomock.Any())
@@ -298,6 +304,8 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&application, nil).Times(3)
 		metricsMock.EXPECT().AddInProgressTask()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 		metricsMock.EXPECT().AddFailedDeployment(task.App)
 		metricsMock.EXPECT().RemoveInProgressTask()
@@ -453,6 +461,8 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&application, nil).Times(3)
 		metricsMock.EXPECT().AddInProgressTask()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 		metricsMock.EXPECT().AddFailedDeployment(task.App)
 		metricsMock.EXPECT().RemoveInProgressTask()
@@ -499,6 +509,8 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&application, nil).Times(3)
 		metricsMock.EXPECT().AddInProgressTask()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 		metricsMock.EXPECT().AddFailedDeployment(task.App)
 		metricsMock.EXPECT().RemoveInProgressTask()
@@ -554,6 +566,8 @@ func TestArgoStatusUpdaterCheck(t *testing.T) {
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&application, nil).Times(3)
 		metricsMock.EXPECT().AddInProgressTask()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 		metricsMock.EXPECT().AddFailedDeployment(task.App)
 		metricsMock.EXPECT().RemoveInProgressTask()
@@ -885,6 +899,8 @@ func TestArgoStatusUpdaterDegradedReportsRolloutDiagnostics(t *testing.T) {
 	var capturedReason string
 	metrics.EXPECT().AddInProgressTask()
 	metrics.EXPECT().InitDeploymentOutcomes(task.App)
+	metrics.EXPECT().BeginAppRollout(task.App)
+	metrics.EXPECT().EndAppRollout(task.App)
 	metrics.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 	metrics.EXPECT().AddFailedDeployment(task.App)
 	metrics.EXPECT().RemoveInProgressTask()
@@ -950,6 +966,8 @@ func TestArgoStatusUpdaterSupersededAfterSuccessfulPollWritesNoStatus(t *testing
 
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusCancelledMessage)
 	metricsMock.EXPECT().RemoveInProgressTask()
 	// No SetTaskStatus and no failed-deployment metric are expected, so gomock fails the test
@@ -1002,6 +1020,8 @@ func TestArgoStatusUpdaterAbortsWhenArgoBecomesUnreachableMidPoll(t *testing.T) 
 	var capturedReason string
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusAborted)
 	metricsMock.EXPECT().AddFailedDeployment(task.App)
 	metricsMock.EXPECT().RemoveInProgressTask()
@@ -1109,6 +1129,8 @@ func TestWaitForRolloutWriteBackFailure(t *testing.T) {
 			apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(managedApp(), nil)
 			metricsMock.EXPECT().AddInProgressTask()
 			metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+			metricsMock.EXPECT().BeginAppRollout(task.App)
+			metricsMock.EXPECT().EndAppRollout(task.App)
 			metricsMock.EXPECT().AddFailedDeployment(task.App)
 			metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 			metricsMock.EXPECT().RemoveInProgressTask()
@@ -1495,6 +1517,8 @@ func TestArgoStatusUpdaterWaitForApplicationDeploymentErrors(t *testing.T) {
 
 	t.Run("failsWhenApplicationNil", func(t *testing.T) {
 		metrics.EXPECT().InitDeploymentOutcomes(task.App).Times(1)
+		metrics.EXPECT().BeginAppRollout(task.App).Times(1)
+		metrics.EXPECT().EndAppRollout(task.App).Times(1)
 		api.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(nil, nil).Times(1)
 		_, _, confirmed, err := updater.waitForApplicationDeployment(task, neverLost)
 		assert.Error(t, err)
@@ -1506,6 +1530,8 @@ func TestArgoStatusUpdaterWaitForApplicationDeploymentErrors(t *testing.T) {
 		app.Metadata.Annotations = map[string]string{"argo-watcher/managed": "true"}
 		app.Spec.Source.RepoURL = ""
 		metrics.EXPECT().InitDeploymentOutcomes(task.App).Times(1)
+		metrics.EXPECT().BeginAppRollout(task.App).Times(1)
+		metrics.EXPECT().EndAppRollout(task.App).Times(1)
 		api.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(app, nil).Times(1)
 
 		_, _, confirmed, err := updater.waitForApplicationDeployment(task, neverLost)
@@ -1560,6 +1586,8 @@ func TestArgoStatusUpdaterFailureDurationExcludesSetup(t *testing.T) {
 	var capturedReason string
 	metrics.EXPECT().AddInProgressTask()
 	metrics.EXPECT().InitDeploymentOutcomes(task.App)
+	metrics.EXPECT().BeginAppRollout(task.App)
+	metrics.EXPECT().EndAppRollout(task.App)
 	metrics.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 	metrics.EXPECT().RemoveInProgressTask()
 	metrics.EXPECT().AddFailedDeployment(task.App)
@@ -1842,6 +1870,8 @@ func TestArgoStatusUpdaterStopsMidPollWhenSuperseded(t *testing.T) {
 
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusCancelledMessage)
 	metricsMock.EXPECT().RemoveInProgressTask()
 	// No SetTaskStatus and no failed-deployment metric: a superseded rollout is not
@@ -1893,6 +1923,8 @@ func TestArgoStatusUpdaterAppDisappearsMidRollout(t *testing.T) {
 
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusAppNotFoundMessage)
 	metricsMock.EXPECT().RemoveInProgressTask()
 	metricsMock.EXPECT().AddFailedDeployment(task.App)
@@ -1940,6 +1972,8 @@ func TestArgoStatusUpdaterProceedsWhenStatusReadFails(t *testing.T) {
 	apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(&application, nil).MinTimes(1)
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusDeployedMessage)
 	metricsMock.EXPECT().ResetFailedDeployment(task.App)
 	metricsMock.EXPECT().ObserveDeploymentDuration(task.App, gomock.Any())
@@ -2595,6 +2629,8 @@ func TestArgoStatusUpdaterLostLeaseWritesNoStatus(t *testing.T) {
 			// Allowed because it reports nothing: it creates the outcome series at zero on
 			// confirmation, which happens before the claim is checked.
 			metricsMock.EXPECT().InitDeploymentOutcomes("test-app").AnyTimes()
+			metricsMock.EXPECT().BeginAppRollout("test-app").AnyTimes()
+			metricsMock.EXPECT().EndAppRollout("test-app").AnyTimes()
 
 			updater := initTestUpdater(t, newUpdaterTestConfig(lock.NewInMemoryLocker()), argo)
 			updater.leaseRenewInterval = time.Millisecond
@@ -2678,6 +2714,8 @@ func TestWaitForApplicationDeploymentStopPredicates(t *testing.T) {
 			// Reports nothing: the outcome series are created at zero on confirmation,
 			// before either stop predicate is consulted.
 			metricsMock.EXPECT().InitDeploymentOutcomes("demo").AnyTimes()
+			metricsMock.EXPECT().BeginAppRollout("demo").AnyTimes()
+			metricsMock.EXPECT().EndAppRollout("demo").AnyTimes()
 
 			cfg := newUpdaterTestConfig(lock.NewInMemoryLocker())
 			cfg.WebhookConfig = nil
@@ -2846,6 +2884,8 @@ func TestWaitForRollout_PerAppSeriesWaitForArgoConfirmation(t *testing.T) {
 
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(deployedApp(), nil).AnyTimes()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusDeployedMessage)
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		metricsMock.EXPECT().ObserveDeploymentDuration(task.App, gomock.Any())
@@ -2874,6 +2914,8 @@ func TestWaitForRollout_PerAppSeriesWaitForArgoConfirmation(t *testing.T) {
 				Return(nil, fmt.Errorf("applications.argoproj.io %q not found", task.App)),
 		)
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusAppNotFoundMessage)
 		metricsMock.EXPECT().AddFailedDeployment(task.App)
 
@@ -2885,6 +2927,8 @@ func TestWaitForRollout_PerAppSeriesWaitForArgoConfirmation(t *testing.T) {
 
 		apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(deployedApp(), nil).AnyTimes()
 		metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+		metricsMock.EXPECT().BeginAppRollout(task.App)
+		metricsMock.EXPECT().EndAppRollout(task.App)
 		metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusDeployedMessage)
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		metricsMock.EXPECT().ObserveDeploymentDuration(task.App, gomock.Any())
@@ -2972,6 +3016,8 @@ func TestArgoStatusUpdaterStopsWhenTheStaleSweepAborted(t *testing.T) {
 
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusAborted)
 	metricsMock.EXPECT().RemoveInProgressTask()
 	// No SetTaskStatus: the sweep already wrote the terminal status, with its own reason.
@@ -3235,6 +3281,8 @@ func TestWaitForRolloutReportsTheOutcomeThatEndedItFirst(t *testing.T) {
 	apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(managedApp(), nil)
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().RemoveInProgressTask()
 	// The outcome counted is the one that won, not the failure this replica had computed.
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusCancelledMessage)
@@ -3285,6 +3333,8 @@ func TestWaitForRolloutStaysSilentWhenTheWinningOutcomeCannotBeRead(t *testing.T
 	apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).Return(managedApp(), nil)
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().RemoveInProgressTask()
 	// No outcome and no failure gauge are declared: gomock fails the test if one is recorded
 	// for a deployment whose real result could not be read.

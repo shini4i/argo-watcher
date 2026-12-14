@@ -205,6 +205,16 @@ func (monitor *DeploymentMonitor) InitDeploymentOutcomes(app string) {
 	monitor.argo.metrics.InitDeploymentOutcomes(app)
 }
 
+// BeginAppRollout keeps app's metrics from expiring until the matching EndAppRollout.
+func (monitor *DeploymentMonitor) BeginAppRollout(app string) {
+	monitor.argo.metrics.BeginAppRollout(app)
+}
+
+// EndAppRollout ends a rollout BeginAppRollout started.
+func (monitor *DeploymentMonitor) EndAppRollout(app string) {
+	monitor.argo.metrics.EndAppRollout(app)
+}
+
 // StoreInitialAppStatus caches the initial rollout status for comparison during monitoring.
 // A resumed task keeps the baseline images hash it carries (issue #633); otherwise the hash
 // is taken from application. Either way it is persisted, best-effort, with the app's

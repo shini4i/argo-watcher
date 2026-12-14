@@ -209,6 +209,8 @@ func TestResumeRollout_KeepsTheOriginalDeadline(t *testing.T) {
 	metricsMock.EXPECT().RemoveInProgressTask()
 	metricsMock.EXPECT().ResetFailedDeployment(task.App)
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusDeployedMessage)
 	metricsMock.EXPECT().ObserveDeploymentDuration(task.App, gomock.Any())
 	stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusDeployedMessage, "")
@@ -269,6 +271,8 @@ func TestResumeRollout_FailsADegradedRolloutAgainstThePersistedBaseline(t *testi
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().RemoveInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App)
+	metricsMock.EXPECT().BeginAppRollout(task.App)
+	metricsMock.EXPECT().EndAppRollout(task.App)
 	metricsMock.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage)
 	metricsMock.EXPECT().AddFailedDeployment(task.App)
 	stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusFailedMessage, gomock.Any())
@@ -334,6 +338,8 @@ func TestResumeRollout_StopsWhenTheReplicaStartsDraining(t *testing.T) {
 	// Allowed because it reports nothing: it creates the outcome series at zero on
 	// confirmation, which happens before the drain is observed.
 	metricsMock.EXPECT().InitDeploymentOutcomes(task.App).Times(1)
+	metricsMock.EXPECT().BeginAppRollout(task.App).Times(1)
+	metricsMock.EXPECT().EndAppRollout(task.App).Times(1)
 	// No SetTaskStatus and no deployment metrics are expected: gomock fails the test
 	// if the abandoned monitor records anything.
 
@@ -456,6 +462,8 @@ func TestResumeRollout_WritesNothingWhenShutdownBeginsMidPoll(t *testing.T) {
 			// Allowed because it reports nothing: it creates the outcome series at zero on
 			// confirmation, which happens before the drain is observed.
 			metricsMock.EXPECT().InitDeploymentOutcomes(task.App).Times(1)
+			metricsMock.EXPECT().BeginAppRollout(task.App).Times(1)
+			metricsMock.EXPECT().EndAppRollout(task.App).Times(1)
 			// Nothing else is declared: gomock fails the test if this replica records a
 			// status, a deployment metric or a failure for a rollout it is abandoning.
 
