@@ -111,6 +111,8 @@ func TestWaitForRollout_ShutdownWriteBackIsNotADeploymentFailure(t *testing.T) {
 			metricsMock.EXPECT().AddInProgressTask()
 			metricsMock.EXPECT().RemoveInProgressTask()
 			metricsMock.EXPECT().InitDeploymentOutcomes("test-app")
+			metricsMock.EXPECT().BeginAppRollout("test-app")
+			metricsMock.EXPECT().EndAppRollout("test-app")
 
 			locker := lock.NewInMemoryLocker()
 			updater := initTestUpdater(t, newUpdaterTestConfig(locker), argo)
@@ -196,6 +198,8 @@ func TestWaitForRollout_WriteBackStoppedByTheDrain(t *testing.T) {
 			metricsMock.EXPECT().AddInProgressTask()
 			metricsMock.EXPECT().RemoveInProgressTask()
 			metricsMock.EXPECT().InitDeploymentOutcomes("test-app")
+			metricsMock.EXPECT().BeginAppRollout("test-app")
+			metricsMock.EXPECT().EndAppRollout("test-app")
 			if tt.wantFinal != "" {
 				// The cancellation is an outcome this replica reports; it still writes no
 				// status, because whichever replica cancelled the task already did.
@@ -277,6 +281,8 @@ func TestWaitForRollout_GivesUpWhenTheDrainBeginsMidPoll(t *testing.T) {
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().RemoveInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes("test-app")
+	metricsMock.EXPECT().BeginAppRollout("test-app")
+	metricsMock.EXPECT().EndAppRollout("test-app")
 	// No SetTaskStatus and no outcome counter: this replica decides nothing now.
 
 	updater := initTestUpdater(t, newUpdaterTestConfig(lock.NewInMemoryLocker()), argo)
@@ -328,6 +334,8 @@ func TestWaitForRollout_GivesUpARolloutThatSettledAsTheDrainBegan(t *testing.T) 
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().RemoveInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes("test-app")
+	metricsMock.EXPECT().BeginAppRollout("test-app")
+	metricsMock.EXPECT().EndAppRollout("test-app")
 	// Nothing else: gomock fails the test if this replica records the outcome it
 	// observed — the status, the outcome counter or the duration.
 
@@ -373,6 +381,8 @@ func TestWaitForRollout_ARefusedWriteIsNotCountedOrAnnounced(t *testing.T) {
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().RemoveInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes("test-app")
+	metricsMock.EXPECT().BeginAppRollout("test-app")
+	metricsMock.EXPECT().EndAppRollout("test-app")
 	// Nothing else: gomock fails the test if this replica touches the app's gauge,
 	// counts an outcome or times a deployment the owner already recorded.
 
@@ -422,6 +432,8 @@ func TestWaitForRollout_ADrainStartingInsideTheDiagnosticsFetchStillReachesTheWr
 	metricsMock.EXPECT().AddInProgressTask()
 	metricsMock.EXPECT().RemoveInProgressTask()
 	metricsMock.EXPECT().InitDeploymentOutcomes("test-app")
+	metricsMock.EXPECT().BeginAppRollout("test-app")
+	metricsMock.EXPECT().EndAppRollout("test-app")
 
 	updater := initTestUpdater(t, newUpdaterTestConfig(lock.NewInMemoryLocker()), argo)
 	capture := &capturingStrategy{}

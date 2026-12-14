@@ -50,6 +50,16 @@ Fourteen metrics, all defined in [`internal/prometheus/metrics.go`](https://gith
     on a zero Prometheus never saw, and an application's first deployment after a restart
     is subject to the same race.
 
+## Idle applications
+
+Every metric with an `app` label keeps a series per application for as long as the process runs. One-off applications, such as per-merge-request review environments, would otherwise be exported forever. So once an application has recorded no metric for `METRICS_APP_IDLE_TTL` (default `24h`), every series labelled with its name is deleted. A check runs every `METRICS_APP_EXPIRY_INTERVAL` (default `1h`). An application with a rollout in flight is never expired, however long that rollout waits. Metrics without an `app` label are never expired. Set `METRICS_APP_IDLE_TTL=0` to keep every series.
+
+Prometheus keeps the history it already scraped. What changes:
+
+- An application that deploys again after expiry starts new series. `rate()` and `increase()` read this as a counter reset.
+- A non-zero `failed_deployment` disappears with the rest, so an alert on it resolves once the application has been idle for the window. Keep the window longer than the time you expect someone to act on that alert.
+- Each replica tracks activity on its own, like the metrics themselves.
+
 !!! note "Aggregate the gauges across replicas"
     `failed_deployment` and `in_progress_tasks` count what one process saw. Each
     deployment is monitored by a single replica, so a failing application reads as

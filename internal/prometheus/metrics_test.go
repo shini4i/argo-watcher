@@ -1,8 +1,11 @@
 package prometheus
 
 import (
+	"context"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -306,4 +309,263 @@ func TestMetrics_InitDeploymentOutcomesKeepsExistingCounts(t *testing.T) {
 	m.InitDeploymentOutcomes("test-app")
 
 	assert.NoError(t, testutil.CollectAndCompare(reg, strings.NewReader(expectedMetric), "deployments_total"))
+}
+
+// fakeClock is a settable clock for the idle-app expiry tests.
+type fakeClock struct{ now time.Time }
+
+func (c *fakeClock) Now() time.Time { return c.now }
+
+// newMetricsWithClock returns Metrics registered on a fresh registry whose activity
+// clock is c.
+func newMetricsWithClock(c *fakeClock) (*prometheus.Registry, *Metrics) {
+	reg := prometheus.NewRegistry()
+	m := NewMetrics(reg)
+	m.now = c.Now
+	return reg, m
+}
+
+// recordEveryPerAppMetric touches every collector that carries an app label.
+func recordEveryPerAppMetric(m *Metrics, app string) {
+	m.InitDeploymentOutcomes(app)
+	m.AddDeploymentOutcome(app, models.StatusDeployedMessage)
+	m.AddFailedDeployment(app)
+	m.ObserveRefreshDuration(app, 0.1)
+	m.ObserveGitWritebackDuration(app, 1)
+	m.ObserveGitLockWaitDuration(app, 1)
+	m.ObserveDeploymentDuration(app, 10)
+	m.AddUnauthenticatedRead("/api/v1/tasks", app)
+	m.AddSkippedWriteback(app)
+}
+
+// countAppSeries counts the series, in any family, whose app label is app.
+func countAppSeries(t *testing.T, reg *prometheus.Registry, app string) int {
+	t.Helper()
+	count, err := appSeries(reg, app)
+	require.NoError(t, err)
+	return count
+}
+
+// appSeries is countAppSeries for callers off the test goroutine, where require must not run.
+func appSeries(reg *prometheus.Registry, app string) (int, error) {
+	families, err := reg.Gather()
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, family := range families {
+		for _, metric := range family.GetMetric() {
+			for _, label := range metric.GetLabel() {
+				if label.GetName() == "app" && label.GetValue() == app {
+					count++
+				}
+			}
+		}
+	}
+	return count, nil
+}
+
+func TestMetrics_ExpireIdleAppsRemovesEveryPerAppSeries(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+
+	recordEveryPerAppMetric(m, "review-1")
+	m.AddAcceptedDeployment()
+	require.Positive(t, countAppSeries(t, reg, "review-1"))
+
+	clock.now = clock.now.Add(25 * time.Hour)
+	recordEveryPerAppMetric(m, "prod-app")
+
+	expired := m.ExpireIdleApps(24 * time.Hour)
+
+	assert.Equal(t, 1, expired)
+	assert.Zero(t, countAppSeries(t, reg, "review-1"), "every series of the idle app must be gone")
+	assert.Positive(t, countAppSeries(t, reg, "prod-app"), "an active app must keep its series")
+	assert.Equal(t, 1, testutil.CollectAndCount(reg, "accepted_deployments"), "labelless metrics are untouched")
+}
+
+// Each family is checked on its own, so a recording method that forgets to mark the
+// app active fails here rather than letting a busy app's series be deleted.
+func TestMetrics_EveryRecordingMarksTheAppActive(t *testing.T) {
+	recorders := map[string]func(m *Metrics, app string){
+		"InitDeploymentOutcomes":      func(m *Metrics, app string) { m.InitDeploymentOutcomes(app) },
+		"AddDeploymentOutcome":        func(m *Metrics, app string) { m.AddDeploymentOutcome(app, models.StatusFailedMessage) },
+		"AddFailedDeployment":         func(m *Metrics, app string) { m.AddFailedDeployment(app) },
+		"ResetFailedDeployment":       func(m *Metrics, app string) { m.ResetFailedDeployment(app) },
+		"ObserveRefreshDuration":      func(m *Metrics, app string) { m.ObserveRefreshDuration(app, 1) },
+		"ObserveGitWritebackDuration": func(m *Metrics, app string) { m.ObserveGitWritebackDuration(app, 1) },
+		"ObserveGitLockWaitDuration":  func(m *Metrics, app string) { m.ObserveGitLockWaitDuration(app, 1) },
+		"ObserveDeploymentDuration":   func(m *Metrics, app string) { m.ObserveDeploymentDuration(app, 1) },
+		"AddUnauthenticatedRead":      func(m *Metrics, app string) { m.AddUnauthenticatedRead("/api/v1/tasks", app) },
+		"AddSkippedWriteback":         func(m *Metrics, app string) { m.AddSkippedWriteback(app) },
+	}
+
+	for name, record := range recorders {
+		t.Run(name, func(t *testing.T) {
+			clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+			reg, m := newMetricsWithClock(clock)
+			recordEveryPerAppMetric(m, "app")
+
+			clock.now = clock.now.Add(25 * time.Hour)
+			record(m, "app")
+
+			assert.Zero(t, m.ExpireIdleApps(24*time.Hour))
+			assert.Positive(t, countAppSeries(t, reg, "app"))
+		})
+	}
+}
+
+func TestMetrics_ExpireIdleAppsKeepsAppsInsideTheWindow(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	recordEveryPerAppMetric(m, "app")
+
+	clock.now = clock.now.Add(24 * time.Hour)
+
+	assert.Zero(t, m.ExpireIdleApps(24*time.Hour), "an app idle for exactly the window is kept")
+	assert.Positive(t, countAppSeries(t, reg, "app"))
+}
+
+// An expired app that deploys again must be tracked again, or its new series would
+// never be swept.
+func TestMetrics_ExpiredAppIsTrackedAgainAfterItReturns(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	recordEveryPerAppMetric(m, "app")
+
+	clock.now = clock.now.Add(25 * time.Hour)
+	require.Equal(t, 1, m.ExpireIdleApps(24*time.Hour))
+
+	m.ObserveRefreshDuration("app", 0.1)
+	assert.Positive(t, countAppSeries(t, reg, "app"))
+
+	clock.now = clock.now.Add(25 * time.Hour)
+	assert.Equal(t, 1, m.ExpireIdleApps(24*time.Hour))
+	assert.Zero(t, countAppSeries(t, reg, "app"))
+}
+
+func TestMetrics_RunAppExpiryStopsWhenContextIsCancelled(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	recordEveryPerAppMetric(m, "app")
+	clock.now = clock.now.Add(25 * time.Hour)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		m.RunAppExpiry(ctx, time.Millisecond, 24*time.Hour)
+		close(done)
+	}()
+
+	assert.Eventually(t, func() bool {
+		count, err := appSeries(reg, "app")
+		return err == nil && count == 0
+	}, time.Second, time.Millisecond)
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("RunAppExpiry did not return after its context was cancelled")
+	}
+}
+
+// A rollout can wait up to a day without recording anything, for instance when it
+// polls without a refresh, so the sweep must not rely on activity alone.
+func TestMetrics_ExpireIdleAppsSkipsAppsWithARolloutInFlight(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	recordEveryPerAppMetric(m, "app")
+	m.BeginAppRollout("app")
+
+	clock.now = clock.now.Add(48 * time.Hour)
+
+	assert.Zero(t, m.ExpireIdleApps(24*time.Hour))
+	assert.Positive(t, countAppSeries(t, reg, "app"))
+}
+
+// Ending a rollout counts as activity, so the outcome recorded right after it is
+// never written to series the sweep already deleted.
+func TestMetrics_EndAppRolloutMarksTheAppActive(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	recordEveryPerAppMetric(m, "app")
+	m.BeginAppRollout("app")
+
+	clock.now = clock.now.Add(48 * time.Hour)
+	m.EndAppRollout("app")
+
+	assert.Zero(t, m.ExpireIdleApps(24*time.Hour))
+	assert.Positive(t, countAppSeries(t, reg, "app"))
+}
+
+// Two overlapping rollouts of one app: the app stays protected until both end.
+func TestMetrics_ExpireIdleAppsWaitsForEveryRolloutOfAnApp(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	recordEveryPerAppMetric(m, "app")
+	m.BeginAppRollout("app")
+	m.BeginAppRollout("app")
+	m.EndAppRollout("app")
+
+	clock.now = clock.now.Add(48 * time.Hour)
+	assert.Zero(t, m.ExpireIdleApps(24*time.Hour), "one rollout is still in flight")
+
+	m.EndAppRollout("app")
+	clock.now = clock.now.Add(48 * time.Hour)
+	assert.Equal(t, 1, m.ExpireIdleApps(24*time.Hour))
+	assert.Zero(t, countAppSeries(t, reg, "app"))
+}
+
+// Recorders, rollouts and the sweep share two maps; run under -race to catch a
+// lock that was dropped or narrowed.
+func TestMetrics_ExpireIdleAppsIsSafeUnderConcurrentRecording(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	m := NewMetrics(reg)
+	apps := []string{"app-a", "app-b", "app-c"}
+
+	var wg sync.WaitGroup
+	for _, app := range apps {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 100 {
+				m.BeginAppRollout(app)
+				recordEveryPerAppMetric(m, app)
+				m.EndAppRollout(app)
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for range 100 {
+			m.ExpireIdleApps(0)
+		}
+	}()
+	wg.Wait()
+
+	assert.Empty(t, m.appRollouts, "every rollout ended")
+	m.now = func() time.Time { return time.Now().Add(time.Hour) }
+	m.ExpireIdleApps(time.Minute)
+	for _, app := range apps {
+		assert.Zero(t, countAppSeries(t, reg, app))
+	}
+}
+
+// unauthenticated_reads carries a path label too, so an app read under several
+// routes must lose the series of every one of them.
+func TestMetrics_ExpireIdleAppsRemovesUnauthenticatedReadsOnEveryPath(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	m.AddUnauthenticatedRead("/api/v1/tasks/{id}", "app")
+	m.AddUnauthenticatedRead("/api/v1/tasks", "app")
+	m.AddUnauthenticatedRead("/api/v1/tasks", "other")
+
+	clock.now = clock.now.Add(25 * time.Hour)
+	m.AddUnauthenticatedRead("/api/v1/tasks", "other")
+
+	require.Equal(t, 1, m.ExpireIdleApps(24*time.Hour))
+	assert.Zero(t, countAppSeries(t, reg, "app"))
+	assert.Equal(t, 1, countAppSeries(t, reg, "other"))
 }

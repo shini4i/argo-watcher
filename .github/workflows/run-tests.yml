@@ -155,7 +155,7 @@ jobs:
           STATE_TYPE: in-memory
           ARGO_URL: http://localhost:8081
           POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
-        run: go test -race -count=1 -timeout=5m ./internal/server/... ./internal/apptoken/... ./internal/lock/...
+        run: go test -race -count=1 -timeout=5m ./internal/server/... ./internal/apptoken/... ./internal/lock/... ./internal/prometheus/...
 
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

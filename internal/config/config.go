@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	envConfig "github.com/caarlos0/env/v11"
 
@@ -234,6 +235,13 @@ type ServerConfig struct {
 	// MaxAnonymousRollouts caps how many rollouts without a valid credential one replica
 	// monitors at once; 0 means no cap.
 	MaxAnonymousRollouts uint `env:"MAX_ANONYMOUS_ROLLOUTS" envDefault:"0" json:"-"`
+
+	// MetricsAppIdleTTL is how long an application may go without recording any metric
+	// before every series labelled with its name is deleted, so one-off applications such
+	// as review environments stop being exported. 0 keeps every series for the life of
+	// the process. MetricsAppExpiryInterval is how often that check runs.
+	MetricsAppIdleTTL        time.Duration `env:"METRICS_APP_IDLE_TTL" envDefault:"24h" json:"-"`
+	MetricsAppExpiryInterval time.Duration `env:"METRICS_APP_EXPIRY_INTERVAL" envDefault:"1h" json:"-"`
 }
 
 // removedKeycloakVars pairs each KEYCLOAK_* variable removed in 1.0.0 with the
@@ -374,6 +382,20 @@ func taskRetentionProblems(config *ServerConfig) []string {
 	return nil
 }
 
+// metricsAppExpiryProblems reports expiry settings that cannot work.
+func metricsAppExpiryProblems(config *ServerConfig) []string {
+	if config.MetricsAppIdleTTL < 0 {
+		return []string{fmt.Sprintf("  - MetricsAppIdleTTL: must be 0 (disabled) or positive, got %s", config.MetricsAppIdleTTL)}
+	}
+	if config.MetricsAppIdleTTL == 0 {
+		return nil
+	}
+	if config.MetricsAppExpiryInterval <= 0 {
+		return []string{fmt.Sprintf("  - MetricsAppExpiryInterval: must be positive while METRICS_APP_IDLE_TTL is set, got %s", config.MetricsAppExpiryInterval)}
+	}
+	return nil
+}
+
 // argoApiProblems reports the settings that decide whether the Argo CD client can
 // reach the API at all. Each is wrong in a way that surfaces far from its cause:
 // a call that never times out, or one that fails on the protocol scheme.
@@ -456,6 +478,7 @@ func validateServerConfig(config *ServerConfig) error {
 	problems = append(problems, argoApiProblems(config)...)
 	problems = append(problems, oidcProblems(config)...)
 	problems = append(problems, taskRetentionProblems(config)...)
+	problems = append(problems, metricsAppExpiryProblems(config)...)
 
 	if len(problems) == 0 {
 		return nil

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Per-application metrics now expire. Once an application records no metric for
+  `METRICS_APP_IDLE_TTL` (default `24h`), every series labelled with its name stops being
+  exported, so one-off review environments no longer accumulate in Prometheus. The check
+  runs every `METRICS_APP_EXPIRY_INTERVAL` (default `1h`); `METRICS_APP_IDLE_TTL=0` keeps
+  the previous behaviour. An idle application's non-zero `failed_deployment` goes with
+  it, so alerts on it resolve after the window.
+
 ## [1.7.0] - 2026-12-14
 
 ### Changed

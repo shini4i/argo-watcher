@@ -1,6 +1,11 @@
 package prometheus
 
 import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/shini4i/argo-watcher/internal/models"
@@ -37,6 +42,8 @@ type MetricsInterface interface {
 	ObserveGitBatchSize(size int)
 	AddUnauthenticatedRead(path, app string)
 	AddSkippedWriteback(app string)
+	BeginAppRollout(app string)
+	EndAppRollout(app string)
 }
 
 type Metrics struct {
@@ -54,6 +61,20 @@ type Metrics struct {
 	GitBatchSize         prometheus.Histogram
 	UnauthenticatedReads *prometheus.CounterVec
 	SkippedWritebacks    *prometheus.CounterVec
+
+	// appActivityMu guards appLastActive. Held across a sweep's deletions, so a
+	// recording that races the sweep either keeps the app or recreates its series after.
+	appActivityMu sync.Mutex
+	// appLastActive maps each application to the last time any of its series was recorded.
+	appLastActive map[string]time.Time
+	// appRollouts counts the rollouts in flight per application; ExpireIdleApps skips an
+	// application while its count is above zero. Guarded by appActivityMu.
+	appRollouts map[string]int
+	// unauthenticatedReadPaths holds every path UnauthenticatedReads has recorded, so
+	// ExpireIdleApps can delete its series by exact labels. Guarded by appActivityMu.
+	unauthenticatedReadPaths map[string]struct{}
+	// now is the clock for appLastActive; tests replace it.
+	now func() time.Time
 }
 
 // NewMetrics registers the collectors with the provided Registerer.
@@ -165,6 +186,10 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 			Help: "Write-backs skipped because a task for a watcher-managed application presented no valid credential.",
 		}, []string{"app"}),
 	}
+	m.appLastActive = make(map[string]time.Time)
+	m.appRollouts = make(map[string]int)
+	m.unauthenticatedReadPaths = make(map[string]struct{})
+	m.now = time.Now
 
 	reg.MustRegister(m.FailedDeployment, m.DeploymentsTotal, m.AcceptedDeployments, m.UnconfirmedFailures, m.ArgocdUnavailable, m.StateUnavailable, m.InProgressTasks, m.RefreshDuration, m.GitWritebackDuration, m.GitLockWaitDuration, m.DeploymentDuration, m.GitBatchSize, m.UnauthenticatedReads, m.SkippedWritebacks)
 
@@ -174,6 +199,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 // AddDeploymentOutcome increments DeploymentsTotal for app under the terminal status
 // result. Call once per deployment, and only for a confirmed application; see that field.
 func (m *Metrics) AddDeploymentOutcome(app, result string) {
+	m.markAppActive(app)
 	m.DeploymentsTotal.WithLabelValues(app, result).Inc()
 }
 
@@ -182,6 +208,7 @@ func (m *Metrics) AddDeploymentOutcome(app, result string) {
 // so without this the first deployment of an application is invisible to every
 // range-scoped panel. Call it once ArgoCD confirmed the app (issue #552); repeats are safe.
 func (m *Metrics) InitDeploymentOutcomes(app string) {
+	m.markAppActive(app)
 	for _, result := range terminalResults {
 		m.DeploymentsTotal.WithLabelValues(app, result)
 	}
@@ -199,11 +226,15 @@ func (m *Metrics) AddUnconfirmedFailure() {
 	m.UnconfirmedFailures.Inc()
 }
 
+// AddFailedDeployment increments FailedDeployment for app.
 func (m *Metrics) AddFailedDeployment(app string) {
+	m.markAppActive(app)
 	m.FailedDeployment.WithLabelValues(app).Inc()
 }
 
+// ResetFailedDeployment sets FailedDeployment for app back to 0.
 func (m *Metrics) ResetFailedDeployment(app string) {
+	m.markAppActive(app)
 	m.FailedDeployment.WithLabelValues(app).Set(0)
 }
 
@@ -232,25 +263,30 @@ func (m *Metrics) RemoveInProgressTask() {
 	m.InProgressTasks.Dec()
 }
 
+// ObserveRefreshDuration records how long an ArgoCD refresh of app took.
 func (m *Metrics) ObserveRefreshDuration(app string, seconds float64) {
+	m.markAppActive(app)
 	m.RefreshDuration.WithLabelValues(app).Observe(seconds)
 }
 
 // ObserveGitWritebackDuration records how long the git write-back (clone, commit, push)
 // took for the given app, measured while holding the per-repo lock.
 func (m *Metrics) ObserveGitWritebackDuration(app string, seconds float64) {
+	m.markAppActive(app)
 	m.GitWritebackDuration.WithLabelValues(app).Observe(seconds)
 }
 
 // ObserveGitLockWaitDuration records how long the given app's write-back waited to acquire
 // the per-repository lock.
 func (m *Metrics) ObserveGitLockWaitDuration(app string, seconds float64) {
+	m.markAppActive(app)
 	m.GitLockWaitDuration.WithLabelValues(app).Observe(seconds)
 }
 
 // ObserveDeploymentDuration records how long a successful deployment took for the given app,
 // measured from the start of rollout monitoring until the app reached the deployed state.
 func (m *Metrics) ObserveDeploymentDuration(app string, seconds float64) {
+	m.markAppActive(app)
 	m.DeploymentDuration.WithLabelValues(app).Observe(seconds)
 }
 
@@ -263,11 +299,106 @@ func (m *Metrics) ObserveGitBatchSize(size int) {
 // request path and application. Callers pass "unknown" as app when the read did not
 // resolve to a task whose app is safe as a label (see models.Task.MetricApp).
 func (m *Metrics) AddUnauthenticatedRead(path, app string) {
+	m.appActivityMu.Lock()
+	m.appLastActive[app] = m.now()
+	m.unauthenticatedReadPaths[path] = struct{}{}
+	m.appActivityMu.Unlock()
+
 	m.UnauthenticatedReads.WithLabelValues(path, app).Inc()
 }
 
 // AddSkippedWriteback increments SkippedWritebacks for app; see that field for what a
 // non-zero value means.
 func (m *Metrics) AddSkippedWriteback(app string) {
+	m.markAppActive(app)
 	m.SkippedWritebacks.WithLabelValues(app).Inc()
+}
+
+// markAppActive records that a series labelled app was just written, keeping it out of
+// the next ExpireIdleApps. Every method taking an app must call it before recording.
+func (m *Metrics) markAppActive(app string) {
+	m.appActivityMu.Lock()
+	defer m.appActivityMu.Unlock()
+	m.appLastActive[app] = m.now()
+}
+
+// BeginAppRollout marks a rollout of app as in flight, so ExpireIdleApps keeps its series
+// however long the rollout goes without recording. Pair every call with EndAppRollout.
+func (m *Metrics) BeginAppRollout(app string) {
+	m.appActivityMu.Lock()
+	defer m.appActivityMu.Unlock()
+	m.appRollouts[app]++
+	m.appLastActive[app] = m.now()
+}
+
+// EndAppRollout ends a rollout BeginAppRollout started and marks app active, so the
+// outcome recorded right after it always lands on live series.
+func (m *Metrics) EndAppRollout(app string) {
+	m.appActivityMu.Lock()
+	defer m.appActivityMu.Unlock()
+	m.appRollouts[app]--
+	if m.appRollouts[app] <= 0 {
+		delete(m.appRollouts, app)
+	}
+	m.appLastActive[app] = m.now()
+}
+
+// ExpireIdleApps deletes every series of each application that has no rollout in flight
+// and recorded nothing for longer than idleFor. It returns how many applications it
+// removed. Prometheus keeps the history it already scraped; an application that records
+// again starts fresh series, which rate() and increase() read as a counter reset.
+func (m *Metrics) ExpireIdleApps(idleFor time.Duration) int {
+	m.appActivityMu.Lock()
+	defer m.appActivityMu.Unlock()
+
+	cutoff := m.now().Add(-idleFor)
+	expired := 0
+	for app, lastActive := range m.appLastActive {
+		if m.appRollouts[app] > 0 {
+			continue
+		}
+		if !lastActive.Before(cutoff) {
+			continue
+		}
+		m.deleteAppSeries(app)
+		delete(m.appLastActive, app)
+		expired++
+	}
+	return expired
+}
+
+// deleteAppSeries removes every series labelled app. It deletes by exact label values:
+// a partial-match delete scans the whole collector, so a sweep of thousands of
+// applications would hold appActivityMu for seconds. The caller holds appActivityMu.
+func (m *Metrics) deleteAppSeries(app string) {
+	m.FailedDeployment.DeleteLabelValues(app)
+	m.RefreshDuration.DeleteLabelValues(app)
+	m.GitWritebackDuration.DeleteLabelValues(app)
+	m.GitLockWaitDuration.DeleteLabelValues(app)
+	m.DeploymentDuration.DeleteLabelValues(app)
+	m.SkippedWritebacks.DeleteLabelValues(app)
+	for _, result := range terminalResults {
+		m.DeploymentsTotal.DeleteLabelValues(app, result)
+	}
+	for path := range m.unauthenticatedReadPaths {
+		m.UnauthenticatedReads.DeleteLabelValues(path, app)
+	}
+}
+
+// RunAppExpiry calls ExpireIdleApps(idleFor) every interval until ctx is cancelled.
+// interval must be positive.
+func (m *Metrics) RunAppExpiry(ctx context.Context, interval, idleFor time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if expired := m.ExpireIdleApps(idleFor); expired > 0 {
+				slog.Info("Expired metrics of idle applications", "applications", expired, "idle_for", idleFor)
+			}
+		}
+	}
 }

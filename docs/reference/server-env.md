@@ -28,6 +28,8 @@ Turning `ARGO_REFRESH_APP` off also disables the [fail-fast image check](../oper
 | `HOST` | Listen address | `0.0.0.0` | No |
 | `PORT` | Listen port | `8080` | No |
 | `METRICS_PORT` | Listen port for `/metrics`, on the same `HOST` | `9101` | No |
+| `METRICS_APP_IDLE_TTL` | Stop exporting an application's metrics after it records none for this long, as a duration such as `24h`; `0` disables. See [Idle applications](../operations/observability.md#idle-applications) | `24h` | No |
+| `METRICS_APP_EXPIRY_INTERVAL` | How often idle applications are checked for; must be positive unless `METRICS_APP_IDLE_TTL` is `0` | `1h` | No |
 | `STATIC_FILES_PATH` | Directory holding the built Web UI | `static` | No |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error` | `info` | No |
 | `SKIP_TLS_VERIFY` | Skip TLS verification on outgoing API calls | `false` | No |

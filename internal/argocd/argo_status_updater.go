@@ -274,6 +274,12 @@ func (updater *ArgoStatusUpdater) waitForApplicationDeployment(task models.Task,
 	// on an unscraped zero and stays invisible to increase().
 	updater.monitor.InitDeploymentOutcomes(task.App)
 
+	// Keeps the app's series from expiring while the rollout waits, which may record
+	// nothing for as long as the task's timeout. Ends before the outcome is recorded,
+	// which marks the app active again.
+	updater.monitor.BeginAppRollout(task.App)
+	defer updater.monitor.EndAppRollout(task.App)
+
 	if err := updater.monitor.StoreInitialAppStatus(&task, app); err != nil {
 		return nil, 0, true, err
 	}

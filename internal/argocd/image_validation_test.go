@@ -356,6 +356,8 @@ func TestWaitForRolloutCountsImageNotPartOfAppAsFailed(t *testing.T) {
 	metrics.EXPECT().RemoveInProgressTask()
 	metrics.EXPECT().AddFailedDeployment(task.App)
 	metrics.EXPECT().InitDeploymentOutcomes(task.App)
+	metrics.EXPECT().BeginAppRollout(task.App)
+	metrics.EXPECT().EndAppRollout(task.App)
 	metrics.EXPECT().AddDeploymentOutcome(task.App, models.StatusFailedMessage).Times(1)
 	state.EXPECT().
 		SetTaskStatus(task.Id, models.StatusFailedMessage, gomock.Any()).

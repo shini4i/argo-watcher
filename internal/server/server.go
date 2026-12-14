@@ -157,6 +157,12 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 	probeCtx, probeCancel := context.WithCancel(context.Background())
 	go argo.StartLivenessProbe(probeCtx, argocd.ArgoLivenessProbeInterval)
 
+	// Stops exporting the series of applications that went idle, such as review
+	// environments that never deploy again. Shares the probe's lifetime.
+	if serverConfig.MetricsAppIdleTTL > 0 {
+		go metrics.RunAppExpiry(probeCtx, serverConfig.MetricsAppExpiryInterval, serverConfig.MetricsAppIdleTTL)
+	}
+
 	handedOver = true
 
 	return &Server{
