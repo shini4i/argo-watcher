@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never set or already removed, such as an `app:` chip from an old visit. The list now also
   returns to the page you were on. Page and sort no longer appear in list URLs.
 
+### Security
+
+- Build with Go 1.27.5 for GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049 and
+  GO-2026-7052 in `net/http`, `mime/multipart` and `encoding/json`. Bump `golang.org/x/net`
+  to 0.64.0 for GO-2026-7051, and `golang.org/x/crypto` to 0.60.0.
+
 ## [1.6.0] - 2026-11-30
 
 ### Added
