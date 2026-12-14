@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-14
+
 ### Changed
 
-- **Breaking:** Prometheus metrics moved off the API port. `/metrics` is now served only on
+- Prometheus metrics moved off the API port. `/metrics` is now served only on
   `METRICS_PORT` (default `9101`), so an ingress in front of the API no longer publishes
-  every application name. Point scrape targets and PodMonitors at the new port; the API
+  every application name. The Helm chart points its scrape target at the new port; the API
   port answers `/metrics` with the Web UI.
 - Update backend and frontend dependencies to their latest releases, including `pgx` 5.13,
   Material UI 9.6, Vite 8.4 and `golang.org/x/crypto` 0.59. The frontend toolchain moves to
@@ -1646,7 +1648,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped the Go toolchain to `1.25.11`, resolving a `net/textproto` standard
   library vulnerability present in `go1.25.9`.
 
-[Unreleased]: https://github.com/shini4i/argo-watcher/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/shini4i/argo-watcher/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/shini4i/argo-watcher/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/shini4i/argo-watcher/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/shini4i/argo-watcher/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/shini4i/argo-watcher/compare/v1.5.0...v1.5.1
