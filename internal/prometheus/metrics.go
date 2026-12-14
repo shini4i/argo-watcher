@@ -70,13 +70,11 @@ type Metrics struct {
 	// appRollouts counts the rollouts in flight per application; ExpireIdleApps skips an
 	// application while its count is above zero. Guarded by appActivityMu.
 	appRollouts map[string]int
+	// unauthenticatedReadPaths holds every path UnauthenticatedReads has recorded, so
+	// ExpireIdleApps can delete its series by exact labels. Guarded by appActivityMu.
+	unauthenticatedReadPaths map[string]struct{}
 	// now is the clock for appLastActive; tests replace it.
 	now func() time.Time
-}
-
-// appLabelled is the method every collector carrying an app label shares.
-type appLabelled interface {
-	DeletePartialMatch(labels prometheus.Labels) int
 }
 
 // NewMetrics registers the collectors with the provided Registerer.
@@ -190,6 +188,7 @@ func NewMetrics(reg prometheus.Registerer) *Metrics {
 	}
 	m.appLastActive = make(map[string]time.Time)
 	m.appRollouts = make(map[string]int)
+	m.unauthenticatedReadPaths = make(map[string]struct{})
 	m.now = time.Now
 
 	reg.MustRegister(m.FailedDeployment, m.DeploymentsTotal, m.AcceptedDeployments, m.UnconfirmedFailures, m.ArgocdUnavailable, m.StateUnavailable, m.InProgressTasks, m.RefreshDuration, m.GitWritebackDuration, m.GitLockWaitDuration, m.DeploymentDuration, m.GitBatchSize, m.UnauthenticatedReads, m.SkippedWritebacks)
@@ -300,7 +299,11 @@ func (m *Metrics) ObserveGitBatchSize(size int) {
 // request path and application. Callers pass "unknown" as app when the read did not
 // resolve to a task whose app is safe as a label (see models.Task.MetricApp).
 func (m *Metrics) AddUnauthenticatedRead(path, app string) {
-	m.markAppActive(app)
+	m.appActivityMu.Lock()
+	m.appLastActive[app] = m.now()
+	m.unauthenticatedReadPaths[path] = struct{}{}
+	m.appActivityMu.Unlock()
+
 	m.UnauthenticatedReads.WithLabelValues(path, app).Inc()
 }
 
@@ -348,17 +351,6 @@ func (m *Metrics) ExpireIdleApps(idleFor time.Duration) int {
 	m.appActivityMu.Lock()
 	defer m.appActivityMu.Unlock()
 
-	perApp := []appLabelled{
-		m.FailedDeployment,
-		m.DeploymentsTotal,
-		m.RefreshDuration,
-		m.GitWritebackDuration,
-		m.GitLockWaitDuration,
-		m.DeploymentDuration,
-		m.UnauthenticatedReads,
-		m.SkippedWritebacks,
-	}
-
 	cutoff := m.now().Add(-idleFor)
 	expired := 0
 	for app, lastActive := range m.appLastActive {
@@ -368,13 +360,29 @@ func (m *Metrics) ExpireIdleApps(idleFor time.Duration) int {
 		if !lastActive.Before(cutoff) {
 			continue
 		}
-		for _, collector := range perApp {
-			collector.DeletePartialMatch(prometheus.Labels{"app": app})
-		}
+		m.deleteAppSeries(app)
 		delete(m.appLastActive, app)
 		expired++
 	}
 	return expired
+}
+
+// deleteAppSeries removes every series labelled app. It deletes by exact label values:
+// a partial-match delete scans the whole collector, so a sweep of thousands of
+// applications would hold appActivityMu for seconds. The caller holds appActivityMu.
+func (m *Metrics) deleteAppSeries(app string) {
+	m.FailedDeployment.DeleteLabelValues(app)
+	m.RefreshDuration.DeleteLabelValues(app)
+	m.GitWritebackDuration.DeleteLabelValues(app)
+	m.GitLockWaitDuration.DeleteLabelValues(app)
+	m.DeploymentDuration.DeleteLabelValues(app)
+	m.SkippedWritebacks.DeleteLabelValues(app)
+	for _, result := range terminalResults {
+		m.DeploymentsTotal.DeleteLabelValues(app, result)
+	}
+	for path := range m.unauthenticatedReadPaths {
+		m.UnauthenticatedReads.DeleteLabelValues(path, app)
+	}
 }
 
 // RunAppExpiry calls ExpireIdleApps(idleFor) every interval until ctx is cancelled.

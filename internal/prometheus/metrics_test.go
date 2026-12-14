@@ -552,3 +552,20 @@ func TestMetrics_ExpireIdleAppsIsSafeUnderConcurrentRecording(t *testing.T) {
 		assert.Zero(t, countAppSeries(t, reg, app))
 	}
 }
+
+// unauthenticated_reads carries a path label too, so an app read under several
+// routes must lose the series of every one of them.
+func TestMetrics_ExpireIdleAppsRemovesUnauthenticatedReadsOnEveryPath(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(1_000_000, 0)}
+	reg, m := newMetricsWithClock(clock)
+	m.AddUnauthenticatedRead("/api/v1/tasks/{id}", "app")
+	m.AddUnauthenticatedRead("/api/v1/tasks", "app")
+	m.AddUnauthenticatedRead("/api/v1/tasks", "other")
+
+	clock.now = clock.now.Add(25 * time.Hour)
+	m.AddUnauthenticatedRead("/api/v1/tasks", "other")
+
+	require.Equal(t, 1, m.ExpireIdleApps(24*time.Hour))
+	assert.Zero(t, countAppSeries(t, reg, "app"))
+	assert.Equal(t, 1, countAppSeries(t, reg, "other"))
+}
