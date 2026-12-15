@@ -20,8 +20,8 @@ type RepoCachePurgeResponse struct {
 // purgeRepoCache godoc
 // @Summary Purge the repository cache
 // @Description Deletes every cached GitOps clone on the replica that serves the request.
-// @Description Refused while any deployment is in progress. Deployments submitted to
-// @Description this replica during the purge are rejected with 503.
+// @Description Refused while any deployment is in progress. A write-back that starts
+// @Description during the purge waits for it to finish.
 // @Description Only available when OIDC auth is enabled; requires a privileged session.
 // @Tags frontend
 // @Success 200 {object} RepoCachePurgeResponse

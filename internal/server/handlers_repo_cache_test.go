@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -192,26 +191,6 @@ func TestPurgeRepoCacheRequiresPrivilege(t *testing.T) {
 			assert.Zero(t, fixture.counted, "a refused caller must not reach the purge")
 		})
 	}
-}
-
-func TestAddTaskRejectedWhileRepoCachePurges(t *testing.T) {
-	fixture := privilegedRepoCacheFixture(t)
-	router := chi.NewRouter()
-	router.Post("/api/v1/tasks", fixture.env.addTask)
-
-	var w *httptest.ResponseRecorder
-	_, err := fixture.env.repoCache.Purge(func() (bool, error) {
-		taskJSON := `{"app": "test-app", "author": "a", "project": "p", "images": [{"image": "test", "tag": "v1"}]}`
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(taskJSON))
-		req.Header.Set("Content-Type", "application/json")
-		w = httptest.NewRecorder()
-		router.ServeHTTP(w, req)
-		return false, nil
-	})
-	require.NoError(t, err)
-
-	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
-	assert.Contains(t, w.Body.String(), "repository cache is being purged")
 }
 
 func TestRepoCacheEndpointRegistration(t *testing.T) {

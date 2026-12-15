@@ -52,8 +52,9 @@ func TestRepoCacheGate_PurgeRefusedWhileTasksAreActive(t *testing.T) {
 	_, err := gate.Purge(func() (bool, error) { return true, nil })
 
 	require.ErrorIs(t, err, ErrActiveTasks)
-	assert.False(t, gate.Purging(), "a refused purge must not keep rejecting deployments")
 	assert.DirExists(t, filepath.Join(root, "abc"))
+	_, err = gate.Purge(noActiveTasks)
+	assert.NoError(t, err, "a refused purge must not block the next one")
 }
 
 func TestRepoCacheGate_PurgeRefusedWhenTasksCannotBeCounted(t *testing.T) {
@@ -65,24 +66,9 @@ func TestRepoCacheGate_PurgeRefusedWhenTasksCannotBeCounted(t *testing.T) {
 	_, err := gate.Purge(func() (bool, error) { return false, readErr })
 
 	require.ErrorIs(t, err, readErr)
-	assert.False(t, gate.Purging(), "a refused purge must not keep rejecting deployments")
 	assert.DirExists(t, filepath.Join(root, "abc"))
-}
-
-func TestRepoCacheGate_PurgingIsReportedOnlyDuringAPurge(t *testing.T) {
-	gate := NewRepoCacheGate(t.TempDir())
-	assert.False(t, gate.Purging())
-
-	_, err := gate.Purge(func() (bool, error) {
-		assert.True(t, gate.Purging(), "a purge must be visible while it decides")
-		return false, nil
-	})
-
-	require.NoError(t, err)
-	assert.False(t, gate.Purging())
-
-	var nilGate *RepoCacheGate
-	assert.False(t, nilGate.Purging(), "a nil gate never purges")
+	_, err = gate.Purge(noActiveTasks)
+	assert.NoError(t, err, "a refused purge must not block the next one")
 }
 
 func TestRepoCacheGate_SecondPurgeIsRefusedWhileOneRuns(t *testing.T) {
@@ -131,6 +117,33 @@ func TestRepoCacheGate_GuardedLockerExcludesPurge(t *testing.T) {
 	require.NoError(t, <-writeBackDone)
 	require.NoError(t, <-purgeDone)
 	assert.NoDirExists(t, filepath.Join(root, "abc"), "the purge must run once the write-back is done")
+}
+
+// A write-back that starts during a purge must wait for it and then run, not fail.
+func TestRepoCacheGate_WriteBackStartedDuringPurgeWaits(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(root, "abc"), 0o700))
+	gate := NewRepoCacheGate(root)
+	locker := gate.Guard(lock.NewInMemoryLocker())
+
+	writeBackDone := make(chan error, 1)
+	_, err := gate.Purge(func() (bool, error) {
+		go func() {
+			writeBackDone <- locker.WithLock("repo", func() error {
+				return os.Mkdir(filepath.Join(root, "abc"), 0o700)
+			})
+		}()
+		select {
+		case err := <-writeBackDone:
+			t.Fatalf("the write-back ran while the purge held the cache (err: %v)", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+		return false, nil
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, <-writeBackDone, "the write-back must run once the purge is done")
+	assert.DirExists(t, filepath.Join(root, "abc"), "the write-back must see the purged cache")
 }
 
 func TestRepoCacheGate_GuardedLockerReturnsTheCallbackError(t *testing.T) {

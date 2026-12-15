@@ -47,7 +47,7 @@ const openTaskAs = async (
  * invariant that the UI's gating agrees with what the server actually allows.
  */
 test.describe('privileged control gating', () => {
-  test('a privileged user gets both controls, and the server agrees', async ({ page, request }) => {
+  test('a privileged user gets every privileged control, and the server agrees', async ({ page, request }) => {
     const id = await seedTask(request, 'gating-privileged');
     await waitForDeployed(request, id);
 
@@ -67,9 +67,14 @@ test.describe('privileged control gating', () => {
       headers: { 'Oidc-Authorization': `Bearer ${token}` },
     });
     expect(locked.status(), 'a privileged user may set the lock').toBe(200);
+
+    // The purge needs no in-progress deployment; the seeded task is already deployed.
+    await page.getByRole('button', { name: 'Purge', exact: true }).click();
+    await page.getByRole('button', { name: 'Purge cache' }).click();
+    await expect(page.getByText(/Repository cache purged: \d+ cached repositories removed\./)).toBeVisible();
   });
 
-  test('a regular user gets neither control, and the server agrees', async ({ page, request }) => {
+  test('a regular user gets no privileged control, and the server agrees', async ({ page, request }) => {
     const id = await seedTask(request, 'gating-regular');
     await waitForDeployed(request, id);
 
@@ -84,6 +89,7 @@ test.describe('privileged control gating', () => {
     await expect(page.getByRole('img', { name: 'Privileged access' })).toHaveCount(0);
     await expect(page.getByLabel(LOCK_SWITCH)).toBeDisabled();
     await expect(page.getByText('Deploy lock requires privileged access.')).toBeVisible();
+    await expect(page.getByText('Repository Cache')).toHaveCount(0);
 
     // 401, not 403: the deploy-lock endpoints answer a valid-but-unprivileged
     // token the same way as no token at all. TestKeycloakDeployLockAuthz owns the
@@ -93,6 +99,11 @@ test.describe('privileged control gating', () => {
       headers: { 'Oidc-Authorization': `Bearer ${token}` },
     });
     expect(rejected.status(), 'a regular user must not be able to set the lock').toBe(401);
+
+    const purge = await request.delete('/api/v1/repo-cache', {
+      headers: { 'Oidc-Authorization': `Bearer ${token}` },
+    });
+    expect(purge.status(), 'a regular user must not be able to purge the cache').toBe(401);
   });
 
   // The lock is server-global and the servers outlive each test, so a failure

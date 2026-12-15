@@ -36,20 +36,18 @@ func NewRepoCacheGate(root string) *RepoCacheGate {
 	return &RepoCacheGate{root: root}
 }
 
-// Purging reports whether a purge is running. A nil gate never purges.
-func (g *RepoCacheGate) Purging() bool {
-	return g != nil && g.purging.Load()
-}
-
 // Purge deletes every cached clone under the root and returns how many it removed.
-// It refuses with ErrPurgeInProgress when another purge runs, and with ErrActiveTasks
-// or the error of hasActiveTasks when deployments are in progress or cannot be
-// counted. It then waits for write-backs already holding the cache to finish.
+// It refuses with ErrPurgeInProgress, ErrActiveTasks or the error of hasActiveTasks.
+// It waits for write-backs holding the cache, then holds it alone from the check to the
+// last deletion, so a write-back starting meanwhile waits for it instead of failing.
 func (g *RepoCacheGate) Purge(hasActiveTasks func() (bool, error)) (int, error) {
 	if !g.purging.CompareAndSwap(false, true) {
 		return 0, ErrPurgeInProgress
 	}
 	defer g.purging.Store(false)
+
+	g.mu.Lock()
+	defer g.mu.Unlock()
 
 	active, err := hasActiveTasks()
 	if err != nil {
@@ -58,9 +56,6 @@ func (g *RepoCacheGate) Purge(hasActiveTasks func() (bool, error)) (int, error) 
 	if active {
 		return 0, ErrActiveTasks
 	}
-
-	g.mu.Lock()
-	defer g.mu.Unlock()
 
 	entries, err := os.ReadDir(g.root)
 	if errors.Is(err, os.ErrNotExist) {

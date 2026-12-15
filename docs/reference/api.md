@@ -115,7 +115,7 @@ On `SIGTERM` the server fails `/readyz` immediately, then keeps serving normally
 `DELETE /api/v1/repo-cache` deletes every cached GitOps clone under `REPO_CACHE_PATH`. Like the deploy lock, it is **registered only when OIDC is enabled** and needs a session in one of the `OIDC_PRIVILEGED_GROUPS`. The Web UI offers it as **Purge** in the drawer that opens from the logo.
 
 - It answers `409` while any deployment is in progress, on any replica, or while another purge runs. It deletes nothing in that case.
-- While it runs, the replica rejects new deployments with `503`. Write-backs already in progress finish before it deletes anything.
+- It waits for write-backs already in progress before it deletes anything. A deployment submitted during the purge is accepted, and its write-back waits for the purge to finish.
 - It deletes only the cache on the replica that serves the request. With several replicas, each one keeps its own cache.
 - It answers `200` with `{"removed": N}`, the number of cached repositories removed. The next write-back to each one clones it again.
 
