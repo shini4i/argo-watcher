@@ -1,26 +1,43 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { httpClient } from '../../data/httpClient';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { purgeRepoCache } from './repoCacheService';
 
-vi.mock('../../data/httpClient', () => ({
-  httpClient: vi.fn(),
+vi.mock('../../auth/tokenStore', () => ({
+  getAccessToken: () => 'token-abc',
 }));
+
+const mockFetch = vi.fn();
+
+const jsonResponse = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('purgeRepoCache', () => {
   beforeEach(() => {
-    vi.mocked(httpClient).mockReset();
+    mockFetch.mockReset();
+    vi.stubGlobal('fetch', mockFetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('sends DELETE and returns the number of removed repositories', async () => {
-    vi.mocked(httpClient).mockResolvedValue({ data: { removed: 3 }, status: 200, headers: new Headers() });
+    mockFetch.mockResolvedValue(jsonResponse({ removed: 3 }, 200));
 
     await expect(purgeRepoCache()).resolves.toBe(3);
-    expect(httpClient).toHaveBeenCalledWith('/api/v1/repo-cache', { method: 'DELETE' });
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe('/api/v1/repo-cache');
+    expect(init?.method).toBe('DELETE');
   });
 
-  it('passes the server refusal through', async () => {
-    vi.mocked(httpClient).mockRejectedValue(new Error('deployments are in progress'));
+  // The body is the one the server sends with a 409 (handlers_repo_cache.go).
+  it('rejects with the reason the server refused the purge', async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse(
+        { status: 'purge refused: deployments are in progress', error: 'deployments are in progress' },
+        409,
+      ),
+    );
 
-    await expect(purgeRepoCache()).rejects.toThrow('deployments are in progress');
+    await expect(purgeRepoCache()).rejects.toThrow('purge refused: deployments are in progress');
   });
 });

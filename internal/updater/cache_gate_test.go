@@ -37,6 +37,36 @@ func TestRepoCacheGate_PurgeRemovesCacheDirectories(t *testing.T) {
 	assert.ElementsMatch(t, []string{"lost+found", "notes.txt"}, names)
 }
 
+func TestRepoCacheGate_PurgeReportsAnUnreadableRoot(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "not-a-directory")
+	require.NoError(t, os.WriteFile(root, []byte("x"), 0o600))
+
+	removed, err := NewRepoCacheGate(root).Purge(noActiveTasks)
+
+	require.ErrorContains(t, err, "failed to list the repository cache")
+	assert.Zero(t, removed)
+}
+
+// A clone that cannot be deleted must not stop the others, and must be reported.
+func TestRepoCacheGate_PurgeReportsAPartialFailure(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores the directory permissions this test relies on")
+	}
+	root := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(root, "aaa"), 0o700))
+	stuck := filepath.Join(root, "bbb")
+	require.NoError(t, os.MkdirAll(filepath.Join(stuck, "objects"), 0o700))
+	require.NoError(t, os.Chmod(stuck, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o700) })
+
+	removed, err := NewRepoCacheGate(root).Purge(noActiveTasks)
+
+	require.Error(t, err)
+	assert.Equal(t, 1, removed)
+	assert.NoDirExists(t, filepath.Join(root, "aaa"))
+	assert.DirExists(t, stuck)
+}
+
 func TestRepoCacheGate_PurgeOfMissingRootRemovesNothing(t *testing.T) {
 	removed, err := NewRepoCacheGate(filepath.Join(t.TempDir(), "absent")).Purge(noActiveTasks)
 

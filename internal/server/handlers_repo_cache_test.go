@@ -113,7 +113,8 @@ func TestPurgeRepoCache(t *testing.T) {
 		w := purgeRequest(fixture.env, nil)
 
 		assert.Equal(t, http.StatusConflict, w.Code)
-		assert.Contains(t, w.Body.String(), "deployments are in progress")
+		// The Web UI shows the status field, so the reason must be in it.
+		assert.JSONEq(t, `{"status":"purge refused: deployments are in progress","error":"deployments are in progress"}`, w.Body.String())
 		assert.DirExists(t, filepath.Join(fixture.root, "abc123"))
 	})
 
@@ -130,7 +131,7 @@ func TestPurgeRepoCache(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 		require.NotNil(t, concurrent)
 		assert.Equal(t, http.StatusConflict, concurrent.Code)
-		assert.Contains(t, concurrent.Body.String(), "a cache purge is already running")
+		assert.Contains(t, concurrent.Body.String(), `"status":"purge refused: a cache purge is already running"`)
 	})
 
 	t.Run("refuses with 500 when the deployments cannot be counted", func(t *testing.T) {

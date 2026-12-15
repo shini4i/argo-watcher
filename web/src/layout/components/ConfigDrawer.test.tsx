@@ -358,6 +358,19 @@ describe('ConfigDrawer repository cache section', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Purge repository cache?' })).toBeNull());
   });
 
+  it('does nothing when the user dismisses the dialog with Escape', async () => {
+    const user = userEvent.setup();
+    renderDrawer();
+
+    await user.click(await screen.findByRole('button', { name: 'Purge' }));
+    await user.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Purge repository cache?' })).toBeNull(),
+    );
+    expect(purgeRepoCache).not.toHaveBeenCalled();
+  });
+
   it('does nothing when the user cancels', async () => {
     const user = userEvent.setup();
     renderDrawer();
