@@ -137,7 +137,7 @@ func (env *Env) getVersion(w http.ResponseWriter, _ *http.Request) {
 // @Failure 406 {object} models.TaskStatus
 // @Failure 413 {object} models.TaskStatus "the request body is larger than the server accepts"
 // @Failure 429 {object} models.TaskStatus "MAX_ANONYMOUS_ROLLOUTS anonymous rollouts in progress"
-// @Failure 503 {object} models.TaskStatus "the credential could not be checked; retry"
+// @Failure 503 {object} models.TaskStatus "credential uncheckable, or cache purge running; retry"
 // @Router /api/v1/tasks [post]
 func (env *Env) addTask(w http.ResponseWriter, r *http.Request) {
 	var task models.Task
@@ -158,6 +158,15 @@ func (env *Env) addTask(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotAcceptable, models.TaskStatus{
 			Status: "rejected",
 			Error:  "lockdown is active, deployments are not accepted",
+		})
+		return
+	}
+
+	if env.repoCache.Purging() {
+		slog.Warn("repository cache purge is running, rejecting the task", "app", task.App)
+		writeJSON(w, http.StatusServiceUnavailable, models.TaskStatus{
+			Status: "rejected",
+			Error:  "the repository cache is being purged, deployments are not accepted; retry shortly",
 		})
 		return
 	}

@@ -147,6 +147,22 @@ An alias may not be repeated either — `app=one,app=two` is rejected, since onl
 
 **Fix:** give the pipeline a credential, which the cap never refuses, or raise the cap. Re-running the job works once enough in-flight rollouts have finished.
 
+## Submission rejected during a repository cache purge
+
+**Symptom:** the deployment fails immediately with `503` and `the repository cache is being purged`.
+
+**Meaning:** a privileged user started a [cache purge](../reference/api.md#purging-the-repository-cache) on the replica that took the submission. The client never retries a submission, so the job fails.
+
+**Fix:** re-run the job. A purge only deletes files, so it finishes within seconds.
+
+## Repository cache volume keeps growing
+
+**Symptom:** the volume at `REPO_CACHE_PATH` grows far beyond the size of the repositories it caches.
+
+**Meaning:** versions before the fix stored a full copy of a repository's files each time a write-back found its branch had moved. The files were never removed.
+
+**Fix:** upgrade, then press **Purge** in the drawer that opens from the logo, or call `DELETE /api/v1/repo-cache`. Do it while no deployment runs. With several replicas, repeat it until each replica's volume has been purged. Deleting the hash-named directories under `REPO_CACHE_PATH` by hand is safe too.
+
 ## Client refuses a redirect away from https
 
 **Symptom:** the deployment fails immediately with `refused to follow a redirect away from https`, naming the endpoint that answered and the plain-`http` target it pointed at.

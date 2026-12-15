@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -14,6 +14,7 @@ import { ConfigDrawer } from './ConfigDrawer';
 import { deployLockService } from '../../features/deployLock/deployLockService';
 import { DeployLockProvider } from '../../features/deployLock/DeployLockProvider';
 import { TimezoneProvider } from '../../shared/providers/TimezoneProvider';
+import { purgeRepoCache } from '../../features/repoCache/repoCacheService';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 
@@ -29,6 +30,10 @@ vi.mock('../../features/deployLock/deployLockService', () => ({
     releaseLock: vi.fn(),
     subscribe: vi.fn(),
   },
+}));
+
+vi.mock('../../features/repoCache/repoCacheService', () => ({
+  purgeRepoCache: vi.fn(),
 }));
 
 vi.mock('../../shared/hooks/useOidcEnabled', () => ({
@@ -294,5 +299,97 @@ describe('ConfigDrawer Manage navigation', () => {
 
     expect(navigateMock).toHaveBeenCalledWith('/app-tokens');
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('ConfigDrawer repository cache section', () => {
+  const privileged = { permissions: { groups: ['devops'], privilegedGroups: ['devops'] }, isLoading: false };
+
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.clearAllMocks();
+    (deployLockService.subscribe as ReturnType<typeof vi.fn>).mockReturnValue(() => undefined);
+    identityMock.mockReturnValue({ identity: { id: 'user-id' }, isPending: false });
+    oidcEnabledMock.mockReturnValue(true);
+    appTokensAvailableMock.mockReturnValue(false);
+    permissionsMock.mockReturnValue(privileged);
+  });
+
+  it('purges the cache after the user confirms', async () => {
+    vi.mocked(purgeRepoCache).mockResolvedValue(2);
+    const user = userEvent.setup();
+    renderDrawer();
+
+    await user.click(await screen.findByRole('button', { name: 'Purge' }));
+    expect(purgeRepoCache).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Purge cache' }));
+
+    expect(purgeRepoCache).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith('Repository cache purged: 2 cached repositories removed.', {
+      type: 'info',
+    });
+  });
+
+  it('disables the dialog while the purge runs and closes it afterwards', async () => {
+    let resolvePurge: (removed: number) => void = () => undefined;
+    vi.mocked(purgeRepoCache).mockReturnValue(new Promise(resolve => { resolvePurge = resolve; }));
+    const user = userEvent.setup();
+    renderDrawer();
+
+    await user.click(await screen.findByRole('button', { name: 'Purge' }));
+    await user.click(screen.getByRole('button', { name: 'Purge cache' }));
+
+    expect(screen.getByRole('button', { name: 'Purge cache' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(purgeRepoCache).toHaveBeenCalledTimes(1);
+
+    resolvePurge(1);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Purge repository cache?' })).toBeNull());
+  });
+
+  it('closes the dialog when the purge is refused', async () => {
+    vi.mocked(purgeRepoCache).mockRejectedValue(new Error('deployments are in progress'));
+    const user = userEvent.setup();
+    renderDrawer();
+
+    await user.click(await screen.findByRole('button', { name: 'Purge' }));
+    await user.click(screen.getByRole('button', { name: 'Purge cache' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Purge repository cache?' })).toBeNull());
+  });
+
+  it('does nothing when the user cancels', async () => {
+    const user = userEvent.setup();
+    renderDrawer();
+
+    await user.click(await screen.findByRole('button', { name: 'Purge' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(purgeRepoCache).not.toHaveBeenCalled();
+  });
+
+  it('shows the reason the server refused the purge', async () => {
+    vi.mocked(purgeRepoCache).mockRejectedValue(new Error('deployments are in progress'));
+    const user = userEvent.setup();
+    renderDrawer();
+
+    await user.click(await screen.findByRole('button', { name: 'Purge' }));
+    await user.click(screen.getByRole('button', { name: 'Purge cache' }));
+
+    expect(notifyMock).toHaveBeenCalledWith('deployments are in progress', { type: 'error' });
+  });
+
+  it.each([
+    ['OIDC is disabled', false, privileged],
+    ['the OIDC status is unknown', null, privileged],
+    ['the user is not privileged', true, { permissions: { groups: ['devs'], privilegedGroups: ['devops'] }, isLoading: false }],
+  ])('hides the section when %s', async (_name, oidcEnabled, permissions) => {
+    oidcEnabledMock.mockReturnValue(oidcEnabled);
+    permissionsMock.mockReturnValue(permissions);
+    renderDrawer();
+
+    expect(await screen.findByText('Workspace Controls')).toBeInTheDocument();
+    expect(screen.queryByText('Repository Cache')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Purge' })).not.toBeInTheDocument();
   });
 });

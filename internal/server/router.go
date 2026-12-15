@@ -103,6 +103,9 @@ func (env *Env) CreateRouter() *chi.Mux {
 		if env.config.OIDC.Enabled {
 			r.Post(deployLockEndpoint, env.SetDeployLock)
 			r.Delete(deployLockEndpoint, env.ReleaseDeployLock)
+			if env.repoCache != nil {
+				r.Delete(repoCacheEndpoint, env.purgeRepoCache)
+			}
 
 			// Registered only where the tokens can actually live (see
 			// Env.appTokenStrategy). Every one enforces privileged membership itself,

@@ -14,6 +14,7 @@ import (
 	"github.com/shini4i/argo-watcher/internal/config"
 	"github.com/shini4i/argo-watcher/internal/lock"
 	"github.com/shini4i/argo-watcher/internal/prometheus"
+	"github.com/shini4i/argo-watcher/internal/updater"
 )
 
 // Env reference: https://www.alexedwards.net/blog/organising-database-access
@@ -43,6 +44,8 @@ type Env struct {
 	// anonymousRollouts holds one token per rollout without a valid credential this
 	// replica is monitoring. Nil means MAX_ANONYMOUS_ROLLOUTS is unset: no cap.
 	anonymousRollouts chan struct{}
+	// repoCache guards the on-disk repository cache. Nil in tests that never purge.
+	repoCache *updater.RepoCacheGate
 }
 
 // newRolloutSlots returns a channel with room for limit in-flight rollouts, or nil

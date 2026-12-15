@@ -50,7 +50,7 @@ The chart mounts its persistent volume at `REPO_CACHE_PATH`; change one and you 
 | `OIDC_ENABLED` | Enable OIDC authentication | `false` | No |
 | `OIDC_ISSUER_URL` | Provider issuer URL, used for discovery | | When OIDC is on |
 | `OIDC_CLIENT_ID` | Client id registered with the provider | | When OIDC is on |
-| `OIDC_PRIVILEGED_GROUPS` | Groups allowed to roll back a task, manage the deploy lock, and issue or revoke application deploy tokens | | No |
+| `OIDC_PRIVILEGED_GROUPS` | Groups allowed to roll back a task, manage the deploy lock, purge the repository cache, and issue or revoke application deploy tokens | | No |
 | `OIDC_TOKEN_VALIDATION_INTERVAL` | How long (ms) a provider decision may be reused | `300000` | No |
 | `OIDC_REQUIRE_TASK_READ_AUTH` | Require a credential on `GET /api/v1/tasks/{id}` too | `false` | No |
 | `OIDC_GRAVATAR_FALLBACK` | Let the account card fall back to Gravatar when the provider sends no `picture` claim | `false` | No |

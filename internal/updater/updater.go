@@ -69,23 +69,10 @@ func (repo *GitRepo) getRepoCachePath() string {
 	return filepath.Join(repo.repoCachePath, strconv.FormatUint(hashUint64, 16))
 }
 
-// Clone handles the initial setup of the local repository cache. A cache that opens
-// cleanly and has an "origin" remote is fetched and hard-reset to the remote branch
-// HEAD, so the worktree is always clean and at origin on return; anything else
-// (missing, corrupt, no "origin") is re-cloned from scratch rather than repaired.
-//
-// commitLocal's byte-compare skip depends on that reset: it treats equal bytes as
-// "no change", which only holds because this function leaves the worktree at origin.
-//
-// Both the fresh clone and the warm-cache fetch are shallow (Depth:1, no tags):
-// argo-watcher only reads the branch tip and commits one file on top of it, so
-// the repository's history is never needed. This keeps the clone/fetch cost off
-// the deep-history path, which matters because the whole operation runs under
-// the distributed per-repo advisory lock.
-//
-// The provided ctx bounds all network I/O; callers typically derive ctx from a
-// total-budget context for the whole update flow so that one stuck operation
-// cannot hold the per-repo lock past that budget.
+// Clone fetches the cached clone and hard-resets it to the remote tip (commitLocal's skip
+// relies on that); a missing or broken cache is replaced by a shallow clone. ctx bounds all I/O.
+// The fetch sets no depth on purpose, so only new commits are stored (go-git never repacks).
+// Cost: a branch rewritten to unrelated history makes one fetch download that full history.
 func (repo *GitRepo) Clone(ctx context.Context) error {
 	var err error
 
@@ -126,13 +113,10 @@ func (repo *GitRepo) Clone(ctx context.Context) error {
 	}
 
 	slog.Debug("Successfully opened cached repository", "path", repo.localRepoPath)
-	// Keep the fetch shallow too; otherwise go-git deepens the clone toward full
-	// history on the first fetch, undoing the shallow clone's win.
 	err = repo.localRepo.FetchContext(ctx, &git.FetchOptions{
 		RemoteName: "origin",
 		Auth:       repo.sshAuth,
 		Force:      true,
-		Depth:      1,
 		Tags:       git.NoTags,
 	})
 	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
