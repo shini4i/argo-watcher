@@ -1,12 +1,28 @@
 import { expect, test } from '@playwright/test';
-import { expectAppLoaded, expectOnApp, KEYCLOAK_ORIGIN, signIn } from '../helpers';
+import {
+  expectAppLoaded,
+  expectOnApp,
+  KEYCLOAK_ORIGIN,
+  seedTask,
+  signIn,
+  waitForDeployed,
+} from '../helpers';
+import { viewLinks } from '../tasksApi';
 
 // The reader must reach the login form and be able to come back, not stop on an error panel.
-test('a session rejected mid-visit leads to the login form, and signing in recovers', async ({ page }) => {
+test('a session rejected mid-visit leads to the login form, and signing in recovers', async ({
+  page,
+  request,
+}) => {
+  const id = await seedTask(request, 'expired-session');
+  await waitForDeployed(request, id);
+
   await page.goto('/');
   await page.waitForURL(url => url.href.startsWith(KEYCLOAK_ORIGIN));
   await signIn(page);
-  await expectAppLoaded(page);
+  // Both list requests must be answered first, or the rejection below lands on the initial load.
+  await expect(viewLinks(page).first()).toBeVisible();
+  await expect(page.getByLabel('count unavailable')).toHaveCount(0);
 
   // Once only: a refresh sends two list requests, and a second 401 arriving mid-sign-out starts
   // a sign-in that competes with it.
