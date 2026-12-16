@@ -16,11 +16,11 @@ vars:
   # bats writes the per-phase JUnit report here (gitignored).
   REPORT_DIR: reports
   # Pinned chart versions for reproducibility.
-  ARGOCD_CHART_VERSION: 10.20.0
+  ARGOCD_CHART_VERSION: 10.20.12
   # argo-rollouts provides the Rollout CRD + controller for the accept-suspended phase.
-  ROLLOUTS_CHART_VERSION: 2.43.12
+  ROLLOUTS_CHART_VERSION: 2.44.1
   GITEA_CHART_VERSION: 12.7.0
-  AW_CHART_VERSION: 1.4.6
+  AW_CHART_VERSION: 1.4.9
   AW_CHART_REPO: https://shini4i.github.io/charts/
   # Generic app chart (same repo/family as argo-watcher) used to run the
   # in-cluster webhook receiver for the notifications phase.

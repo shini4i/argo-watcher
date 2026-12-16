@@ -62,7 +62,7 @@ app:
             restartPolicy: Never
             containers:
               - name: migrate
-                image: busybox:1.36
+                image: busybox:1.38
                 command: ["sh", "-c", "echo running db migration; sleep 2; echo 'migration failed'; exit 1"]
 YAML
     msg="add failing PreSync hook fixture"
@@ -90,7 +90,7 @@ app:
             restartPolicy: Never
             containers:
               - name: migrate
-                image: busybox:1.36
+                image: busybox:1.38
                 command: ["sh", "-c", "echo running db migration; sleep 2; echo 'migration failed'; exit 1"]
 YAML
     msg="add failing migration Job fixture"
@@ -125,7 +125,7 @@ app:
           spec:
             containers:
               - name: pause
-                image: busybox:1.36
+                image: busybox:1.38
                 command: ["sh", "-c", "sleep 3600"]
                 readinessProbe:
                   exec:

@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/avast/retry-go/v4"
+	"github.com/avast/retry-go/v5"
 
 	prom "github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -73,7 +73,7 @@ func (s *capturingStrategy) Send(task models.Task) error {
 	return nil
 }
 
-func zeroDelay(_ uint, _ error, _ *retry.Config) time.Duration {
+func zeroDelay(_ uint, _ error, _ retry.DelayContext) time.Duration {
 	return 0
 }
 
@@ -2208,10 +2208,10 @@ func TestDeploymentMonitor_configureRetryOptions(t *testing.T) {
 	countAttempts := func(options []retry.Option) int {
 		attempts := 0
 		options = append(options, retry.Delay(0))
-		_ = retry.Do(func() error {
+		_ = retry.New(options...).Do(func() error {
 			attempts++
 			return fmt.Errorf("retry")
-		}, options...)
+		})
 		return attempts
 	}
 

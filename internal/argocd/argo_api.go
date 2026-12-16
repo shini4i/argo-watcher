@@ -13,7 +13,7 @@ import (
 	"net/url"
 	"time"
 
-	retry "github.com/avast/retry-go/v4"
+	retry "github.com/avast/retry-go/v5"
 
 	"github.com/shini4i/argo-watcher/internal/config"
 	"github.com/shini4i/argo-watcher/internal/helpers"
@@ -107,15 +107,7 @@ func (api *ArgoApi) doGet(ctx context.Context, reqURL string) ([]byte, int, erro
 	// token per attempt until a proxy rejects the header. Replaying a clone is safe
 	// only because this GET has no body — Clone shallow-copies Body.
 	var resp *http.Response
-	err = retry.Do(
-		func() error {
-			var doErr error
-			resp, doErr = api.client.Do(req.Clone(ctx))
-			if errors.Is(doErr, helpers.ErrInsecureRedirect) {
-				return retry.Unrecoverable(doErr)
-			}
-			return doErr
-		},
+	err = retry.New(
 		retry.Context(ctx),
 		retry.Attempts(api.maxRetries),
 		retry.Delay(time.Second),
@@ -125,6 +117,15 @@ func (api *ArgoApi) doGet(ctx context.Context, reqURL string) ([]byte, int, erro
 		retry.OnRetry(func(n uint, err error) {
 			slog.Debug("retrying ArgoCD API request", "error", err, "retry", n+1, "url", reqURL)
 		}),
+	).Do(
+		func() error {
+			var doErr error
+			resp, doErr = api.client.Do(req.Clone(ctx))
+			if errors.Is(doErr, helpers.ErrInsecureRedirect) {
+				return retry.Unrecoverable(doErr)
+			}
+			return doErr
+		},
 	)
 	if err != nil {
 		return nil, 0, err
