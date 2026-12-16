@@ -7,11 +7,8 @@ import { HistoryFilters } from './HistoryFilters';
 import { RecentTasksToolbar } from './RecentTasksToolbar';
 import { TaskListLayout } from './TaskListLayout';
 
-const identity = vi.fn<() => { data?: { id: string; email?: string }; isLoading: boolean }>();
-vi.mock('react-admin', async importOriginal => ({
-  ...(await importOriginal<typeof import('react-admin')>()),
-  useGetIdentity: () => identity(),
-}));
+const identity = vi.fn<() => { identity?: { id: string; email?: string }; isPending: boolean }>();
+vi.mock('../../../auth/useSession', () => ({ useIdentity: () => identity() }));
 
 type ListCall = { filter?: Record<string, unknown>; pagination?: { page: number; perPage: number } };
 
@@ -103,7 +100,7 @@ describe('task lists across VIEW → Back', () => {
   beforeEach(() => {
     localStorage.clear();
     identity.mockReset();
-    identity.mockReturnValue({ data: { id: 'u1', email: 'jane@example.com' }, isLoading: false });
+    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
   });
 
   // The field report: a list store written by an earlier build or link holds a

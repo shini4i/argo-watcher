@@ -41,9 +41,10 @@ vi.mock('react-admin', () => ({
   ),
   useRecordContext: () => sampleRecord,
   useListContext: () => listContext,
-  // The failure panel's Copy button reaches for it through useCopyToClipboard.
-  useNotify: () => vi.fn(),
 }));
+
+// The failure panel's Copy button reaches for it through useCopyToClipboard.
+vi.mock('../../../shared/providers/NotificationProvider', () => ({ useNotify: () => vi.fn() }));
 
 const renderInRouter = (ui: ReactNode) =>
   render(<MemoryRouter>{ui}</MemoryRouter>);

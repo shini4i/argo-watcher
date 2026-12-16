@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import { useStore } from 'react-admin';
+import { useStoredState } from '../../shared/hooks/useStoredState';
 import { useSearchParams } from 'react-router-dom';
 
 export const PINNED_APPS_STORE_KEY = 'argo-watcher.pinnedApps';
@@ -38,13 +38,13 @@ interface PinnedAppsState {
 }
 
 /**
- * @description Per-browser pinned applications, held in react-admin's Store
- * (localStorage) so anonymous mode works too. A `?pinned=` parameter wins on
- * load and is adopted into the store, which is how a view gets shared; there is
+ * @description Per-browser pinned applications, held in localStorage so
+ * anonymous mode works too. A `?pinned=` parameter wins on load and is
+ * adopted into the store, which is how a view gets shared; there is
  * no cross-device sync without a user-preferences endpoint.
  */
 export const usePinnedApps = (): PinnedAppsState => {
-  const [stored, setStored] = useStore<string[]>(PINNED_APPS_STORE_KEY, []);
+  const [stored, setStored] = useStoredState<string[]>(PINNED_APPS_STORE_KEY, []);
   const [searchParams, setSearchParams] = useSearchParams();
   const fromUrl = searchParams.get('pinned');
 

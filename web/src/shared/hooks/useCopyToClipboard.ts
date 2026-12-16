@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useNotify } from 'react-admin';
+import { useNotify } from '../providers/NotificationProvider';
 
 /**
  * @description Copies text and confirms it with the app's toast. A blocked or

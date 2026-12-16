@@ -15,7 +15,8 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
-import { useNotify, usePermissions } from 'react-admin';
+import { usePermissions } from '../../auth/useSession';
+import { useNotify } from '../../shared/providers/NotificationProvider';
 import { formatDateTime, hasPrivilegedAccess } from '../../shared/utils';
 import { useAppTokensAvailable } from '../../shared/hooks/useAppTokensAvailable';
 import { type AppToken, describeScope, isTokenActive } from './appTokensService';
@@ -44,15 +45,12 @@ const StatusChip = ({ token }: { token: AppToken }) => {
 export const AppTokensPage = () => {
   const notify = useNotify();
   const available = useAppTokensAvailable();
-  const { permissions } = usePermissions();
+  const { groups, privilegedGroups } = usePermissions();
   const { tokens, loading, error, issue, revoke } = useAppTokens();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
-  const groups: readonly string[] = (permissions as { groups?: string[] })?.groups ?? [];
-  const privilegedGroups: readonly string[] =
-    (permissions as { privilegedGroups?: string[] })?.privilegedGroups ?? [];
   const privileged = hasPrivilegedAccess(groups, privilegedGroups);
 
   const handleIssue = useCallback(

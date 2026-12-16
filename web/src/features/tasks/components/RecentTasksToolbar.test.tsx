@@ -14,15 +14,15 @@ import { RecentTasksToolbar } from './RecentTasksToolbar';
 // refetch semantics — what makes the status counts reload with the list — come
 // from ra-core/react-query and are out of reach at this level.
 const refreshMock = vi.fn();
-// useGetIdentity is stubbed for the same reason, and lets a test choose between
+// useIdentity is stubbed for the same reason, and lets a test choose between
 // the signed-in and anonymous shape of the toolbar.
-const identityMock = vi.fn<() => { data?: { id: string; email?: string } }>();
+const identityMock = vi.fn<() => { identity?: { id: string; email?: string }; isPending: boolean }>();
 
 vi.mock('react-admin', async importOriginal => ({
   ...(await importOriginal<typeof import('react-admin')>()),
   useRefresh: () => refreshMock,
-  useGetIdentity: () => identityMock(),
 }));
+vi.mock('../../../auth/useSession', () => ({ useIdentity: () => identityMock() }));
 
 // Only the normalizer is still reached from here: the toolbar renders no
 // application picker, and the mock keeps this suite off the Autocomplete.
@@ -137,7 +137,7 @@ describe('RecentTasksToolbar', () => {
     // Anonymous by default, so the pre-existing filter tests see the toolbar
     // without the scope control.
     identityMock.mockReset();
-    identityMock.mockReturnValue({ data: undefined });
+    identityMock.mockReturnValue({ identity: undefined, isPending: false });
   });
 
   // The URL is the only way in now that the picker is gone: the overview links
@@ -248,7 +248,7 @@ describe('RecentTasksToolbar scope', () => {
     localStorage.clear();
     refreshMock.mockReset();
     identityMock.mockReset();
-    identityMock.mockReturnValue({ data: { id: 'u1', email: 'jane.doe@example.com' } });
+    identityMock.mockReturnValue({ identity: { id: 'u1', email: 'jane.doe@example.com' }, isPending: false });
   });
 
   it('defaults a signed-in user to every deployment', async () => {
@@ -369,7 +369,7 @@ describe('RecentTasksToolbar scope', () => {
   });
 
   it('hides the scope control and stays global in anonymous mode', async () => {
-    identityMock.mockReturnValue({ data: undefined });
+    identityMock.mockReturnValue({ identity: undefined, isPending: false });
     const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
 
     expect(screen.queryByRole('tablist', { name: 'Deployment scope' })).toBeNull();
@@ -382,7 +382,7 @@ describe('RecentTasksToolbar scope', () => {
   // An OIDC deployment switched to anonymous, or the gap between sign-out and
   // sign-in, leaves a remembered Mine with no address behind it.
   it('ignores a remembered "mine" when there is no identity', async () => {
-    identityMock.mockReturnValue({ data: undefined });
+    identityMock.mockReturnValue({ identity: undefined, isPending: false });
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
     const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
 
@@ -458,7 +458,7 @@ describe('RecentTasksToolbar keyboard shortcuts', () => {
     localStorage.clear();
     refreshMock.mockReset();
     identityMock.mockReset();
-    identityMock.mockReturnValue({ data: { id: 'u1', email: 'jane.doe@example.com' } });
+    identityMock.mockReturnValue({ identity: { id: 'u1', email: 'jane.doe@example.com' }, isPending: false });
   });
 
   it('selects the All tab with "a"', async () => {

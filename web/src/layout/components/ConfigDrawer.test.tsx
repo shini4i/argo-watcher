@@ -44,16 +44,12 @@ vi.mock('../../shared/hooks/useAppTokensAvailable', () => ({
   useAppTokensAvailable: () => appTokensAvailableMock(),
 }));
 
-vi.mock('react-admin', async () => {
-  const actual = await vi.importActual<typeof import('react-admin')>('react-admin');
-  return {
-    ...actual,
-    usePermissions: () => permissionsMock(),
-    useNotify: () => notifyMock,
-    useGetIdentity: () => identityMock(),
-    useLogout: () => vi.fn(),
-  };
-});
+vi.mock('../../auth/useSession', () => ({
+  usePermissions: () => permissionsMock(),
+  useIdentity: () => identityMock(),
+}));
+vi.mock('../../auth/useSignOut', () => ({ useSignOut: () => vi.fn() }));
+vi.mock('../../shared/providers/NotificationProvider', () => ({ useNotify: () => notifyMock }));
 
 const ThemeModeConsumer = () => {
   const { mode } = useThemeMode();
@@ -91,8 +87,8 @@ describe('ConfigDrawer', () => {
     oidcEnabledMock.mockReturnValue(true);
     appTokensAvailableMock.mockReturnValue(true);
     permissionsMock.mockReturnValue({
-      permissions: { groups: ['devops'], privilegedGroups: ['devops'] },
-      isLoading: false,
+      groups: ['devops'], privilegedGroups: ['devops'],
+      isPending: false,
     });
     vi.mocked(deployLockService.subscribe).mockImplementation(listener => {
       listener(false);
@@ -120,8 +116,8 @@ describe('ConfigDrawer', () => {
 
   it('disables deploy lock switch when user not privileged', async () => {
     permissionsMock.mockReturnValue({
-      permissions: { groups: ['dev'], privilegedGroups: ['admins'] },
-      isLoading: false,
+      groups: ['dev'], privilegedGroups: ['admins'],
+      isPending: false,
     });
     renderDrawer();
 
@@ -186,8 +182,8 @@ describe('ConfigDrawer', () => {
 
   it('drops the crown for a user outside the privileged groups', () => {
     permissionsMock.mockReturnValue({
-      permissions: { groups: ['dev'], privilegedGroups: ['devops'] },
-      isLoading: false,
+      groups: ['dev'], privilegedGroups: ['devops'],
+      isPending: false,
     });
     renderDrawer();
 
@@ -228,7 +224,7 @@ describe('ConfigDrawer deploy tokens section', () => {
     notifyMock.mockReset();
   });
 
-  const privileged = { permissions: { groups: ['devops'], privilegedGroups: ['devops'] }, isLoading: false };
+  const privileged = { groups: ['devops'], privilegedGroups: ['devops'], isPending: false };
 
   it('offers the section to a privileged user on a server that has the feature', async () => {
     appTokensAvailableMock.mockReturnValue(true);
@@ -246,7 +242,7 @@ describe('ConfigDrawer deploy tokens section', () => {
     [
       'the user is not privileged',
       true,
-      { permissions: { groups: ['devs'], privilegedGroups: ['devops'] }, isLoading: false },
+      { groups: ['devs'], privilegedGroups: ['devops'], isPending: false },
     ],
   ])('hides the section when %s', async (_name, available, permissions) => {
     // The endpoints fall through to the HTML catch-all when the server lacks them,
@@ -275,8 +271,8 @@ describe('ConfigDrawer Manage navigation', () => {
     oidcEnabledMock.mockReturnValue(true);
     appTokensAvailableMock.mockReturnValue(true);
     permissionsMock.mockReturnValue({
-      permissions: { groups: ['devops'], privilegedGroups: ['devops'] },
-      isLoading: false,
+      groups: ['devops'], privilegedGroups: ['devops'],
+      isPending: false,
     });
   });
 
@@ -303,7 +299,7 @@ describe('ConfigDrawer Manage navigation', () => {
 });
 
 describe('ConfigDrawer repository cache section', () => {
-  const privileged = { permissions: { groups: ['devops'], privilegedGroups: ['devops'] }, isLoading: false };
+  const privileged = { groups: ['devops'], privilegedGroups: ['devops'], isPending: false };
 
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -395,7 +391,7 @@ describe('ConfigDrawer repository cache section', () => {
   it.each([
     ['OIDC is disabled', false, privileged],
     ['the OIDC status is unknown', null, privileged],
-    ['the user is not privileged', true, { permissions: { groups: ['devs'], privilegedGroups: ['devops'] }, isLoading: false }],
+    ['the user is not privileged', true, { groups: ['devs'], privilegedGroups: ['devops'], isPending: false }],
   ])('hides the section when %s', async (_name, oidcEnabled, permissions) => {
     oidcEnabledMock.mockReturnValue(oidcEnabled);
     permissionsMock.mockReturnValue(permissions);

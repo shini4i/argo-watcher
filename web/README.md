@@ -44,11 +44,11 @@ Everything runtime comes from the backend's `/api/v1/config` — issuer URL, cli
 |---|---|
 | `src/main.tsx` | Mounts `AppSplash` immediately, awaits `bootstrapAuth()` to consume any OIDC callback, then mounts React-admin with the shared providers. |
 | `src/App.tsx` | The React-admin shell: the `tasks` resource plus custom routes for history and task detail. |
-| `src/auth/` | `authProvider.ts` (OIDC via `oidc-client-ts`, configured from `/api/v1/config`), `authFailure.ts` (the `AuthFailure` the splash screen renders), `tokenStore.ts` (token in memory only), `useAccessCheckedRead.ts` (signs out when a query hook's read is refused with 401 or 403). |
+| `src/auth/` | `authProvider.ts` (OIDC via `oidc-client-ts`, configured from `/api/v1/config`), `authFailure.ts` (the `AuthFailure` the splash screen renders), `tokenStore.ts` (token in memory only), `useAccessCheckedRead.ts` (signs out when a query hook's read is refused with 401 or 403), `useSession.ts` (identity and permissions), `useSignOut.ts`, `useCheckAuthOnNavigation.ts` (re-checks the session on every path change). |
 | `src/data/` | `httpClient.ts`, `tasks.ts` (the task reads, used by the query hooks and the React-admin `dataProvider`), `queryClient.ts` (the one TanStack Query cache, shared with `<Admin>`), `readFailure.ts` (turns a failed read's status and body into the message the UI shows), and `wsStatusService.ts` — the shared REST-bootstrap + `/ws` protocol. |
 | `src/features/` | Feature modules: `tasks/`, `deployLock/`, `argocdStatus/`. Each owns its components, hooks and services. |
-| `src/layout/` | Layout primitives (top bar, nav, notifications) and `AppSplash.tsx`, the pre-mount loading screen. |
-| `src/shared/` | Cross-cutting hooks, providers (theme mode, timezone) and utilities. |
+| `src/layout/` | Layout primitives (top bar, nav), `RaNotificationBridge.tsx` (forwards react-admin's own notifications to the app's toasts) and `AppSplash.tsx`, the pre-mount loading screen. |
+| `src/shared/` | Cross-cutting hooks (including `useStoredState`, preferences kept in localStorage), providers (theme mode, timezone, notifications) and utilities. |
 | `src/theme/` | MUI theme factory and `ThemeModeProvider` (light/dark, persisted in `localStorage`). |
 | `e2e/` | Playwright specs, split into the `no-auth` and `auth` projects, plus `helpers.ts` and `tasksApi.ts`. |
 | `dist/` | Build output served by the Go server. |

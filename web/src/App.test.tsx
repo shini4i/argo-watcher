@@ -16,7 +16,8 @@ const {
   HistoryTasksListStub,
   OverviewPageStub,
   TaskShowStub,
-  AppNotificationStub,
+  NotificationBridgeStub,
+  checkAuthOnNavigation,
   dataProviderStub,
   authProviderStub,
 } = vi.hoisted(() => {
@@ -51,7 +52,7 @@ const {
   const HistoryList = () => <div data-testid="history-list" />;
   const Overview = () => <div data-testid="overview" />;
   const TaskShow = () => <div data-testid="task-show" />;
-  const AppNotification = () => <div data-testid="app-notification" />;
+  const NotificationBridge = () => <div data-testid="notification-bridge" />;
   const dataProvider = { id: 'data-provider-stub' };
   const authProvider = { id: 'auth-provider-stub' };
 
@@ -67,7 +68,8 @@ const {
     HistoryTasksListStub: HistoryList,
     OverviewPageStub: Overview,
     TaskShowStub: TaskShow,
-    AppNotificationStub: AppNotification,
+    NotificationBridgeStub: NotificationBridge,
+    checkAuthOnNavigation: vi.fn(),
     dataProviderStub: dataProvider,
     authProviderStub: authProvider,
   };
@@ -89,7 +91,11 @@ vi.mock('./features/tasks/RecentTasksList', () => ({ RecentTasksList: RecentTask
 vi.mock('./features/tasks/HistoryTasksList', () => ({ HistoryTasksList: HistoryTasksListStub }));
 vi.mock('./features/overview/OverviewPage', () => ({ OverviewPage: OverviewPageStub }));
 vi.mock('./features/tasks/show/TaskShow', () => ({ TaskShow: TaskShowStub }));
-vi.mock('./layout/components/AppNotification', () => ({ AppNotification: AppNotificationStub }));
+vi.mock('./layout/components/RaNotificationBridge', () => ({ RaNotificationBridge: NotificationBridgeStub }));
+vi.mock('./auth/useCheckAuthOnNavigation', () => ({
+  useCheckAuthOnNavigation: checkAuthOnNavigation,
+  CheckAuthOnNavigation: () => <div data-testid="check-auth-on-navigation" />,
+}));
 vi.mock('./theme', () => ({ useThemeMode: () => ({ theme: { paletteMode: 'dark' } }) }));
 
 describe('App', () => {
@@ -108,7 +114,10 @@ describe('App', () => {
     expect(adminProps.layout).toBe(AppLayout);
     expect(adminProps.dataProvider).toBe(dataProviderStub);
     expect(adminProps.authProvider).toBe(authProviderStub);
-    expect(adminProps.notification).toBe(AppNotificationStub);
+    expect(adminProps.notification).toBe(NotificationBridgeStub);
+    // Its own component: a location hook in App would re-render the whole admin tree on every move.
+    expect(screen.getByTestId('check-auth-on-navigation')).toBeInTheDocument();
+    expect(checkAuthOnNavigation).not.toHaveBeenCalled();
     expect(adminProps.disableTelemetry).toBe(true);
     expect(adminProps.loginPage).toBe(false);
     expect(adminProps.theme).toEqual({ paletteMode: 'dark' });

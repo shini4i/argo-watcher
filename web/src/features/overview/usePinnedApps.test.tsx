@@ -1,7 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { localStorageStore, StoreContextProvider } from 'react-admin';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   MAX_PINNED_APPS,
@@ -11,13 +10,9 @@ import {
   usePinnedApps,
 } from './usePinnedApps';
 
-// The real localStorage store, since persisting across reloads is the point of
-// the feature. <Admin> supplies this provider in the app.
 const wrapper = (initialEntry: string) =>
   ({ children }: { children: ReactNode }) => (
-    <StoreContextProvider value={localStorageStore()}>
-      <MemoryRouter initialEntries={[initialEntry]}>{children}</MemoryRouter>
-    </StoreContextProvider>
+    <MemoryRouter initialEntries={[initialEntry]}>{children}</MemoryRouter>
   );
 
 describe('normalizePinned', () => {
@@ -71,8 +66,6 @@ describe('usePinnedApps', () => {
     expect(result.current.isPinned('checkout')).toBe(false);
   });
 
-  // The store namespaces its keys, so persistence is asserted through a fresh
-  // mount rather than by reading a raw localStorage key.
   it('keeps the pins across a remount', () => {
     const first = renderHook(() => usePinnedApps(), { wrapper: wrapper('/overview') });
     act(() => first.result.current.pin('checkout'));
@@ -80,7 +73,7 @@ describe('usePinnedApps', () => {
 
     const second = renderHook(() => usePinnedApps(), { wrapper: wrapper('/overview') });
     expect(second.result.current.pinned).toEqual(['checkout']);
-    expect(JSON.stringify(localStorage)).toContain(PINNED_APPS_STORE_KEY);
+    expect(localStorage.getItem(PINNED_APPS_STORE_KEY)).toBe('["checkout"]');
   });
 
   it('never pins the same app twice', () => {

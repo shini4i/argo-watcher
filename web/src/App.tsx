@@ -7,7 +7,8 @@ import { authProvider } from './auth/authProvider';
 import { RecentTasksList } from './features/tasks/RecentTasksList';
 import { HistoryTasksList } from './features/tasks/HistoryTasksList';
 import { OverviewPage } from './features/overview/OverviewPage';
-import { AppNotification } from './layout/components/AppNotification';
+import { RaNotificationBridge } from './layout/components/RaNotificationBridge';
+import { CheckAuthOnNavigation } from './auth/useCheckAuthOnNavigation';
 import { TaskShow } from './features/tasks/show/TaskShow';
 import { AppTokensPage } from './features/appTokens/AppTokensPage';
 import { useThemeMode } from './theme';
@@ -22,23 +23,26 @@ export const App = () => {
   const { theme } = useThemeMode();
 
   return (
-    <Admin
-      layout={AppLayout}
-      dataProvider={dataProvider}
-      queryClient={queryClient}
-      authProvider={authProvider}
-      notification={AppNotification}
-      loginPage={false}
-      disableTelemetry
-      theme={theme}
-    >
-      <Resource name="tasks" options={{ label: 'Recent Tasks' }} list={RecentTasksList} />
-      <CustomRoutes>
-        <Route path="/overview" element={<OverviewPage />} />
-        <Route path="/history" element={<HistoryTasksList />} />
-        <Route path="/task/:id" element={<TaskShow />} />
-        <Route path="/app-tokens" element={<AppTokensPage />} />
-      </CustomRoutes>
-    </Admin>
+    <>
+      <CheckAuthOnNavigation />
+      <Admin
+        layout={AppLayout}
+        dataProvider={dataProvider}
+        queryClient={queryClient}
+        authProvider={authProvider}
+        notification={RaNotificationBridge}
+        loginPage={false}
+        disableTelemetry
+        theme={theme}
+      >
+        <Resource name="tasks" options={{ label: 'Recent Tasks' }} list={RecentTasksList} />
+        <CustomRoutes>
+          <Route path="/overview" element={<OverviewPage />} />
+          <Route path="/history" element={<HistoryTasksList />} />
+          <Route path="/task/:id" element={<TaskShow />} />
+          <Route path="/app-tokens" element={<AppTokensPage />} />
+        </CustomRoutes>
+      </Admin>
+    </>
   );
 };

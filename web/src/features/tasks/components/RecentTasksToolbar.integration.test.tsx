@@ -6,11 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RecentTasksToolbar } from './RecentTasksToolbar';
 import { TaskListLayout } from './TaskListLayout';
 
-const identity = vi.fn<() => { data?: { id: string; email?: string }; isLoading: boolean }>();
-vi.mock('react-admin', async importOriginal => ({
-  ...(await importOriginal<typeof import('react-admin')>()),
-  useGetIdentity: () => identity(),
-}));
+const identity = vi.fn<() => { identity?: { id: string; email?: string }; isPending: boolean }>();
+vi.mock('../../../auth/useSession', () => ({ useIdentity: () => identity() }));
 
 // testDataProvider takes the generic DataProvider signature; these doubles answer
 // one resource, so they are cast in rather than made generic.
@@ -49,7 +46,7 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
   beforeEach(() => {
     localStorage.clear();
     identity.mockReset();
-    identity.mockReturnValue({ data: { id: 'u1', email: 'jane@example.com' }, isLoading: false });
+    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
   });
 
   // The regression this suite exists for: the scope must not replace the filter
@@ -96,7 +93,7 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
   });
 
   it('sends no author in anonymous mode', async () => {
-    identity.mockReturnValue({ data: undefined, isLoading: false });
+    identity.mockReturnValue({ identity: undefined, isPending: false });
     const { filters, lastFilter } = renderToolbar('/?app=checkout');
 
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
@@ -109,11 +106,11 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
   // A cold load resolves the identity after mount, so a Mine chosen earlier has
   // nothing to project onto until then; the author must land once it arrives.
   it('projects the author once a late-arriving identity resolves', async () => {
-    identity.mockReturnValue({ data: undefined, isLoading: true });
+    identity.mockReturnValue({ identity: undefined, isPending: true });
     const { lastFilter } = renderToolbar('/?app=checkout&scope=mine');
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
 
-    identity.mockReturnValue({ data: { id: 'u1', email: 'jane@example.com' }, isLoading: false });
+    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
     fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
 
     await waitFor(() => {
@@ -138,11 +135,11 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
   // The cold-load path every signed-in reader hits: the identity landing must
   // not be mistaken for a reason to scope the list.
   it('stays on Everyone when a late-arriving identity resolves', async () => {
-    identity.mockReturnValue({ data: undefined, isLoading: true });
+    identity.mockReturnValue({ identity: undefined, isPending: true });
     const { filters, lastFilter } = renderToolbar('/?app=checkout');
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
 
-    identity.mockReturnValue({ data: { id: 'u1', email: 'jane@example.com' }, isLoading: false });
+    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
     fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
 
     await waitFor(() =>
@@ -162,7 +159,7 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
     const { lastFilter } = renderToolbar('/?app=checkout&scope=mine');
     await waitFor(() => expect(lastFilter()).toHaveProperty('author'));
 
-    identity.mockReturnValue({ data: undefined, isLoading: false });
+    identity.mockReturnValue({ identity: undefined, isPending: false });
     fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
 
     await waitFor(() => expect(lastFilter()).not.toHaveProperty('author'));
@@ -176,7 +173,7 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
     const { lastFilter } = renderToolbar('/?scope=mine');
     await waitFor(() => expect(lastFilter()).toMatchObject({ author: 'jane@example.com' }));
 
-    identity.mockReturnValue({ data: { id: 'u2', email: 'sam@example.com' }, isLoading: false });
+    identity.mockReturnValue({ identity: { id: 'u2', email: 'sam@example.com' }, isPending: false });
     fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
 
     await waitFor(() => expect(lastFilter()).toMatchObject({ author: 'sam@example.com' }));
@@ -211,11 +208,11 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
   // A shared link carries the sender's scope, not a choice the reader made, so
   // opening one must not leave Mine behind as the reader's default.
   it('does not carry a link-derived scope into a later unscoped visit', async () => {
-    identity.mockReturnValue({ data: undefined, isLoading: true });
+    identity.mockReturnValue({ identity: undefined, isPending: true });
     const first = renderToolbar('/?scope=mine');
     await waitFor(() => expect(first.getList).toHaveBeenCalled());
 
-    identity.mockReturnValue({ data: { id: 'u1', email: 'jane@example.com' }, isLoading: false });
+    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
     fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
     await waitFor(() => expect(first.lastFilter()).toMatchObject({ author: 'jane@example.com' }));
 

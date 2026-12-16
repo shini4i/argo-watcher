@@ -5,6 +5,7 @@ import { DeployLockBanner } from '../../features/deployLock/DeployLockBanner';
 import { ArgocdStatusProvider } from '../../features/argocdStatus/ArgocdStatusProvider';
 import { ArgocdUnreachableBanner } from '../../features/argocdStatus/ArgocdUnreachableBanner';
 import { TimezoneProvider } from './TimezoneProvider';
+import { NotificationProvider } from './NotificationProvider';
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -12,14 +13,16 @@ interface AppProvidersProps {
 
 export const AppProviders = ({ children }: AppProvidersProps) => (
   <ThemeModeProvider>
-    <TimezoneProvider>
-      <ArgocdStatusProvider>
-        <DeployLockProvider>
-          {children}
-          <DeployLockBanner />
-          <ArgocdUnreachableBanner />
-        </DeployLockProvider>
-      </ArgocdStatusProvider>
-    </TimezoneProvider>
+    <NotificationProvider>
+      <TimezoneProvider>
+        <ArgocdStatusProvider>
+          <DeployLockProvider>
+            {children}
+            <DeployLockBanner />
+            <ArgocdUnreachableBanner />
+          </DeployLockProvider>
+        </ArgocdStatusProvider>
+      </TimezoneProvider>
+    </NotificationProvider>
   </ThemeModeProvider>
 );

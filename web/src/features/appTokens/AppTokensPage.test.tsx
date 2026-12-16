@@ -28,14 +28,8 @@ vi.mock('../../shared/hooks/useAppTokensAvailable', () => ({
   useAppTokensAvailable: () => availableMock(),
 }));
 
-vi.mock('react-admin', async () => {
-  const actual = await vi.importActual<typeof import('react-admin')>('react-admin');
-  return {
-    ...actual,
-    usePermissions: () => permissionsMock(),
-    useNotify: () => notifyMock,
-  };
-});
+vi.mock('../../auth/useSession', () => ({ usePermissions: () => permissionsMock() }));
+vi.mock('../../shared/providers/NotificationProvider', () => ({ useNotify: () => notifyMock }));
 
 const token = (overrides: Partial<AppToken> = {}): AppToken => ({
   id: 'a1',
@@ -48,7 +42,7 @@ const token = (overrides: Partial<AppToken> = {}): AppToken => ({
   ...overrides,
 });
 
-const privileged = () => ({ permissions: { groups: ['admins'], privilegedGroups: ['admins'] } });
+const privileged = () => ({ groups: ['admins'], privilegedGroups: ['admins'], isPending: false });
 
 describe('AppTokensPage', () => {
   beforeEach(() => {
@@ -61,7 +55,7 @@ describe('AppTokensPage', () => {
 
   describe('access', () => {
     it.each([
-      ['an unprivileged user', true, { permissions: { groups: ['devs'], privilegedGroups: ['admins'] } }],
+      ['an unprivileged user', true, { groups: ['devs'], privilegedGroups: ['admins'], isPending: false }],
       ['a server without the feature', false, privileged()],
       ['an unresolved availability', null, privileged()],
     ])('refuses %s', async (_name, oidc, permissions) => {

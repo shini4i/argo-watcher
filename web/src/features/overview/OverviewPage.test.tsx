@@ -1,6 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { localStorageStore, StoreContextProvider } from 'react-admin';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewPage } from './OverviewPage';
 import type { AppSummary } from './types';
@@ -44,11 +43,9 @@ const respondWith = (apps: AppSummary[], extra: Record<string, unknown> = {}) =>
 
 const renderPage = () =>
   render(
-    <StoreContextProvider value={localStorageStore()}>
-      <MemoryRouter initialEntries={['/overview']}>
-        <OverviewPage />
-      </MemoryRouter>
-    </StoreContextProvider>,
+    <MemoryRouter initialEntries={['/overview']}>
+      <OverviewPage />
+    </MemoryRouter>,
     { wrapper: createQueryClientWrapper().wrapper },
   );
 

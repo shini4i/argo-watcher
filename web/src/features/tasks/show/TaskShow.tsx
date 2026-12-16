@@ -17,7 +17,8 @@ import {
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useGetIdentity, useNotify, usePermissions } from 'react-admin';
+import { useIdentity, usePermissions } from '../../../auth/useSession';
+import { useNotify } from '../../../shared/providers/NotificationProvider';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { formatDuration } from '../../../shared/utils/time';
 import { describeTaskStatus, isFailedStatus } from '../utils/statusPresentation';
@@ -156,8 +157,8 @@ export const TaskShow = () => {
   const location = useLocation();
   const deployLock = useDeployLockState();
   const oidcEnabled = useOidcEnabled();
-  const { permissions } = usePermissions();
-  const { data: identity } = useGetIdentity();
+  const { groups, privilegedGroups } = usePermissions();
+  const { identity } = useIdentity();
   const { formatDate } = useTimezone();
   const theme = useTheme();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -190,9 +191,6 @@ export const TaskShow = () => {
 
   const status = data?.status ?? null;
   const identityEmail = identity?.email ?? '';
-  const groups: readonly string[] = (permissions as { groups?: string[] })?.groups ?? [];
-  const privilegedGroups: readonly string[] =
-    (permissions as { privilegedGroups?: string[] })?.privilegedGroups ?? [];
   const userIsPrivileged = hasPrivilegedAccess(groups, privilegedGroups);
   // `=== true` because useOidcEnabled reports null until the config lands and
   // showRedeploy is typed boolean; null was already treated as denied.

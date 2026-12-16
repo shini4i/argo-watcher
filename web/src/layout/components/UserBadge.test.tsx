@@ -6,14 +6,8 @@ import { UserBadge } from './UserBadge';
 const identityMock = vi.fn();
 const logoutMock = vi.fn();
 
-vi.mock('react-admin', async () => {
-  const actual = await vi.importActual<typeof import('react-admin')>('react-admin');
-  return {
-    ...actual,
-    useGetIdentity: () => identityMock(),
-    useLogout: () => logoutMock,
-  };
-});
+vi.mock('../../auth/useSession', () => ({ useIdentity: () => identityMock() }));
+vi.mock('../../auth/useSignOut', () => ({ useSignOut: () => logoutMock }));
 
 describe('UserBadge', () => {
   beforeEach(() => {

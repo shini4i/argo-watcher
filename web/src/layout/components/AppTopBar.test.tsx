@@ -37,16 +37,12 @@ vi.mock('../../shared/hooks/useAppTokensAvailable', () => ({
   useAppTokensAvailable: () => false,
 }));
 
-vi.mock('react-admin', async () => {
-  const actual = await vi.importActual<typeof import('react-admin')>('react-admin');
-  return {
-    ...actual,
-    useNotify: () => notifyMock,
-    usePermissions: () => permissionsMock(),
-    useGetIdentity: () => identityMock(),
-    useLogout: () => vi.fn(),
-  };
-});
+vi.mock('../../auth/useSession', () => ({
+  usePermissions: () => permissionsMock(),
+  useIdentity: () => identityMock(),
+}));
+vi.mock('../../auth/useSignOut', () => ({ useSignOut: () => vi.fn() }));
+vi.mock('../../shared/providers/NotificationProvider', () => ({ useNotify: () => notifyMock }));
 
 describe('AppTopBar', () => {
   beforeEach(() => {
@@ -61,8 +57,8 @@ describe('AppTopBar', () => {
       isPending: false,
     });
     permissionsMock.mockReturnValue({
-      permissions: { groups: ['devops'], privilegedGroups: ['devops'] },
-      isLoading: false,
+      groups: ['devops'], privilegedGroups: ['devops'],
+      isPending: false,
     });
     vi.mocked(deployLockService.subscribe).mockImplementation(listener => {
       listener(false);
