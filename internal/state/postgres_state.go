@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/avast/retry-go/v4"
+	"github.com/avast/retry-go/v5"
 	"github.com/google/uuid"
 
 	"gorm.io/datatypes"
@@ -527,7 +527,11 @@ func (state *PostgresState) Check() bool {
 // forever (the production case). It is meant to run in its own goroutine.
 func (state *PostgresState) ProcessObsoleteTasks(retryTimes uint) {
 	slog.Debug("Starting watching for obsolete tasks...")
-	err := retry.Do(
+	err := retry.New(
+		retry.DelayType(retry.FixedDelay),
+		retry.Delay(ObsoleteTaskCheckInterval),
+		retry.Attempts(retryTimes),
+	).Do(
 		func() error {
 			if err := state.doProcessPostgresObsoleteTasks(); err != nil {
 				slog.Error("Couldn't process obsolete tasks", "error", err)
@@ -535,9 +539,6 @@ func (state *PostgresState) ProcessObsoleteTasks(retryTimes uint) {
 			}
 			return errDesiredRetry
 		},
-		retry.DelayType(retry.FixedDelay),
-		retry.Delay(ObsoleteTaskCheckInterval),
-		retry.Attempts(retryTimes),
 	)
 
 	if err != nil {

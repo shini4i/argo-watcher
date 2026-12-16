@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:18.7
+    image: postgres:19.0
     restart: always
     environment:
       POSTGRES_USER: watcher
@@ -24,7 +24,7 @@ services:
       postgres:
         condition: service_healthy
   backend:
-    image: golang:1.27.4-alpine3.24
+    image: golang:1.27.5-alpine3.25
     volumes:
       - .:/app
     working_dir: /app
@@ -48,7 +48,7 @@ services:
     ports:
       - "8080:8080"
   frontend:
-    image: node:26-alpine3.24
+    image: node:26-alpine3.25
     volumes:
       - ./web:/app
     working_dir: /app
@@ -63,7 +63,7 @@ services:
     ports:
       - "3100:3100"
   mock:
-    image: golang:1.27.4-alpine3.24
+    image: golang:1.27.5-alpine3.25
     volumes:
       - .:/app
     working_dir: /app
@@ -76,7 +76,7 @@ services:
   # bring it up with `docker compose --profile monitoring up`.
   prometheus:
     profiles: [monitoring]
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
     volumes:
@@ -89,7 +89,7 @@ services:
 
   grafana:
     profiles: [monitoring]
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     environment:
       # Local example only: anonymous admin access, no login prompt.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
@@ -145,7 +145,7 @@ services:
   # realm's OIDC discovery endpoint for readiness instead.
   keycloak:
     profiles: [integration]
-    image: quay.io/keycloak/keycloak:26.8.2
+    image: quay.io/keycloak/keycloak:26.8.3
     command: start-dev --import-realm
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin

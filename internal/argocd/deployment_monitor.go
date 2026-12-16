@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/avast/retry-go/v4"
+	"github.com/avast/retry-go/v5"
 
 	"github.com/shini4i/argo-watcher/internal/helpers"
 	"github.com/shini4i/argo-watcher/internal/models"
@@ -280,7 +280,7 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 	// app is not Degraded.
 	var degradedSince time.Time
 
-	err := retry.Do(func() error {
+	err := retry.New(retryOptions...).Do(func() error {
 		// Stop before hitting ArgoCD if the task already ended in the shared state. A
 		// status that lands mid-iteration is caught on the next poll, and if this
 		// iteration reaches a final state first, its terminal status wins — a
@@ -329,7 +329,7 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 			return errForceRetry
 		}
 		return statusErr
-	}, retryOptions...)
+	})
 
 	// A nil application means no fetch ever succeeded, so the error is returned as-is for
 	// the caller to classify (e.g. connection refused -> aborted).

@@ -1,4 +1,4 @@
-FROM alpine:3.24
+FROM alpine:3.25
 
 # Set by buildx; goreleaser lays the binaries out per platform in the context.
 ARG TARGETPLATFORM

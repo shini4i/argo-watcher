@@ -29,7 +29,7 @@ spec:
           # Pinned to match the Postgres the unit/integration tests run against
           # in CI (.github/workflows/run-tests.yml), so the e2e schema path is
           # exercised on the same major version.
-          image: postgres:18.7
+          image: postgres:19.0
           ports:
             - containerPort: 5432
           env:

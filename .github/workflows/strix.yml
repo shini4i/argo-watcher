@@ -51,7 +51,7 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
@@ -62,7 +62,7 @@ jobs:
         with:
           # An exact version skips the unauthenticated go-task tags API
           # lookup, which shares the runner IP 60 req/h anonymous quota.
-          version: 3.54.0
+          version: 3.55.0
 
       - name: Install environment dependencies
         run: task install-deps
@@ -85,7 +85,7 @@ jobs:
             -e KC_HOSTNAME=http://172.17.0.1:8090 \
             -e KC_HOSTNAME_STRICT=false \
             -v "$PWD/test/keycloak/argo-watcher-e2e-realm.json:/opt/keycloak/data/import/argo-watcher-e2e-realm.json:ro" \
-            quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm
+            quay.io/keycloak/keycloak:26.8.3 start-dev --import-realm
 
       - name: Build UI and server binary
         # `task build` depends on `task docs`, which writes the swagger spec the
@@ -165,11 +165,11 @@ jobs:
 
       - name: Install Strix
         env:
-          STRIX_VERSION: 1.7.1
+          STRIX_VERSION: 1.8.1
           # sha256 of the release asset below. The upstream one-liner installer
           # pipes unpinned remote script into a shell and verifies nothing; this
           # fetches the same binary and refuses bytes it did not expect.
-          STRIX_SHA256: c8e836251578baa228afe9e65f4a901ef6ae1116c444f8f0a67f7ae7898c480f
+          STRIX_SHA256: 22ba281c08ed12191555896fdaa83477b6530623039b3cbbc8f8e954b7c6b2bc
         run: |
           asset="strix-${STRIX_VERSION}-linux-x86_64"
           curl -fsSL --proto '=https' --tlsv1.2 -o strix.tar.gz \

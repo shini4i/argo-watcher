@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Update backend and frontend dependencies to their latest releases, including `golang-jwt`
+  5.4, `go-git` 5.19.4, `retry-go` 5.1, `golang.org/x/crypto` 0.62 and react-admin 5.15.9.
+  The client image moves to Alpine 3.25. `react-router` stays on 7, because react-admin
+  5.15.9 still peer-requires `^6.28.1 || ^7.1.1`.
+
 ## [1.8.1] - 2026-12-16
 
 ### Added
