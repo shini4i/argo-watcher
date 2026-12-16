@@ -60,6 +60,23 @@ const getDesignTokens = (mode: PaletteMode): ThemeOptions => ({
         },
       },
     },
+    MuiDialog: {
+      styleOverrides: {
+        paper: ({ theme }) => ({
+          // Drops MUI's dark-mode elevation overlay, which turns the surface grey.
+          backgroundImage: 'none',
+          border: `1px solid ${theme.palette.divider}`,
+          borderRadius: tokens.radiusLg,
+        }),
+      },
+    },
+    MuiDialogActions: {
+      styleOverrides: {
+        root: {
+          padding: '8px 24px 20px',
+        },
+      },
+    },
     MuiDrawer: {
       styleOverrides: {
         paper: {

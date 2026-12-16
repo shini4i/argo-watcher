@@ -147,6 +147,14 @@ An alias may not be repeated either — `app=one,app=two` is rejected, since onl
 
 **Fix:** give the pipeline a credential, which the cap never refuses, or raise the cap. Re-running the job works once enough in-flight rollouts have finished.
 
+## Repository cache volume keeps growing
+
+**Symptom:** the volume at `REPO_CACHE_PATH` grows far beyond the size of the repositories it caches.
+
+**Meaning:** versions before the fix stored a full copy of a repository's files each time a write-back found its branch had moved. The files were never removed.
+
+**Fix:** upgrade, then press **Purge** in the drawer that opens from the logo, or call `DELETE /api/v1/repo-cache`. The purge is refused while a deployment with a valid credential runs. With several replicas, repeat it until each replica's volume has been purged. Deleting the hash-named directories under `REPO_CACHE_PATH` by hand also works, but only while no deployment runs.
+
 ## Client refuses a redirect away from https
 
 **Symptom:** the deployment fails immediately with `refused to follow a redirect away from https`, naming the endpoint that answered and the plain-`http` target it pointed at.

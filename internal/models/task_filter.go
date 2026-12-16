@@ -14,6 +14,8 @@ type TaskFilter struct {
 	App string
 	// Status matches the task status exactly.
 	Status string
+	// ValidatedOnly keeps only tasks that presented a valid credential.
+	ValidatedOnly bool
 	// Search matches a case-insensitive substring of the app name, the author,
 	// or any image formatted as "image:tag". See Task.MatchesSearch.
 	Search string

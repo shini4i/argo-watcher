@@ -122,6 +122,10 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 		return nil, err
 	}
 
+	// Every write-back runs inside the locker, so wrapping it lets a purge wait for them.
+	repoCache := updater.NewRepoCacheGate(serverConfig.RepoCachePath)
+	locker = repoCache.Guard(locker)
+
 	statusUpdater := &argocd.ArgoStatusUpdater{}
 	err = statusUpdater.Init(*argo, argocd.ArgoStatusUpdaterConfig{
 		RetryAttempts:       serverConfig.GetRetryAttempts(),
@@ -145,6 +149,7 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 	if err != nil {
 		return nil, err
 	}
+	env.repoCache = repoCache
 
 	router := env.CreateRouter()
 

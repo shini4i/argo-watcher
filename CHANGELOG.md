@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Privileged users can purge the GitOps repository cache with the **Purge** button in the
+  drawer that opens from the logo, or with `DELETE /api/v1/repo-cache`. The purge is refused
+  while a deployment that presented a valid credential is in progress; a deployment submitted
+  during the purge waits for it to finish. It clears the cache of the replica that serves the
+  request only.
+
+### Fixed
+
+- The repository cache no longer grows without bound. Each write-back that found its
+  branch moved stored a new full copy of the repository's files, so a 200 MB repository
+  could fill gigabytes. A fetch now downloads only the new commits. Purge the cache once
+  after upgrading to reclaim the space.
+
 ## [1.8.0] - 2026-12-15
 
 ### Added

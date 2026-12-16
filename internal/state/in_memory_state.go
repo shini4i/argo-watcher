@@ -63,9 +63,9 @@ func (state *InMemoryState) appendTask(task models.Task, now float64) *models.Ta
 }
 
 // taskMatchesFilters reports whether a task falls within the filter's time
-// window and satisfies its optional app/status/search constraints (empty values
-// are wildcards). The lower bound is exclusive and the upper bound is inclusive
-// to match the Postgres query (`created > startTime AND created <= endTime`).
+// window and satisfies its optional constraints (empty values are wildcards).
+// The lower bound is exclusive and the upper bound is inclusive, to match the Postgres
+// query (`created > startTime AND created <= endTime`).
 func taskMatchesFilters(task models.Task, filter models.TaskFilter) bool {
 	if task.Created <= filter.StartTime || task.Created > filter.EndTime {
 		return false
@@ -74,6 +74,9 @@ func taskMatchesFilters(task models.Task, filter models.TaskFilter) bool {
 		return false
 	}
 	if filter.Status != "" && filter.Status != task.Status {
+		return false
+	}
+	if filter.ValidatedOnly && !task.Validated {
 		return false
 	}
 	if filter.Author != "" && !strings.EqualFold(filter.Author, task.Author) {

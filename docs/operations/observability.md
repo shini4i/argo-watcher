@@ -151,7 +151,8 @@ groups:
           summary: "{{ $labels.app }} git write-back is slow"
           description: |
             Points to push contention or a repository with a very large working
-            tree (history depth is not a factor — clone and fetch are shallow).
+            tree (history depth is not a factor — the clone is shallow and a fetch
+            downloads only new commits).
             Compare gitops_lock_wait_duration_seconds for the same app.
 
       - alert: ArgoWatcherWritebackSkipped

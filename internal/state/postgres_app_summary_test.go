@@ -196,3 +196,24 @@ func TestPostgresState_GetAppSummaries_WrapsTheDatabaseError(t *testing.T) {
 	assert.Contains(t, err.Error(), `relation "tasks" does not exist`, "the cause must survive")
 	assert.NotNil(t, errors.Unwrap(err), "the database error must remain a cause, not a summary")
 }
+
+func TestPostgresState_GetTasks_ValidatedOnly(t *testing.T) {
+	env := newPostgresTestEnv(t)
+
+	validated := sampleTask("validated")
+	validated.Validated = true
+	env.addTask(t, validated)
+	env.addTask(t, sampleTask("anonymous"))
+
+	filter := models.TaskFilter{EndTime: float64(time.Now().Add(time.Hour).Unix())}
+
+	_, total, err := env.state.GetTasks(filter)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), total, "unset means no constraint")
+
+	filter.ValidatedOnly = true
+	tasks, total, err := env.state.GetTasks(filter)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), total)
+	assert.Equal(t, "validated", tasks[0].App)
+}

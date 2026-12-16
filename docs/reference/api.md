@@ -110,6 +110,15 @@ A startup probe is unnecessary: the server binds its listener only after its con
 
 On `SIGTERM` the server fails `/readyz` immediately, then keeps serving normally for five seconds so the endpoint removal can propagate through kube-proxy and any ingress controller, and only then closes its listener and drains in-flight requests, WebSocket connections, and queued git write-backs. Without a readiness probe that window is wasted and traffic keeps arriving at a pod that has stopped accepting it. The whole sequence is bounded to fit the default 30-second `terminationGracePeriodSeconds`.
 
+### Purging the repository cache
+
+`DELETE /api/v1/repo-cache` deletes every cached GitOps clone under `REPO_CACHE_PATH`. Like the deploy lock, it is **registered only when OIDC is enabled** and needs a session in one of the `OIDC_PRIVILEGED_GROUPS`. The Web UI offers it as **Purge** in the drawer that opens from the logo.
+
+- It answers `409` while a deployment that presented a valid credential is in progress on any replica, or while another purge runs. It deletes nothing in that case. Deployments without a credential do not block it, because they never write to git.
+- It waits for write-backs already in progress before it deletes anything. A deployment submitted during the purge is accepted, and its write-back waits for the purge to finish.
+- It deletes only the cache on the replica that serves the request. With several replicas, each one keeps its own cache.
+- It answers `200` with `{"removed": N}`, the number of cached repositories removed. The next write-back to each one clones it again.
+
 ## Endpoints
 
 Rendered from the OpenAPI spec generated from the handlers, so it cannot drift from the code. Expand a route to see its schemas, or try it against your own server.

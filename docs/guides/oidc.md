@@ -10,7 +10,7 @@ With OIDC disabled (the default) nothing is protected: there is no backend to va
 2. The backend validates the token by calling the provider's **userinfo** endpoint, which it discovers from `<issuer>/.well-known/openid-configuration`. Discovery happens lazily on the first validation, so a provider that is briefly down at boot does not stop Argo Watcher from starting.
 3. An accepted token that names a client other than `OIDC_CLIENT_ID` is refused — see [Audience binding](#audience-binding).
 4. Reads the Web UI performs require a credential — being signed in is enough, no group needed.
-5. Users in a **privileged group** additionally get the **Deploy this version again** button on a task, and control of the [deployment lock](deployment-lock.md).
+5. Users in a **privileged group** additionally get the **Deploy this version again** button on a task, control of the [deployment lock](deployment-lock.md), and the [repository cache purge](../reference/api.md#purging-the-repository-cache).
 6. Signed-in users get an account card in the side panel (opened from the logo) showing their avatar, name and email, with **Log out** in its menu.
 
 The browser performs discovery and the code exchange itself, so the issuer must be reachable **from the browser as well as from the server**. When a sign-in cannot complete, the Web UI stops on its loading screen and names the reason instead of bouncing back to the provider — see [Web UI stops on "Sign-in failed"](../operations/troubleshooting.md#web-ui-stops-on-sign-in-failed).
@@ -22,7 +22,7 @@ The browser performs discovery and the code exchange itself, so the issuer must 
 | `OIDC_ENABLED` | Turn OIDC on | `false` | No |
 | `OIDC_ISSUER_URL` | The provider's issuer URL, used for discovery | | When enabled |
 | `OIDC_CLIENT_ID` | Client id registered with the provider | | When enabled |
-| `OIDC_PRIVILEGED_GROUPS` | Comma-separated groups allowed to roll back and to manage the lock | | No |
+| `OIDC_PRIVILEGED_GROUPS` | Comma-separated groups allowed to roll back, to manage the lock and to purge the repository cache | | No |
 | `OIDC_TOKEN_VALIDATION_INTERVAL` | How long (ms) a provider decision may be reused | `300000` | No |
 | `OIDC_REQUIRE_TASK_READ_AUTH` | Also require a credential on `GET /api/v1/tasks/{id}` | `false` | No |
 | `OIDC_GRAVATAR_FALLBACK` | Fall back to Gravatar when the provider sends no `picture` claim | `false` | No |
@@ -123,6 +123,7 @@ Enabling OIDC closes the endpoints only the Web UI consumes, so no pipeline is a
 | `GET /api/v1/reachability` | Credential required |
 | `GET /api/v1/deploy-lock` | Credential required |
 | `POST`/`DELETE /api/v1/deploy-lock` | Credential required **and** privileged group |
+| `DELETE /api/v1/repo-cache` | Credential required **and** privileged group |
 | `/api/v1/app-tokens`, `/api/v1/app-tokens/{id}` | Credential required **and** privileged group; registered only with `STATE_TYPE=postgres` |
 | `/ws` | Credential required — as a subprotocol from a browser ([why](#the-websocket-handshake)) |
 | `POST /api/v1/tasks` | Unchanged — optional credential, which governs the git write-back |
@@ -187,4 +188,4 @@ Two other Keycloak-era surfaces went with them. `GET /api/v1/config` no longer m
 
 ## Privileged groups
 
-Members of `OIDC_PRIVILEGED_GROUPS` get three things: the **Deploy this version again** button on a task page, which is hidden from everyone else, the [deployment lock](deployment-lock.md) switch, which others see disabled, and a crown on their account card in the side panel. Restricting rollback per application is not implemented yet.
+Members of `OIDC_PRIVILEGED_GROUPS` get four things: the **Deploy this version again** button on a task page, which is hidden from everyone else, the [deployment lock](deployment-lock.md) switch, which others see disabled, the **Purge** button in the side panel's **Repository Cache** section, which others do not see, and a crown on their account card in the side panel. Restricting rollback per application is not implemented yet.
