@@ -136,7 +136,7 @@ const PageButtons = ({
   rowsPerPage,
   onPageChange,
 }: TablePaginationActionsProps) => {
-  const pages = Math.ceil(count / rowsPerPage) || 1;
+  const pages = Math.ceil(count / rowsPerPage);
   // `className` carries TablePagination's own spacing for its actions slot.
   if (pages === 1) {
     return <Box className={className} sx={{ flexShrink: 0 }} />;

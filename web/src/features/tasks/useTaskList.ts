@@ -80,7 +80,7 @@ export const useTaskList = ({
   // Filters are built field by field in a fixed order, so equal filters serialise equally.
   const filterSignature = JSON.stringify(filter);
 
-  const [perPage, setPerPageState] = useState(() =>
+  const [perPage, setPerPage] = useState(() =>
     readPersistentPerPage(perPageStorageKey, defaultPerPage),
   );
   const [remembered, setRemembered] = useState<RememberedPage>(
@@ -104,10 +104,10 @@ export const useTaskList = ({
     [filterSignature, stateKey],
   );
 
-  const setPerPage = useCallback(
+  const changePerPage = useCallback(
     (next: number) => {
       writePersistentPerPage(perPageStorageKey, next);
-      setPerPageState(next);
+      setPerPage(next);
       setPage(1);
     },
     [perPageStorageKey, setPage],
@@ -147,7 +147,7 @@ export const useTaskList = ({
     page,
     perPage,
     setPage,
-    setPerPage,
+    setPerPage: changePerPage,
   };
 };
 

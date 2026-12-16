@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from 'react-admin';
 import { createQueryClientWrapper } from '../../../test/queryClientWrapper';
 import type { TaskListQueryFilter } from '../../../data/tasks';
@@ -83,6 +83,8 @@ describe('TaskListView', () => {
     localStorage.clear();
     __testing.rememberedPages.clear();
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('lists the rows of the first page under the header', async () => {
     fetchTasks.mockResolvedValue({ data: tasks(2), total: 2 });
@@ -204,6 +206,24 @@ describe('TaskListView', () => {
 
     await waitFor(() => expect(fetchTasks).toHaveBeenLastCalledWith({ filter: {}, page: 1, perPage: 10 }));
     expect(localStorage.getItem('test.perPage')).toBe('10');
+  });
+
+  it('drops the page-size picker and the numbered buttons on a narrow screen', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    fetchTasks.mockResolvedValue({ data: tasks(25), total: 60 });
+    renderList();
+    await screen.findByText('1-25 of 60');
+
+    expect(screen.queryByRole('combobox', { name: /Rows per page/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Go to page 2' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }));
+    expect(await screen.findByText('26-50 of 60')).toBeInTheDocument();
   });
 
   it('shows no page controls for an empty list', async () => {

@@ -126,6 +126,14 @@ describe('TaskTable', () => {
     expect(screen.queryByText('Cancelled by lee@example.com')).toBeNull();
   });
 
+  it('tints the panel only when the task failed', () => {
+    renderTable([FAILED, task({ id: 'done', status: 'deployed', status_reason: 'Synced late' })]);
+
+    const [failed, settled] = panelRows().map(row => row.querySelector('td')!);
+    expect(failed).toHaveStyle({ backgroundColor: tokens.rowFailedBg });
+    expect(settled).not.toHaveStyle({ backgroundColor: tokens.rowFailedBg });
+  });
+
   it('renders no panel for a task without a status_reason', () => {
     renderTable([CLEAN]);
     expect(panelRows()).toHaveLength(0);
@@ -203,6 +211,13 @@ describe('TaskTable', () => {
   });
 
   describe('empty page', () => {
+    it('treats missing rows as an empty page once loading is over', () => {
+      renderTable(undefined);
+
+      expect(screen.getByText('No tasks to show')).toBeInTheDocument();
+      expect(screen.queryByRole('table')).toBeNull();
+    });
+
     it('says nothing matches the view when no filter is active', () => {
       renderTable([]);
 
@@ -261,9 +276,9 @@ describe('TaskTable', () => {
 
   describe('taskRowSx', () => {
     const { taskRowSx } = __testing;
-    const resolve = (record: Task) => {
+    const resolve = (record: Task, mode: 'light' | 'dark' = 'light') => {
       const factory = taskRowSx(record) as (theme: unknown) => Record<string, string>;
-      return factory(createTheme({ palette: { mode: 'light' } }));
+      return factory(createTheme({ palette: { mode } }));
     };
 
     it('marks a failed row with the failed edge and tint', () => {
@@ -282,6 +297,16 @@ describe('TaskTable', () => {
       const style = resolve({ ...CLEAN, status: 'in progress' });
       expect(style.borderLeft).toBe(`4px solid ${tokens.statusRunningFg}`);
       expect(style.backgroundColor).toBe(tokens.rowRunningBg);
+    });
+
+    it('uses the dark edge and tint under the dark theme', () => {
+      const failed = resolve({ ...CLEAN, status: 'failed' }, 'dark');
+      expect(failed.borderLeft).toBe(`4px solid ${tokens.statusFailedFgDark}`);
+      expect(failed.backgroundColor).toBe(tokens.rowFailedBgDark);
+
+      const running = resolve({ ...CLEAN, status: 'in progress' }, 'dark');
+      expect(running.borderLeft).toBe(`4px solid ${tokens.statusRunningFgDark}`);
+      expect(running.backgroundColor).toBe(tokens.rowRunningBgDark);
     });
 
     it('keeps a transparent edge on a settled row so widths never shift', () => {
