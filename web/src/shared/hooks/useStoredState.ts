@@ -38,6 +38,10 @@ const readRaw = (key: string): string | null => {
     if (safeGetItem(key) === null) {
       safeSetItem(key, legacy);
     }
+    // Removed only once the copy landed: a refused write must not lose the value.
+    if (safeGetItem(key) === null) {
+      return legacy;
+    }
     safeRemoveItem(legacyKey);
   }
   return safeGetItem(key);

@@ -51,22 +51,28 @@ test('a session rejected mid-visit leads to the login form, and signing in recov
 // No read fails here: the browser's clock alone expires the token, so only navigation can notice.
 test('a session that expires in the browser is renewed by the next move to another page', async ({
   page,
+  request,
 }) => {
+  const id = await seedTask(request, 'expired-session-navigation');
+  await waitForDeployed(request, id);
+
+  // A finished task's page, because the task lists auto-refresh every query, which
+  // would re-check the session without any move.
   await page.clock.install();
-  await page.goto('/');
+  await page.goto(`/task/${id}`);
   await page.waitForURL(url => url.href.startsWith(KEYCLOAK_ORIGIN));
   await signIn(page);
-  await expectAppLoaded(page);
+  await expect(page.getByRole('button', { name: /copy task id/i })).toHaveText(id);
 
-  let leftBeforeMoving = false;
+  let leftBeforeMoving: string | null = null;
   page.on('request', request => {
     if (
-      !leftBeforeMoving &&
+      leftBeforeMoving === null &&
       request.isNavigationRequest() &&
       request.frame() === page.mainFrame() &&
       request.url().startsWith(KEYCLOAK_ORIGIN)
     ) {
-      leftBeforeMoving = true;
+      leftBeforeMoving = request.url();
     }
   });
 
@@ -77,7 +83,7 @@ test('a session that expires in the browser is renewed by the next move to anoth
   await page.unroute(/\/protocol\/openid-connect\/token$/);
 
   await expectAppLoaded(page);
-  expect(leftBeforeMoving, 'nothing but the move may start the sign-in').toBe(false);
+  expect(leftBeforeMoving, 'nothing but the move may start the sign-in').toBeNull();
 
   const toProvider = page.waitForRequest(
     request =>

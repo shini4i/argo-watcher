@@ -366,7 +366,8 @@ const gravatarUrl = async (email?: string): Promise<string | undefined> => {
   return `https://www.gravatar.com/avatar/${hash}?s=80&d=404`;
 };
 
-export const authProvider: AuthProvider = {
+/** react-admin's contract, with the two lookups the app's own hooks call marked as present. */
+export const authProvider: AuthProvider & Required<Pick<AuthProvider, 'getIdentity' | 'getPermissions'>> = {
   async login(params) {
     const manager = await ensureUserManager();
     if (!manager) {
