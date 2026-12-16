@@ -14,8 +14,7 @@ test('an unauthenticated visit signs in through the provider and returns to the 
   expectOnApp(page);
   await expectAppLoaded(page);
   // The callback params must be consumed, not left on the URL where a reload
-  // would replay a spent authorization code. The list's own query params (sort,
-  // page, filters) are react-admin's and are expected to be there.
+  // would replay a spent authorization code. The list may carry params of its own.
   const params = new URL(page.url()).searchParams;
   expect(params.has('code'), 'authorization code must be stripped').toBe(false);
   expect(params.has('state'), 'callback state must be stripped').toBe(false);
