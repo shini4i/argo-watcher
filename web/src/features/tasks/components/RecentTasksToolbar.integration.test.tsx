@@ -1,50 +1,47 @@
-import type { DataProvider } from 'react-admin';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { AdminContext, memoryStore, testDataProvider } from 'react-admin';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RecentTasksToolbar } from './RecentTasksToolbar';
-import { TaskListLayout } from './TaskListLayout';
+import { createQueryClientWrapper } from '../../../test/queryClientWrapper';
+import { RecentTasksList } from '../RecentTasksList';
+import { __testing } from '../useTaskList';
 
 const identity = vi.fn<() => { identity?: { id: string; email?: string }; isPending: boolean }>();
 vi.mock('../../../auth/useSession', () => ({ useIdentity: () => identity() }));
 
-// testDataProvider takes the generic DataProvider signature; these doubles answer
-// one resource, so they are cast in rather than made generic.
-type ListCall = { filter?: Record<string, unknown> };
+type ListCall = { filter?: Record<string, unknown>; perPage: number };
+
+const fetchTasks = vi.fn((_query: ListCall) => Promise.resolve({ data: [], total: 0 }));
+vi.mock('../../../data/tasks', () => ({
+  fetchTasks: (query: ListCall) => fetchTasks(query),
+}));
+vi.mock('../../../shared/providers/NotificationProvider', () => ({ useNotify: () => vi.fn() }));
+
+/** Page size of the status-count query, whose filter never carries a status. */
+const COUNT_PAGE_SIZE = 1000;
 
 /**
- * @description Drives the real react-admin list params, whose setFilters
- * REPLACES the filter object. The sibling unit suite supplies a static
- * filterValues, so only this one can catch a second writer dropping the
- * filters a first writer just set.
+ * @description Drives the real Recent page: filters, list query and status
+ * counts together, so only this suite sees the filter the server is asked for.
  */
 const renderToolbar = (initialEntry: string) => {
-  const getList = vi.fn((_resource: string, _params: ListCall) =>
-    Promise.resolve({ data: [], total: 0 }),
-  );
-
+  fetchTasks.mockClear();
+  const { wrapper } = createQueryClientWrapper();
   const utils = render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <AdminContext dataProvider={testDataProvider({ getList: getList as unknown as DataProvider['getList'] })} store={memoryStore()}>
-        <TaskListLayout
-          perPageStorageKey="integration.perPage"
-          header={<RecentTasksToolbar storageKey="integrationRecent" />}
-          listProps={{ storeKey: 'integrationRecent' }}
-        >
-          <div data-testid="rows" />
-        </TaskListLayout>
-      </AdminContext>
+      <RecentTasksList />
     </MemoryRouter>,
+    { wrapper },
   );
 
-  const filters = () => getList.mock.calls.map(call => call[1].filter ?? {});
-  return { ...utils, getList, filters, lastFilter: () => filters().at(-1) ?? {} };
+  const listCalls = () => fetchTasks.mock.calls.filter(call => call[0].perPage !== COUNT_PAGE_SIZE);
+  const filters = () => listCalls().map(call => call[0].filter ?? {});
+  return { ...utils, listCalls, filters, lastFilter: () => filters().at(-1) ?? {} };
 };
 
-describe('RecentTasksToolbar on real react-admin list params', () => {
+describe('RecentTasksToolbar on the real Recent page', () => {
   beforeEach(() => {
     localStorage.clear();
+    __testing.rememberedPages.clear();
     identity.mockReset();
     identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
   });
@@ -152,7 +149,7 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
     for (const filter of filters()) {
       expect(filter).not.toHaveProperty('author');
     }
-    expect(localStorage.getItem('integrationRecent.scopeChoice')).toBeNull();
+    expect(localStorage.getItem('recentTasks.scopeChoice')).toBeNull();
   });
 
   it('drops the author when the identity goes away', async () => {
@@ -194,7 +191,7 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
     first.unmount();
 
     const second = renderToolbar('/');
-    await waitFor(() => expect(second.getList).toHaveBeenCalled());
+    await waitFor(() => expect(second.listCalls().length).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 150));
 
     // The chip is what the reader sees; the filter is what the server is asked.
@@ -210,17 +207,17 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
   it('does not carry a link-derived scope into a later unscoped visit', async () => {
     identity.mockReturnValue({ identity: undefined, isPending: true });
     const first = renderToolbar('/?scope=mine');
-    await waitFor(() => expect(first.getList).toHaveBeenCalled());
+    await waitFor(() => expect(first.listCalls().length).toBeGreaterThan(0));
 
     identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
     fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
     await waitFor(() => expect(first.lastFilter()).toMatchObject({ author: 'jane@example.com' }));
 
-    expect(localStorage.getItem('integrationRecent.scopeChoice')).toBeNull();
+    expect(localStorage.getItem('recentTasks.scopeChoice')).toBeNull();
     first.unmount();
 
     const second = renderToolbar('/');
-    await waitFor(() => expect(second.getList).toHaveBeenCalled());
+    await waitFor(() => expect(second.listCalls().length).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 150));
 
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
@@ -229,10 +226,10 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
     }
   });
 
-  // The remembered pick is read under the toolbar's own storage key, and only
-  // this suite drives the real list params it has to reach.
+  // The remembered pick is read under the page's own storage key, and only
+  // this suite drives the real list query it has to reach.
   it('honours a remembered scope on an unscoped visit', async () => {
-    localStorage.setItem('integrationRecent.scopeChoice', 'mine');
+    localStorage.setItem('recentTasks.scopeChoice', 'mine');
     const { lastFilter } = renderToolbar('/');
 
     await waitFor(() => expect(lastFilter()).toMatchObject({ author: 'jane@example.com' }));
@@ -248,16 +245,33 @@ describe('RecentTasksToolbar on real react-admin list params', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Failed/ }));
     await waitFor(() => expect(lastFilter()).toMatchObject({ status: 'failed' }));
 
-    expect(localStorage.getItem('integrationRecent.scopeChoice')).toBeNull();
+    expect(localStorage.getItem('recentTasks.scopeChoice')).toBeNull();
   });
 
   it('settles to a bounded number of list queries', async () => {
-    const { getList } = renderToolbar('/?app=checkout');
+    const { listCalls } = renderToolbar('/?app=checkout');
 
-    await waitFor(() => expect(getList.mock.calls.length).toBeGreaterThan(0));
+    await waitFor(() => expect(listCalls().length).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 250));
 
     // A filter-write loop would climb without bound here.
-    expect(getList.mock.calls.length).toBeLessThan(8);
+    expect(listCalls().length).toBeLessThan(8);
+  });
+
+  // Search must reach the backend, not narrow the loaded page: a client-side
+  // filter would only ever find tasks on the page the user is already looking at.
+  it('sends a typed search term to the server', async () => {
+    const { lastFilter } = renderToolbar('/');
+
+    // jsdom reports a narrow viewport, where the input starts collapsed.
+    fireEvent.click(await screen.findByLabelText('Open search'));
+    fireEvent.change(await screen.findByLabelText('Search tasks'), {
+      target: { value: 'checkout' },
+    });
+
+    // The timeout clears SearchInput's own debounce, which gates the commit.
+    await waitFor(() => expect(lastFilter()).toMatchObject({ search: 'checkout' }), {
+      timeout: 2000,
+    });
   });
 });

@@ -91,7 +91,7 @@ test('a session that expires in the browser is renewed by the next move to anoth
       request.frame() === page.mainFrame() &&
       request.url().startsWith(KEYCLOAK_ORIGIN),
   );
-  // Overview, because react-admin's List would run a session check of its own on Recent or History.
+  // Overview: Recent and History re-read on a timer, and a refused read there signs out alone.
   await page.getByRole('link', { name: 'Overview' }).click();
   await toProvider;
 

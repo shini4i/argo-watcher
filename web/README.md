@@ -45,9 +45,9 @@ Everything runtime comes from the backend's `/api/v1/config` — issuer URL, cli
 | `src/main.tsx` | Mounts `AppSplash` immediately, awaits `bootstrapAuth()` to consume any OIDC callback, then mounts React-admin with the shared providers. |
 | `src/App.tsx` | The React-admin shell: the `tasks` resource plus custom routes for history and task detail. |
 | `src/auth/` | `authProvider.ts` (OIDC via `oidc-client-ts`, configured from `/api/v1/config`), `authFailure.ts` (the `AuthFailure` the splash screen renders), `tokenStore.ts` (token in memory only), `useAccessCheckedRead.ts` (signs out when a query hook's read is refused with 401 or 403), `useSession.ts` (identity and permissions), `useSignOut.ts`, `useCheckAuthOnNavigation.ts` (re-checks the session on every path change). |
-| `src/data/` | `httpClient.ts`, `tasks.ts` (the task reads, used by the query hooks and the React-admin `dataProvider`), `queryClient.ts` (the one TanStack Query cache, shared with `<Admin>`), `readFailure.ts` (turns a failed read's status and body into the message the UI shows), and `wsStatusService.ts` — the shared REST-bootstrap + `/ws` protocol. |
-| `src/features/` | Feature modules: `tasks/`, `deployLock/`, `argocdStatus/`. Each owns its components, hooks and services. |
-| `src/layout/` | Layout primitives (top bar, nav), `RaNotificationBridge.tsx` (forwards react-admin's own notifications to the app's toasts) and `AppSplash.tsx`, the pre-mount loading screen. |
+| `src/data/` | `httpClient.ts`, `tasks.ts` (the task reads, called only through query hooks), `queryClient.ts` (the one TanStack Query cache, shared with `<Admin>`), `readFailure.ts` (turns a failed read's status and body into the message the UI shows), and `wsStatusService.ts` — the shared REST-bootstrap + `/ws` protocol. |
+| `src/features/` | Feature modules: `tasks/`, `deployLock/`, `argocdStatus/`. Each owns its components, hooks and services. The Recent and History lists read through `tasks/useTaskList.ts`, which keeps each list's page in memory for Back and its page size in localStorage. |
+| `src/layout/` | Layout primitives (top bar, nav) and `AppSplash.tsx`, the pre-mount loading screen. |
 | `src/shared/` | Cross-cutting hooks (including `useStoredState`, preferences kept in localStorage), providers (theme mode, timezone, notifications) and utilities. |
 | `src/theme/` | MUI theme factory and `ThemeModeProvider` (light/dark, persisted in `localStorage`). |
 | `e2e/` | Playwright specs, split into the `no-auth` and `auth` projects, plus `helpers.ts` and `tasksApi.ts`. |
@@ -64,7 +64,7 @@ Everything runtime comes from the backend's `/api/v1/config` — issuer URL, cli
 
 ## Testing
 
-Vitest runs in jsdom with `vitest.setup.ts`; tests live beside the code as `*.test.ts(x)`. Keep the auth provider, data provider, the shared WS protocol, and the utilities covered — coverage goes to Codecov.
+Vitest runs in jsdom with `vitest.setup.ts`; tests live beside the code as `*.test.ts(x)`. Keep the auth provider, the query hooks, the shared WS protocol, and the utilities covered — coverage goes to Codecov.
 
 Playwright covers what jsdom structurally cannot (real cross-document navigation, a real history stack, a real WebSocket) and the behaviour a reader relies on, independent of the UI framework.
 

@@ -16,9 +16,7 @@ const {
   HistoryTasksListStub,
   OverviewPageStub,
   TaskShowStub,
-  NotificationBridgeStub,
   checkAuthOnNavigation,
-  dataProviderStub,
   authProviderStub,
 } = vi.hoisted(() => {
   const admin: Array<Record<string, unknown>> = [];
@@ -52,8 +50,6 @@ const {
   const HistoryList = () => <div data-testid="history-list" />;
   const Overview = () => <div data-testid="overview" />;
   const TaskShow = () => <div data-testid="task-show" />;
-  const NotificationBridge = () => <div data-testid="notification-bridge" />;
-  const dataProvider = { id: 'data-provider-stub' };
   const authProvider = { id: 'auth-provider-stub' };
 
   return {
@@ -68,9 +64,7 @@ const {
     HistoryTasksListStub: HistoryList,
     OverviewPageStub: Overview,
     TaskShowStub: TaskShow,
-    NotificationBridgeStub: NotificationBridge,
     checkAuthOnNavigation: vi.fn(),
-    dataProviderStub: dataProvider,
     authProviderStub: authProvider,
   };
 });
@@ -85,13 +79,11 @@ vi.mock('react-router-dom', () => ({
   Route: MockRoute,
 }));
 
-vi.mock('./data/dataProvider', () => ({ dataProvider: dataProviderStub }));
 vi.mock('./auth/authProvider', () => ({ authProvider: authProviderStub }));
 vi.mock('./features/tasks/RecentTasksList', () => ({ RecentTasksList: RecentTasksListStub }));
 vi.mock('./features/tasks/HistoryTasksList', () => ({ HistoryTasksList: HistoryTasksListStub }));
 vi.mock('./features/overview/OverviewPage', () => ({ OverviewPage: OverviewPageStub }));
 vi.mock('./features/tasks/show/TaskShow', () => ({ TaskShow: TaskShowStub }));
-vi.mock('./layout/components/RaNotificationBridge', () => ({ RaNotificationBridge: NotificationBridgeStub }));
 vi.mock('./auth/useCheckAuthOnNavigation', () => ({
   useCheckAuthOnNavigation: checkAuthOnNavigation,
   CheckAuthOnNavigation: () => <div data-testid="check-auth-on-navigation" />,
@@ -112,9 +104,9 @@ describe('App', () => {
     expect(adminCalls).toHaveLength(1);
     const adminProps = adminCalls[0];
     expect(adminProps.layout).toBe(AppLayout);
-    expect(adminProps.dataProvider).toBe(dataProviderStub);
+    // Every read goes through the app's own query hooks, not a react-admin data provider.
+    expect(adminProps.dataProvider).toBeUndefined();
     expect(adminProps.authProvider).toBe(authProviderStub);
-    expect(adminProps.notification).toBe(NotificationBridgeStub);
     // Its own component: a location hook in App would re-render the whole admin tree on every move.
     expect(screen.getByTestId('check-auth-on-navigation')).toBeInTheDocument();
     expect(checkAuthOnNavigation).not.toHaveBeenCalled();

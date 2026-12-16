@@ -10,7 +10,7 @@ import { seedTask, waitForDeployed } from '../helpers';
 const BOT_AUTHOR = 'project_1758_bot_062d75c8b91e27fa4e5bb374cd9c1c39@noreply.example.net';
 
 /**
- * @description Mirrors `AUTHOR_MAX_WIDTH` in TasksDatagrid.tsx, restated because
+ * @description Mirrors `AUTHOR_MAX_WIDTH` in TaskTable.tsx, restated because
  * this suite compiles without JSX support and cannot import a component module.
  * `CELL_PADDING_ALLOWANCE` covers the surrounding table cell's own padding.
  */

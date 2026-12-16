@@ -1,9 +1,8 @@
 import { Box, CircularProgress } from '@mui/material';
 
 /**
- * Standalone spinner placeholder. Reserved for cases where react-admin's
- * built-in skeleton rows aren't appropriate (e.g. ad-hoc loaders outside of a
- * <List>). The list pages themselves rely on react-admin's skeleton.
+ * Standalone spinner placeholder for pages without a table of their own;
+ * the task lists show placeholder rows instead.
  */
 export const LoadingState = () => (
   <Box

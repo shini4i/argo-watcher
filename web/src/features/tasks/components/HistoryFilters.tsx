@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useMemo } from 'react';
 import { Stack } from '@mui/material';
-import { useListContext } from 'react-admin';
 import type { Task } from '../../../data/types';
-import { useFilterState, type FilterStateSchema } from '../../../shared/hooks/useFilterState';
+import {
+  useFilterState,
+  type FilterStateController,
+  type FilterStateSchema,
+} from '../../../shared/hooks/useFilterState';
 import { ActiveFilterBar, type FilterChipDescriptor } from './ActiveFilterBar';
 import { ApplicationFilter } from './ApplicationFilter';
 import { DateRangePicker } from './dateRange/DateRangePicker';
 import { ListToolbar } from './ListToolbar';
-import { useTaskListContext } from './TaskListContext';
 import { useTimezone } from '../../../shared/providers/TimezoneProvider';
 
 interface HistoryFiltersValues {
@@ -48,17 +50,37 @@ const STORAGE_KEY = 'historyTasks';
 
 const TRIGGER_FORMAT: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
 
-export const HistoryFilters = () => {
-  const { data } = useListContext<Task>();
-  const { formatDate } = useTimezone();
-  const { registerClearAll } = useTaskListContext();
-  const records = useMemo(() => (Array.isArray(data) ? data : []), [data]);
+export interface HistoryTaskFilters extends FilterStateController<HistoryFiltersValues> {
+  /** Clears the application and the date range. */
+  readonly clearAll: () => void;
+}
 
-  const { values, applied, apply } = useFilterState({
-    storageKey: STORAGE_KEY,
-    schema: SCHEMA,
-    defaults: DEFAULTS,
-  });
+/**
+ * @description Owns the History list's filters, so the page reads under them
+ * and the toolbar edits them. The application and range are remembered.
+ * @returns the filter state, the filter to read under, and `clearAll`
+ */
+export const useHistoryTaskFilters = (): HistoryTaskFilters => {
+  const state = useFilterState({ storageKey: STORAGE_KEY, schema: SCHEMA, defaults: DEFAULTS });
+  const { apply } = state;
+  const clearAll = useCallback(() => apply({ ...DEFAULTS }), [apply]);
+  return { ...state, clearAll };
+};
+
+interface HistoryFiltersProps {
+  readonly filters: HistoryTaskFilters;
+  /** Rows on screen; the application picker offers their names. */
+  readonly records: readonly Task[] | undefined;
+}
+
+/**
+ * @description Filter bar for the history list: date range, application picker
+ * and the active-filter chips.
+ */
+export const HistoryFilters = ({ filters, records }: HistoryFiltersProps) => {
+  const { formatDate } = useTimezone();
+  const rows = useMemo(() => records ?? [], [records]);
+  const { values, applied, apply, clearAll } = filters;
 
   const handleAppChange = useCallback(
     (next: string) => {
@@ -92,22 +114,6 @@ export const HistoryFilters = () => {
     });
   }
 
-  const handleClearAll = useCallback(() => {
-    apply({ app: '', start: null, end: null });
-  }, [apply]);
-
-  // `apply` re-identifies on every searchParams/filterValues change; park the
-  // handler in a ref and register a stable indirector once so the Datagrid
-  // "Clear filters" CTA does not race a transient null ref.
-  const clearAllHandlerRef = useRef(handleClearAll);
-  useEffect(() => {
-    clearAllHandlerRef.current = handleClearAll;
-  });
-  useEffect(
-    () => registerClearAll(() => clearAllHandlerRef.current()),
-    [registerClearAll],
-  );
-
   return (
     <Stack spacing={0.5} sx={{ width: '100%' }}>
       <ListToolbar
@@ -120,13 +126,13 @@ export const HistoryFilters = () => {
         right={
           <ApplicationFilter
             storageKey={`${STORAGE_KEY}.app`}
-            records={records}
+            records={rows}
             value={applied.app}
             onChange={handleAppChange}
           />
         }
       />
-      <ActiveFilterBar chips={chips} onClearAll={chips.length > 0 ? handleClearAll : undefined} />
+      <ActiveFilterBar chips={chips} onClearAll={chips.length > 0 ? clearAll : undefined} />
     </Stack>
   );
 };

@@ -1,112 +1,70 @@
-import { render } from '@testing-library/react';
-import type { ReactElement, ReactNode } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClientWrapper } from '../../test/queryClientWrapper';
 import { RecentTasksList } from './RecentTasksList';
+import { __testing } from './useTaskList';
 
-const {
-  layoutCalls,
-  TaskListLayoutMock,
-  RecentTasksToolbarMock,
-  EmptyStateMock,
-  TasksDatagridMock,
-  PaginationMock,
-} = vi.hoisted(() => {
-  const layoutCallsInternal: Array<Record<string, unknown>> = [];
-
-  const taskListLayout = (props: Record<string, unknown>) => {
-    layoutCallsInternal.push(props);
-    return <div data-testid="recent-task-layout">{props.children as ReactNode}</div>;
-  };
-
-  const toolbar = ({ storageKey }: { storageKey: string }) => (
-    <div data-testid="recent-toolbar" data-storage={storageKey} />
-  );
-
-  const emptyState = (props: Record<string, unknown>) => (
-    <div data-testid="recent-empty-state" {...props} />
-  );
-
-  const datagrid = () => <div data-testid="recent-datagrid" />;
-
-  const pagination = ({ rowsPerPageOptions }: { rowsPerPageOptions: number[] }) => (
-    <div data-testid="recent-pagination" data-rows={rowsPerPageOptions.join(',')} />
-  );
-
-  return {
-    layoutCalls: layoutCallsInternal,
-    TaskListLayoutMock: taskListLayout,
-    RecentTasksToolbarMock: toolbar,
-    EmptyStateMock: emptyState,
-    TasksDatagridMock: datagrid,
-    PaginationMock: pagination,
-  };
-});
-
-vi.mock('react-admin', () => ({
-  Pagination: PaginationMock,
+const fetchTasks = vi.fn();
+vi.mock('../../data/tasks', () => ({
+  fetchTasks: (...args: unknown[]) => fetchTasks(...args),
 }));
-
+vi.mock('../../shared/providers/NotificationProvider', () => ({ useNotify: () => vi.fn() }));
 vi.mock('../../auth/useSession', () => ({
   useIdentity: () => ({ identity: { id: 'user-1', email: 'jane@example.com' }, isPending: false }),
 }));
 
-vi.mock('./components/TaskListLayout', () => ({
-  TaskListLayout: TaskListLayoutMock,
-}));
-
-vi.mock('./components/RecentTasksToolbar', () => ({
-  RecentTasksToolbar: RecentTasksToolbarMock,
-}));
-
-vi.mock('./components/EmptyState', () => ({
-  EmptyState: EmptyStateMock,
-}));
-
-vi.mock('./components/TasksDatagrid', () => ({
-  TasksDatagrid: TasksDatagridMock,
-}));
-
-const lastLayoutProps = () => layoutCalls.at(-1)!;
+const renderPage = () => {
+  const { wrapper } = createQueryClientWrapper();
+  return render(
+    <MemoryRouter>
+      <RecentTasksList />
+    </MemoryRouter>,
+    { wrapper },
+  );
+};
 
 describe('RecentTasksList', () => {
   beforeEach(() => {
-    layoutCalls.length = 0;
+    fetchTasks.mockReset();
+    fetchTasks.mockResolvedValue({ data: [], total: 0 });
+    localStorage.clear();
+    __testing.rememberedPages.clear();
     document.title = 'Original recent title';
   });
 
-  it('configures the list layout, toolbar, and placeholder', () => {
-    const { unmount } = render(<RecentTasksList />);
-
+  it('titles the tab while mounted', () => {
+    const { unmount } = renderPage();
     expect(document.title).toBe('Recent Tasks — Argo Watcher');
-
-    const props = lastLayoutProps() as {
-      perPageStorageKey: string;
-      defaultPerPage: number;
-      header: ReactElement;
-      listProps: { pagination?: ReactElement; storeKey?: string };
-      emptyComponent: ReactElement;
-    };
-
-    expect(props.perPageStorageKey).toBe('recentTasks.perPage');
-    expect(props.defaultPerPage).toBe(25);
-
-    const headerNode = props.header as ReactElement<Record<string, unknown>>;
-    expect(headerNode.type).toBe(RecentTasksToolbarMock);
-    expect(headerNode.props.storageKey).toBe('recentTasks');
-
-    // The pagination slot now also carries the keyboard-shortcut hint, so the
-    // page-size options live inside it rather than on the slot element itself.
-    const { getByTestId } = render(props.listProps.pagination!);
-    expect(getByTestId('recent-pagination').dataset.rows).toBe('10,25,50,100');
-    expect(props.listProps.storeKey).toBe('recentTasks');
-
-    const emptyComponent = props.emptyComponent as ReactElement<Record<string, unknown>>;
-    expect(emptyComponent.type).toBe(EmptyStateMock);
-    expect(emptyComponent.props.icon).toBe('inbox');
-    expect(emptyComponent.props.title).toMatch(/No recent tasks/i);
-    expect(emptyComponent.props.description).toMatch(/Kick off a deployment/i);
 
     unmount();
     expect(document.title).toBe('Original recent title');
+  });
+
+  it('says so when no task has been recorded yet', async () => {
+    renderPage();
+
+    expect(await screen.findByText('No recent tasks so far…')).toBeInTheDocument();
+    expect(screen.getByText(/Kick off a deployment/)).toBeInTheDocument();
+  });
+
+  it('reads 25 rows a page unless another size is stored under its own key', async () => {
+    renderPage();
+    await waitFor(() => expect(fetchTasks).toHaveBeenCalledWith({ filter: {}, page: 1, perPage: 25 }));
+
+    localStorage.setItem('recentTasks.perPage', '50');
+    renderPage();
+    await waitFor(() => expect(fetchTasks).toHaveBeenCalledWith({ filter: {}, page: 1, perPage: 50 }));
+  });
+
+  it('shows the toolbar and the keyboard-shortcut hint', async () => {
+    fetchTasks.mockResolvedValue({ data: [{ id: 't1', app: 'demo', created: 1, images: [] }], total: 1 });
+    renderPage();
+
+    expect(screen.getByRole('tablist', { name: 'Status filter' })).toBeInTheDocument();
+    expect(await screen.findByText('1-1 of 1')).toBeInTheDocument();
+    // The hint names each key in a <kbd>; a signed-in reader also gets the scope key.
+    const keys = Array.from(document.querySelectorAll('kbd')).map(key => key.textContent);
+    expect(keys).toEqual(['/', 'a', 'i', 'f', 'm']);
   });
 });

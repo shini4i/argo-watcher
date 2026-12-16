@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { blockStorageAccess } from '../../test/blockStorage';
-import { __testing, readPersistentPerPage } from './usePersistentPerPage';
+import { readPersistentPerPage, writePersistentPerPage } from './usePersistentPerPage';
 
 describe('usePersistentPerPage', () => {
   beforeEach(() => {
@@ -28,7 +28,7 @@ describe('usePersistentPerPage', () => {
     const restore = blockStorageAccess();
     try {
       expect(readPersistentPerPage('recent.perPage', 25)).toBe(25);
-      expect(() => __testing.writePerPage('recent.perPage', 50)).not.toThrow();
+      expect(() => writePersistentPerPage('recent.perPage', 50)).not.toThrow();
     } finally {
       restore();
     }
@@ -36,7 +36,7 @@ describe('usePersistentPerPage', () => {
 
   it('writes per-page values via helper utilities', () => {
     const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
-    __testing.writePerPage('tasks.perPage', 75);
+    writePersistentPerPage('tasks.perPage', 75);
     expect(setItemSpy).toHaveBeenCalledWith('tasks.perPage', '75');
   });
 
@@ -45,7 +45,7 @@ describe('usePersistentPerPage', () => {
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete, @typescript-eslint/ban-ts-comment
     // @ts-ignore
     delete globalThis.window;
-    expect(() => __testing.writePerPage('tasks.perPage', 20)).not.toThrow();
+    expect(() => writePersistentPerPage('tasks.perPage', 20)).not.toThrow();
     globalThis.window = originalWindow;
   });
 });

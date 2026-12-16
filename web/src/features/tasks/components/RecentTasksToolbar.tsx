@@ -1,18 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { Stack } from '@mui/material';
-import { useRefresh } from 'react-admin';
 import { useIdentity } from '../../../auth/useSession';
 import { normalizeApplicationFilterValue } from './ApplicationFilter';
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../../../shared/utils';
-import { useFilterState, type FilterStateSchema } from '../../../shared/hooks/useFilterState';
+import {
+  useFilterState,
+  type FilterStateController,
+  type FilterStateSchema,
+} from '../../../shared/hooks/useFilterState';
 import { useKeyboardShortcuts } from '../../../shared/hooks/useKeyboardShortcuts';
+import { useRefreshTaskLists } from '../useTaskList';
 import { ActiveFilterBar, type FilterChipDescriptor } from './ActiveFilterBar';
 import { ListToolbar } from './ListToolbar';
 import { RefreshControl } from './RefreshControl';
 import { ScopeTabs, type TaskScope } from './ScopeTabs';
 import { SearchInput } from './SearchInput';
 import { StatusTabs } from './StatusTabs';
-import { useTaskListContext } from './TaskListContext';
 
 interface RecentFiltersValues {
   app: string;
@@ -50,9 +53,7 @@ const writeScopeChoice = (storageKey: string, scope: TaskScope): void => {
 
 /**
  * @description Builds the filter schema, closing over the signed-in address so
- * the scope choice projects onto the backend's `author` filter. useFilterState
- * is then the single writer of filterValues — a second writer would replace the
- * object it just set and silently drop the app/status/search filters.
+ * the scope choice projects onto the backend's `author` filter.
  * @param identityEmail signed-in address, or '' when anonymous
  */
 const buildSchema = (identityEmail: string): FilterStateSchema<RecentFiltersValues> => ({
@@ -88,23 +89,22 @@ const buildSchema = (identityEmail: string): FilterStateSchema<RecentFiltersValu
   },
 });
 
+export interface RecentTaskFilters extends FilterStateController<RecentFiltersValues> {
+  /** Clears every filter and forgets the remembered scope. */
+  readonly clearAll: () => void;
+}
+
 /**
- * @description Filter bar for the recent list. The scope pills default to
- * "Everyone" — the readers of this list are on-call, and their usual question
- * is what the whole estate is doing, not what they personally deployed. A
- * chosen scope is remembered; anonymous mode has no identity to scope by, so
- * the control is hidden.
+ * @description Owns the Recent list's filters, so the page reads under them
+ * and the toolbar edits them. The scope defaults to "Everyone" — the readers of
+ * this list are on-call, and their usual question is what the whole estate is
+ * doing. A picked scope is remembered; until the identity lands, Mine filters nothing.
+ * @param storageKey namespace the filters store under
+ * @returns the filter state, the filter to read under, and `clearAll`
  */
-export const RecentTasksToolbar = ({ storageKey = 'recentTasks' }: { storageKey?: string }) => {
-  // Refresh every active query, not just the list: the status pills are backed
-  // by their own useGetList, so the list's `refetch` would leave their counts
-  // frozen at whatever the first load saw.
-  const handleRefresh = useRefresh();
+export const useRecentTaskFilters = (storageKey = 'recentTasks'): RecentTaskFilters => {
   const { identity } = useIdentity();
   const identityEmail = identity?.email ?? '';
-  const scopeAvailable = Boolean(identityEmail);
-  const searchFocusRef = useRef<(() => void) | null>(null);
-
   const schema = useMemo(() => buildSchema(identityEmail), [identityEmail]);
 
   // The remembered pick is the mount default, so the hook still prefers a scope
@@ -114,29 +114,37 @@ export const RecentTasksToolbar = ({ storageKey = 'recentTasks' }: { storageKey?
     [storageKey],
   );
 
-  const { values, applied, apply } = useFilterState<RecentFiltersValues>({
-    storageKey,
-    schema,
-    defaults,
-  });
+  const state = useFilterState<RecentFiltersValues>({ storageKey, schema, defaults });
+  const { apply } = state;
 
-  const { registerClearAll } = useTaskListContext();
+  const clearAll = useCallback(() => {
+    apply({ ...DEFAULTS });
+    writeScopeChoice(storageKey, DEFAULTS.scope);
+  }, [apply, storageKey]);
+
+  return { ...state, clearAll };
+};
+
+interface RecentTasksToolbarProps {
+  readonly filters: RecentTaskFilters;
+  /** Namespace the scope choice is stored under; matches the filters' own. */
+  readonly storageKey?: string;
+}
+
+/**
+ * @description Filter bar for the recent list: status and scope pills, search,
+ * refresh and the active-filter chips. Anonymous mode has no identity to scope
+ * by, so the scope control is hidden.
+ */
+export const RecentTasksToolbar = ({ filters, storageKey = 'recentTasks' }: RecentTasksToolbarProps) => {
+  const handleRefresh = useRefreshTaskLists();
+  const { identity } = useIdentity();
+  const identityEmail = identity?.email ?? '';
+  const scopeAvailable = Boolean(identityEmail);
+  const searchFocusRef = useRef<(() => void) | null>(null);
+  const { values, applied, apply, clearAll } = filters;
 
   const effectiveScope: TaskScope = scopeAvailable ? applied.scope : 'everyone';
-
-  // The identity arrives after mount on a cold load, so re-apply once it lands:
-  // a scope of Mine has no address to project onto until then.
-  const syncedIdentityRef = useRef(identityEmail);
-  useEffect(() => {
-    if (syncedIdentityRef.current === identityEmail) {
-      return;
-    }
-    syncedIdentityRef.current = identityEmail;
-    apply(values);
-    // `apply` and `values` re-identify every render; keying on the identity is
-    // what makes this fire exactly once per identity change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [identityEmail]);
 
   const handleStatusChange = useCallback(
     (next: string | null) => {
@@ -204,30 +212,12 @@ export const RecentTasksToolbar = ({ storageKey = 'recentTasks' }: { storageKey?
     });
   }
 
-  const handleClearAll = useCallback(() => {
-    apply({ ...DEFAULTS });
-    writeScopeChoice(storageKey, DEFAULTS.scope);
-  }, [apply, storageKey]);
-
-  // `apply` re-identifies on every searchParams/filterValues change, so
-  // re-registering the handler each render would thrash the context ref and
-  // briefly leave Datagrid's "Clear filters" CTA pointing at null. Park the
-  // latest handler in a ref and register a stable indirector exactly once.
-  const clearAllHandlerRef = useRef(handleClearAll);
-  useEffect(() => {
-    clearAllHandlerRef.current = handleClearAll;
-  });
-  useEffect(
-    () => registerClearAll(() => clearAllHandlerRef.current()),
-    [registerClearAll],
-  );
-
   return (
     <Stack spacing={0.5} sx={{ width: '100%' }}>
       <ListToolbar
         left={
           <>
-            <StatusTabs value={applied.status} onChange={handleStatusChange} />
+            <StatusTabs value={applied.status} onChange={handleStatusChange} filter={filters.filter} />
             {scopeAvailable && (
               <ScopeTabs
                 value={effectiveScope}
@@ -249,7 +239,7 @@ export const RecentTasksToolbar = ({ storageKey = 'recentTasks' }: { storageKey?
           </>
         }
       />
-      <ActiveFilterBar chips={chips} onClearAll={chips.length > 0 ? handleClearAll : undefined} />
+      <ActiveFilterBar chips={chips} onClearAll={chips.length > 0 ? clearAll : undefined} />
     </Stack>
   );
 };

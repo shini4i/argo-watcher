@@ -1,35 +1,26 @@
 import { useEffect } from 'react';
-import { Box, Stack } from '@mui/material';
-import { Pagination } from 'react-admin';
 import { useIdentity } from '../../auth/useSession';
-import { TasksDatagrid } from './components/TasksDatagrid';
-import { RecentTasksToolbar } from './components/RecentTasksToolbar';
-import { TaskListLayout } from './components/TaskListLayout';
+import { RecentTasksToolbar, useRecentTaskFilters } from './components/RecentTasksToolbar';
+import { TaskListView } from './components/TaskListView';
 import { EmptyState } from './components/EmptyState';
 import { ShortcutHint } from './components/ShortcutHint';
+import { useTaskList } from './useTaskList';
 
+const STORAGE_KEY = 'recentTasks';
 const STORAGE_KEY_PER_PAGE = 'recentTasks.perPage';
 const DEFAULT_PER_PAGE = 25;
 
-/** The hint shares the pagination row rather than adding a band of its own. */
-const RecentPagination = () => {
-  const { identity } = useIdentity();
-
-  return (
-    <Stack
-      direction={{ xs: 'column', sm: 'row' }}
-      sx={{ alignItems: 'center', justifyContent: 'space-between', px: 2, width: '100%' }}
-    >
-      <ShortcutHint showScope={Boolean(identity?.email)} />
-      <Box>
-        <Pagination rowsPerPageOptions={[10, 25, 50, 100]} />
-      </Box>
-    </Stack>
-  );
-};
-
-/** Routed at `/`. */
+/** Routed at `/` and `/tasks`. */
 export const RecentTasksList = () => {
+  const { identity } = useIdentity();
+  const filters = useRecentTaskFilters(STORAGE_KEY);
+  const list = useTaskList({
+    stateKey: STORAGE_KEY,
+    perPageStorageKey: STORAGE_KEY_PER_PAGE,
+    defaultPerPage: DEFAULT_PER_PAGE,
+    filter: filters.filter,
+  });
+
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'Recent Tasks — Argo Watcher';
@@ -39,10 +30,11 @@ export const RecentTasksList = () => {
   }, []);
 
   return (
-    <TaskListLayout
-      perPageStorageKey={STORAGE_KEY_PER_PAGE}
-      defaultPerPage={DEFAULT_PER_PAGE}
-      header={<RecentTasksToolbar storageKey="recentTasks" />}
+    <TaskListView
+      list={list}
+      filter={filters.filter}
+      onClearFilters={filters.clearAll}
+      header={<RecentTasksToolbar filters={filters} storageKey={STORAGE_KEY} />}
       emptyComponent={
         <EmptyState
           icon="inbox"
@@ -50,12 +42,7 @@ export const RecentTasksList = () => {
           description="Kick off a deployment and we’ll list it here automatically."
         />
       }
-      listProps={{
-        storeKey: 'recentTasks',
-        pagination: <RecentPagination />,
-      }}
-    >
-      <TasksDatagrid />
-    </TaskListLayout>
+      footerStart={<ShortcutHint showScope={Boolean(identity?.email)} />}
+    />
   );
 };

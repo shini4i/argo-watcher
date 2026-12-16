@@ -1,15 +1,19 @@
 import { useMemo } from 'react';
 import { Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { useGetList, useListContext } from 'react-admin';
-import type { Task } from '../../../data/types';
+import { useQuery } from '@tanstack/react-query';
+import { useAccessCheckedRead } from '../../../auth/useAccessCheckedRead';
+import { fetchTasks, type TaskListQueryFilter } from '../../../data/tasks';
+import { TASK_LISTS_KEY } from '../useTaskList';
 import { tokens } from '../../../theme/tokens';
 import { PillTabs, type PillTabSpec } from './PillTabs';
 
 interface StatusTabsProps {
-  /** Current filterValues mirrored from useListContext (so the parent owns reconciliation). */
+  /** The selected status, or null for All. */
   readonly value: string | null;
   readonly onChange: (next: string | null) => void;
+  /** The list's filter; its status is ignored, so every pill counts under the same scope. */
+  readonly filter: TaskListQueryFilter;
 }
 
 interface TabSpec {
@@ -47,11 +51,11 @@ interface StatusCountSnapshot {
 }
 
 /**
- * Strips the status entry from the parent list filter so all counts reflect
+ * Strips the status entry from the list filter so all counts reflect
  * every status (instead of only the currently selected pill) while still
  * respecting the user's app/time-range filters.
  */
-const dropStatusFilter = (filter: Record<string, unknown>): Record<string, unknown> => {
+const dropStatusFilter = (filter: TaskListQueryFilter): TaskListQueryFilter => {
   if (!('status' in filter)) return filter;
   const next = { ...filter };
   delete next.status;
@@ -59,26 +63,24 @@ const dropStatusFilter = (filter: Record<string, unknown>): Record<string, unkno
 };
 
 /**
- * Counts tasks per status from a single `useGetList` call that inherits the
- * parent list's filters minus `status`, so one query feeds every pill.
+ * Counts tasks per status from a single query under the list's filter minus
+ * `status`, so one query feeds every pill. A 401 or 403 signs the user out.
  *
  * `total` is the backend's own count and stays exact whatever the page size.
  * The per-status counts are grouped from the fetched rows, so a result set wider
  * than `TASK_COUNT_PAGE_SIZE` makes them lower bounds and sets `truncated`.
  */
-const useTaskStatusCounts = (): StatusCountSnapshot => {
-  const { filterValues } = useListContext<Task>();
-  // Re-issue the count query whenever the parent's non-status filters change so
-  // every pill stays scoped to the same set of tasks.
-  const filter = useMemo(
-    () => dropStatusFilter((filterValues ?? {}) as Record<string, unknown>),
-    [filterValues],
-  );
-  const { data, total } = useGetList<Task>(
-    'tasks',
-    { pagination: { page: 1, perPage: TASK_COUNT_PAGE_SIZE }, filter },
-    STATUS_QUERY_OPTS,
-  );
+const useTaskStatusCounts = (listFilter: TaskListQueryFilter): StatusCountSnapshot => {
+  const checkedRead = useAccessCheckedRead();
+  const filter = useMemo(() => dropStatusFilter(listFilter), [listFilter]);
+  const query = { filter, page: 1, perPage: TASK_COUNT_PAGE_SIZE };
+  const { data: result } = useQuery({
+    queryKey: [...TASK_LISTS_KEY, query],
+    queryFn: () => checkedRead(() => fetchTasks(query)),
+    ...STATUS_QUERY_OPTS,
+  });
+  const data = result?.data;
+  const total = result?.total;
 
   return useMemo(() => {
     const counts = new Map<string, number>();
@@ -103,14 +105,14 @@ const formatCount = (n: number, truncated: boolean) => (truncated ? `${n}+` : St
 
 /**
  * Pill-tab row for filtering the recent list by status. Every count — "All"
- * included — comes from one cached `useGetList` query that ignores the status
- * filter, so selecting a pill never rewrites the other pills' numbers. The
- * parent list context is deliberately not used for "All": its total honours the
- * active status filter and would read 0 on a tab whose status has no tasks.
+ * included — comes from one cached query that ignores the status filter, so
+ * selecting a pill never rewrites the other pills' numbers. The list's own
+ * total is deliberately not used for "All": it honours the active status
+ * filter and would read 0 on a tab whose status has no tasks.
  */
-export const StatusTabs = ({ value, onChange }: StatusTabsProps) => {
+export const StatusTabs = ({ value, onChange, filter }: StatusTabsProps) => {
   const theme = useTheme();
-  const { total, counts: statusCounts, truncated, unavailable } = useTaskStatusCounts();
+  const { total, counts: statusCounts, truncated, unavailable } = useTaskStatusCounts(filter);
 
   const counts: Record<string, number> = {
     all: total,

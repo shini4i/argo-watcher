@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useListContext } from 'react-admin';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../utils/storage';
 
@@ -8,11 +7,11 @@ export interface FilterFieldSchema<V> {
   readonly fromUrl: (raw: string | null) => V;
   /** Serialises a typed value to a URL search param, or null to drop the param. */
   readonly toUrl: (value: V) => string | null;
-  /** Writes the value into the react-admin filterValues object (key may differ). */
+  /** Projects the value into the list filter (key may differ). */
   readonly toFilter?: (value: V) => unknown;
   /** Optional override for the URL key (defaults to the schema key). */
   readonly urlKey?: string;
-  /** Optional override for the filterValues key (defaults to the schema key). */
+  /** Optional override for the filter key (defaults to the schema key). */
   readonly filterKey?: string;
   /** When true, persist values for this key under `${storageKey}.${storageField}`. */
   readonly storage?: boolean;
@@ -30,15 +29,17 @@ interface FilterStateOptions<T> {
   readonly defaults: T;
 }
 
-interface FilterStateController<T> {
+export interface FilterStateController<T> {
   readonly values: T;
   readonly applied: T;
+  /** `applied` projected through the schema: the filter to read the list under. */
+  readonly filter: Record<string, unknown>;
   readonly isDirty: boolean;
   readonly setValue: <K extends keyof T>(key: K, value: T[K]) => void;
   readonly setMany: (next: Partial<T>) => void;
   readonly reset: () => void;
   /**
-   * Mirrors values into URL + localStorage + react-admin filterValues.
+   * Mirrors values into the URL and localStorage, and makes them `applied`.
    * Pass `override` to commit a specific snapshot (useful when you've just
    * called setValue/setMany and don't want to wait for state to flush).
    */
@@ -88,12 +89,8 @@ const writeStorageValue = <V>(
   }
 };
 
-const buildFilterValues = <T>(
-  schema: FilterStateSchema<T>,
-  values: T,
-  base: Record<string, unknown>,
-): Record<string, unknown> => {
-  const next: Record<string, unknown> = { ...base };
+const buildFilter = <T>(schema: FilterStateSchema<T>, values: T): Record<string, unknown> => {
+  const next: Record<string, unknown> = {};
   (Object.keys(schema) as Array<keyof T>).forEach(schemaKey => {
     const field = schema[schemaKey];
     const filterKey = field.filterKey ?? (schemaKey as string);
@@ -121,21 +118,19 @@ const valuesEqual = <T>(a: T, b: T): boolean => {
 };
 
 /**
- * @description Single owner of URL ⇄ react-admin filterValues ⇄ localStorage reconciliation.
+ * @description Single owner of URL ⇄ localStorage reconciliation for a list toolbar.
  *
- * On mount: URL params win, then localStorage, then defaults; the merged values
- * are pushed into react-admin's filterValues unless they already match, since
- * every filter write resets the list to page 1.
+ * On mount: URL params win, then localStorage, then defaults. `filter` is the
+ * applied values projected through the schema, and follows a schema change.
  *
  * `setValue` / `setMany` update local state only — call `apply()` to mirror
- * pending values into the URL, storage, and filterValues. `applied` reflects
+ * pending values into the URL and storage. `applied` reflects
  * the values currently mirrored, so `isDirty` distinguishes pending edits.
  */
 export const useFilterState = <T extends object>(
   options: FilterStateOptions<T>,
 ): FilterStateController<T> => {
   const { storageKey, schema, defaults } = options;
-  const { filterValues = {}, setFilters } = useListContext();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initial = useMemo(() => {
@@ -158,20 +153,6 @@ export const useFilterState = <T extends object>(
   const [values, setValues] = useState<T>(initial);
   const [applied, setApplied] = useState<T>(initial);
 
-  const hasMountedRef = useRef(false);
-  useEffect(() => {
-    if (hasMountedRef.current) return;
-    hasMountedRef.current = true;
-    if (!setFilters) return;
-    const merged = buildFilterValues(schema, initial, filterValues as Record<string, unknown>);
-    // Every filter write resets the page to 1, so an unchanged filter (Back from a
-    // task) must not be written, or the reader loses the page they were on.
-    if (valuesEqual(merged, filterValues)) return;
-    setFilters(merged, {}, false);
-    // We only do this once on mount — treat schema/initial/filterValues as stable inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const setValue = useCallback(<K extends keyof T>(key: K, value: T[K]) => {
     setValues(prev => ({ ...prev, [key]: value }));
   }, []);
@@ -187,11 +168,6 @@ export const useFilterState = <T extends object>(
   const apply = useCallback(
     (override?: T) => {
       const target = override ?? values;
-
-      if (setFilters) {
-        const merged = buildFilterValues(schema, target, filterValues as Record<string, unknown>);
-        setFilters(merged, {}, false);
-      }
 
       const params = new URLSearchParams(searchParams);
       (Object.keys(schema) as Array<keyof T>).forEach(key => {
@@ -216,10 +192,11 @@ export const useFilterState = <T extends object>(
       }
       setApplied(target);
     },
-    [schema, storageKey, values, filterValues, setFilters, searchParams, setSearchParams],
+    [schema, storageKey, values, searchParams, setSearchParams],
   );
 
   const isDirty = useMemo(() => !valuesEqual(values, applied), [values, applied]);
+  const filter = useMemo(() => buildFilter(schema, applied), [schema, applied]);
 
-  return { values, applied, isDirty, setValue, setMany, reset, apply };
+  return { values, applied, filter, isDirty, setValue, setMany, reset, apply };
 };

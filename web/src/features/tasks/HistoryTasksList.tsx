@@ -1,13 +1,22 @@
 import { useEffect } from 'react';
-import { Pagination } from 'react-admin';
-import { TasksDatagrid } from './components/TasksDatagrid';
-import { HistoryFilters } from './components/HistoryFilters';
-import { TaskListLayout } from './components/TaskListLayout';
+import { HistoryFilters, useHistoryTaskFilters } from './components/HistoryFilters';
+import { TaskListView } from './components/TaskListView';
 import { EmptyState } from './components/EmptyState';
+import { useTaskList } from './useTaskList';
 
 const STORAGE_KEY_PER_PAGE = 'historyTasks.perPage';
+const DEFAULT_PER_PAGE = 25;
 
+/** Routed at `/history`. */
 export const HistoryTasksList = () => {
+  const filters = useHistoryTaskFilters();
+  const list = useTaskList({
+    stateKey: 'historyTasks',
+    perPageStorageKey: STORAGE_KEY_PER_PAGE,
+    defaultPerPage: DEFAULT_PER_PAGE,
+    filter: filters.filter,
+  });
+
   useEffect(() => {
     const previousTitle = document.title;
     document.title = 'History Tasks — Argo Watcher';
@@ -17,9 +26,11 @@ export const HistoryTasksList = () => {
   }, []);
 
   return (
-    <TaskListLayout
-      perPageStorageKey={STORAGE_KEY_PER_PAGE}
-      header={[<HistoryFilters key="filters" />]}
+    <TaskListView
+      list={list}
+      filter={filters.filter}
+      onClearFilters={filters.clearAll}
+      header={<HistoryFilters filters={filters} records={list.data} />}
       emptyComponent={
         <EmptyState
           icon="filter"
@@ -27,12 +38,6 @@ export const HistoryTasksList = () => {
           description="Adjust filters or wait for past deployments to sync."
         />
       }
-      listProps={{
-        storeKey: 'historyTasks',
-        pagination: <Pagination rowsPerPageOptions={[10, 25, 50, 100]} />,
-      }}
-    >
-      <TasksDatagrid />
-    </TaskListLayout>
+    />
   );
 };
