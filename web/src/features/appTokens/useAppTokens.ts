@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import {
   type AppToken,
   type IssueAppTokenRequest,
@@ -7,11 +8,12 @@ import {
   revokeAppToken,
 } from './appTokensService';
 
+const APP_TOKENS_KEY = ['app-tokens'] as const;
+
 interface UseAppTokens {
   tokens: AppToken[];
   loading: boolean;
   error: string | null;
-  reload: () => Promise<void>;
   issue: (request: IssueAppTokenRequest) => Promise<AppToken>;
   revoke: (id: string) => Promise<void>;
 }
@@ -20,35 +22,27 @@ const messageOf = (err: unknown, fallback: string): string =>
   err instanceof Error && err.message ? err.message : fallback;
 
 /**
- * Loads the token list and exposes the two mutations, reloading after each so the
- * table reflects what the server holds rather than an optimistic guess.
- *
- * `issue` returns the created token because its `secret` is shown once and never
- * appears in a later list.
+ * @description Loads the token list and exposes the two mutations, reloading after
+ * each so the table shows what the server holds rather than an optimistic guess.
+ * A failed reload keeps the last list on screen next to the error.
+ * @returns the tokens, a loading flag, a load error message, and `issue` and
+ * `revoke`. `issue` resolves to the created token, whose `secret` no later list
+ * carries.
  */
 export const useAppTokens = (): UseAppTokens => {
-  const [tokens, setTokens] = useState<AppToken[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { data, isFetching, error } = useQuery({
+    queryKey: APP_TOKENS_KEY,
+    queryFn: listAppTokens,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
-  const reload = useCallback(async () => {
-    setLoading(true);
-    try {
-      setTokens(await listAppTokens());
-      setError(null);
-    } catch (err) {
-      setError(messageOf(err, 'Failed to load deploy tokens.'));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // The rule does not model the await boundary: `reload` writes state only
-  // after the fetch resolves, and a first fetch is what an effect is for.
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect
-    void reload();
-  }, [reload]);
+  // A failed reload shows as `error`, never as a rejection of the mutation.
+  const reload = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: APP_TOKENS_KEY }),
+    [queryClient],
+  );
 
   const issue = useCallback(
     async (request: IssueAppTokenRequest) => {
@@ -67,5 +61,11 @@ export const useAppTokens = (): UseAppTokens => {
     [reload],
   );
 
-  return { tokens, loading, error, reload, issue, revoke };
+  return {
+    tokens: data ?? [],
+    loading: isFetching,
+    error: error ? messageOf(error, 'Failed to load deploy tokens.') : null,
+    issue,
+    revoke,
+  };
 };

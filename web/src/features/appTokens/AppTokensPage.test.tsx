@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTokensPage } from './AppTokensPage';
 import type { AppToken } from './appTokensService';
+import { createQueryClientWrapper } from '../../test/queryClientWrapper';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 
@@ -67,7 +68,7 @@ describe('AppTokensPage', () => {
       availableMock.mockReturnValue(oidc);
       permissionsMock.mockReturnValue(permissions);
 
-      render(<AppTokensPage />);
+      render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
 
       expect(
         await screen.findByText(/require authentication, the Postgres state backend, and privileged/i),
@@ -83,7 +84,7 @@ describe('AppTokensPage', () => {
       token({ id: 'a3', hint: 'cc02', revoked_at: 1_700_000_100_000 }),
     ]);
 
-    render(<AppTokensPage />);
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
 
     expect(await screen.findByText('awt_…3f9a')).toBeInTheDocument();
     expect(screen.getByText('All applications')).toBeInTheDocument();
@@ -96,7 +97,7 @@ describe('AppTokensPage', () => {
   });
 
   it('says so when nothing has been issued', async () => {
-    render(<AppTokensPage />);
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
 
     expect(await screen.findByText(/No deploy tokens have been issued/i)).toBeInTheDocument();
   });
@@ -104,7 +105,7 @@ describe('AppTokensPage', () => {
   it('surfaces a failure to load', async () => {
     listMock.mockRejectedValue(new Error('unauthorized'));
 
-    render(<AppTokensPage />);
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
 
     expect(await screen.findByText('unauthorized')).toBeInTheDocument();
   });
@@ -113,7 +114,7 @@ describe('AppTokensPage', () => {
     const user = userEvent.setup();
     issueMock.mockResolvedValue(token({ secret: 'awt_brandNewSecret' }));
 
-    render(<AppTokensPage />);
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
 
     await user.click(await screen.findByRole('button', { name: 'Issue token' }));
     await user.type(screen.getByLabelText(/^Applications/), 'app1');
@@ -137,7 +138,7 @@ describe('AppTokensPage', () => {
     listMock.mockResolvedValue([token()]);
     revokeMock.mockResolvedValue(undefined);
 
-    render(<AppTokensPage />);
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
 
     await user.click(await screen.findByRole('button', { name: 'Revoke' }));
 
@@ -146,7 +147,39 @@ describe('AppTokensPage', () => {
     });
     // Two loads: the initial one and the reload after the mutation, so the table
     // shows what the server holds rather than an optimistic guess.
-    expect(listMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
+  });
+
+  // The secret is shown once; a failed reload must not swallow it.
+  it('still shows the new secret when the reload after issuing fails', async () => {
+    const user = userEvent.setup();
+    listMock.mockResolvedValueOnce([token()]).mockRejectedValue(new Error('reload failed'));
+    issueMock.mockResolvedValue(token({ id: 'a2', hint: '9b1c', secret: 'awt_brandNewSecret' }));
+
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
+
+    await user.click(await screen.findByRole('button', { name: 'Issue token' }));
+    await user.type(screen.getByLabelText(/^Applications/), 'app1');
+    await user.click(screen.getByRole('button', { name: 'Issue' }));
+
+    expect(await screen.findByLabelText('Deploy token secret')).toHaveValue('awt_brandNewSecret');
+    expect(await screen.findByText('reload failed')).toBeInTheDocument();
+    expect(screen.getByText('awt_…3f9a')).toBeInTheDocument();
+  });
+
+  it('keeps the row and reports no revoke failure when only the reload fails', async () => {
+    const user = userEvent.setup();
+    listMock.mockResolvedValueOnce([token()]).mockRejectedValue(new Error('reload failed'));
+    revokeMock.mockResolvedValue(undefined);
+
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
+
+    await user.click(await screen.findByRole('button', { name: 'Revoke' }));
+
+    expect(await screen.findByText('reload failed')).toBeInTheDocument();
+    expect(screen.getByText('awt_…3f9a')).toBeInTheDocument();
+    await waitFor(() => expect(notifyMock).toHaveBeenCalledWith('Deploy token revoked.', { type: 'info' }));
+    expect(notifyMock).not.toHaveBeenCalledWith(expect.anything(), { type: 'error' });
   });
 
   it('reports a failed revocation without dropping the row', async () => {
@@ -154,7 +187,7 @@ describe('AppTokensPage', () => {
     listMock.mockResolvedValue([token()]);
     revokeMock.mockRejectedValue(new Error('token is gone'));
 
-    render(<AppTokensPage />);
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
 
     await user.click(await screen.findByRole('button', { name: 'Revoke' }));
 

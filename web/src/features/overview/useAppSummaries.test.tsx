@@ -2,6 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAppSummaries } from './useAppSummaries';
 import { WINDOW_SECONDS } from './types';
+import { createQueryClientWrapper } from '../../test/queryClientWrapper';
+
+const newWrapper = () => createQueryClientWrapper().wrapper;
 
 const httpClient = vi.fn();
 vi.mock('../../data/httpClient', async importOriginal => ({
@@ -29,7 +32,7 @@ describe('useAppSummaries', () => {
   });
 
   it('asks the backend for the selected window', async () => {
-    renderHook(() => useAppSummaries('7d'));
+    renderHook(() => useAppSummaries('7d'), { wrapper: newWrapper() });
 
     await waitFor(() => expect(httpClient).toHaveBeenCalled());
     const params = new URL(lastUrl(), 'https://example.test').searchParams;
@@ -40,7 +43,7 @@ describe('useAppSummaries', () => {
   // Left open, the server ends the window at its own "now", which can count a
   // task that the History link, ending at the pinned time, then leaves out.
   it('bounds the request at the same end the History link uses', async () => {
-    const { result } = renderHook(() => useAppSummaries('7d'));
+    const { result } = renderHook(() => useAppSummaries('7d'), { wrapper: newWrapper() });
 
     await waitFor(() => expect(result.current.isPending).toBe(false));
     const params = new URL(lastUrl(), 'https://example.test').searchParams;
@@ -52,7 +55,7 @@ describe('useAppSummaries', () => {
       ok({ apps: [{ app: 'checkout', total: 3 }], total_apps: 1 }),
     );
 
-    const { result } = renderHook(() => useAppSummaries('24h'));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
 
     await waitFor(() => expect(result.current.isPending).toBe(false));
     expect(result.current.apps).toHaveLength(1);
@@ -65,7 +68,7 @@ describe('useAppSummaries', () => {
       ok({ apps: [], total_apps: 0, error: 'failed to aggregate app summaries' }),
     );
 
-    const { result } = renderHook(() => useAppSummaries('24h'));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
 
     await waitFor(() => expect(result.current.isPending).toBe(false));
     expect(result.current.error).toBeTruthy();
@@ -75,15 +78,40 @@ describe('useAppSummaries', () => {
   it('reports a transport failure and clears stale rows', async () => {
     httpClient.mockImplementation(() => Promise.reject(new Error('network down')));
 
-    const { result } = renderHook(() => useAppSummaries('24h'));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
 
     await waitFor(() => expect(result.current.isPending).toBe(false));
     expect(result.current.error).toBeInstanceOf(Error);
     expect(result.current.apps).toEqual([]);
   });
 
+  // A failed refresh must not leave the last good counts under the error.
+  it('clears the rows when a refetch fails after a success', async () => {
+    httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
+    await waitFor(() => expect(result.current.apps).toHaveLength(1));
+
+    httpClient.mockImplementation(() => Promise.reject(new Error('network down')));
+    await act(async () => {
+      result.current.refetch();
+    });
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.apps).toEqual([]);
+    expect(result.current.isPending).toBe(false);
+
+    // Retrying over that failure owes the same skeleton as a first load.
+    httpClient.mockImplementation(() => new Promise(() => {}));
+    act(() => {
+      result.current.refetch();
+    });
+
+    await waitFor(() => expect(result.current.error).toBeNull());
+    expect(result.current.isPending).toBe(true);
+  });
+
   it('refetches on demand', async () => {
-    const { result } = renderHook(() => useAppSummaries('24h'));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
     await waitFor(() => expect(httpClient).toHaveBeenCalledTimes(1));
 
     await act(async () => {
@@ -95,6 +123,7 @@ describe('useAppSummaries', () => {
 
   it('refetches when the window changes', async () => {
     const { rerender } = renderHook(({ w }: { w: '24h' | '30d' }) => useAppSummaries(w), {
+      wrapper: newWrapper(),
       initialProps: { w: '24h' as '24h' | '30d' },
     });
     await waitFor(() => expect(httpClient).toHaveBeenCalledTimes(1));
@@ -114,7 +143,7 @@ describe('useAppSummaries', () => {
 
     const { result, rerender } = renderHook(
       ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
-      { initialProps: { w: '24h' as '24h' | '30d' } },
+      { wrapper: newWrapper(), initialProps: { w: '24h' as '24h' | '30d' } },
     );
     await waitFor(() => expect(result.current.apps).toHaveLength(1));
 
@@ -132,7 +161,7 @@ describe('useAppSummaries', () => {
       release({ data: { apps: [{ app: 'payments' }], total_apps: 1 }, status: 200, headers: {} });
     });
 
-    expect(result.current.apps.map(app => app.app)).toEqual(['payments']);
+    await waitFor(() => expect(result.current.apps.map(app => app.app)).toEqual(['payments']));
     expect(result.current.isRefreshing).toBe(false);
   });
 
@@ -141,7 +170,7 @@ describe('useAppSummaries', () => {
   it('drops the previous error as soon as a retry starts', async () => {
     httpClient.mockImplementation(() => Promise.reject(new Error('network down')));
 
-    const { result } = renderHook(() => useAppSummaries('24h'));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
     await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
 
     httpClient.mockImplementation(() => new Promise(() => {}));
@@ -159,7 +188,7 @@ describe('useAppSummaries', () => {
   it('reports the first load as pending, with nothing to show yet', async () => {
     httpClient.mockImplementation(() => new Promise(() => {}));
 
-    const { result } = renderHook(() => useAppSummaries('24h'));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
 
     expect(result.current.isPending).toBe(true);
     expect(result.current.apps).toEqual([]);
@@ -172,7 +201,7 @@ describe('useAppSummaries', () => {
 
     const { result, rerender } = renderHook(
       ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
-      { initialProps: { w: '24h' as '24h' | '30d' } },
+      { wrapper: newWrapper(), initialProps: { w: '24h' as '24h' | '30d' } },
     );
     await waitFor(() => expect(resolvers).toHaveLength(1));
 
@@ -185,7 +214,7 @@ describe('useAppSummaries', () => {
       resolvers[0]({ data: { apps: [{ app: 'stale' }], total_apps: 1 }, status: 200, headers: {} });
     });
 
-    expect(result.current.apps.map(app => app.app)).toEqual(['current']);
+    await waitFor(() => expect(result.current.apps.map(app => app.app)).toEqual(['current']));
     expect(result.current.range.start).toBe(Math.floor(NOW_MS / 1000) - WINDOW_SECONDS['30d']);
   });
 
@@ -194,7 +223,7 @@ describe('useAppSummaries', () => {
   it('reports the range the rows on screen were counted over', async () => {
     httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
 
-    const { result } = renderHook(() => useAppSummaries('7d'));
+    const { result } = renderHook(() => useAppSummaries('7d'), { wrapper: newWrapper() });
 
     await waitFor(() => expect(result.current.apps).toHaveLength(1));
     const nowSeconds = Math.floor(NOW_MS / 1000);
@@ -208,7 +237,7 @@ describe('useAppSummaries', () => {
     httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
     const { result, rerender } = renderHook(
       ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
-      { initialProps: { w: '24h' as '24h' | '30d' } },
+      { wrapper: newWrapper(), initialProps: { w: '24h' as '24h' | '30d' } },
     );
     await waitFor(() => expect(result.current.apps).toHaveLength(1));
     const nowSeconds = Math.floor(NOW_MS / 1000);
@@ -224,12 +253,12 @@ describe('useAppSummaries', () => {
       release({ data: { apps: [{ app: 'payments' }], total_apps: 1 }, status: 200, headers: {} });
     });
 
-    expect(result.current.range.start).toBe(nowSeconds - WINDOW_SECONDS['30d']);
+    await waitFor(() => expect(result.current.range.start).toBe(nowSeconds - WINDOW_SECONDS['30d']));
   });
 
   it('reports a manual refetch over rows on screen as a refresh', async () => {
     httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
-    const { result } = renderHook(() => useAppSummaries('24h'));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
     await waitFor(() => expect(result.current.apps).toHaveLength(1));
 
     let release: (value: unknown) => void = () => {};
@@ -238,7 +267,7 @@ describe('useAppSummaries', () => {
       result.current.refetch();
     });
 
-    expect(result.current.isRefreshing).toBe(true);
+    await waitFor(() => expect(result.current.isRefreshing).toBe(true));
     expect(result.current.isPending).toBe(false);
     expect(result.current.error).toBeNull();
     expect(result.current.apps.map(app => app.app)).toEqual(['checkout']);
@@ -247,7 +276,7 @@ describe('useAppSummaries', () => {
       release({ data: { apps: [{ app: 'payments' }], total_apps: 1 }, status: 200, headers: {} });
     });
 
-    expect(result.current.isRefreshing).toBe(false);
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
     expect(result.current.apps.map(app => app.app)).toEqual(['payments']);
   });
 
@@ -257,7 +286,7 @@ describe('useAppSummaries', () => {
     httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
     const { result, rerender } = renderHook(
       ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
-      { initialProps: { w: '24h' as '24h' | '30d' } },
+      { wrapper: newWrapper(), initialProps: { w: '24h' as '24h' | '30d' } },
     );
     await waitFor(() => expect(result.current.apps).toHaveLength(1));
 
@@ -273,7 +302,7 @@ describe('useAppSummaries', () => {
     httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
     const { result, rerender } = renderHook(
       ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
-      { initialProps: { w: '24h' as '24h' | '30d' } },
+      { wrapper: newWrapper(), initialProps: { w: '24h' as '24h' | '30d' } },
     );
     await waitFor(() => expect(result.current.apps).toHaveLength(1));
 
