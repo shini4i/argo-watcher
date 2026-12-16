@@ -90,6 +90,6 @@ export class ArgocdStatusService extends WsStatusService<ArgocdStatus> {
 }
 
 /**
- * Shared singleton instance consumed by the React-admin UI.
+ * Shared singleton instance consumed by the web UI.
  */
 export const argocdStatusService = new ArgocdStatusService();

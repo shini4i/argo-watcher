@@ -1,4 +1,4 @@
-import { HttpError } from 'react-admin';
+import { HttpError } from './httpError';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchTask, fetchTasks } from './tasks';
 

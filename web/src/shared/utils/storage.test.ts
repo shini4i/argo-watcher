@@ -20,15 +20,21 @@ describe('safe storage helpers', () => {
     expect(safeGetItem('probe.absent')).toBeNull();
   });
 
-  it('survives storage whose property access throws', () => {
+  it('falls back to memory when the storage property throws', () => {
     const restore = blockStorageAccess();
     try {
       expect(safeGetItem('probe.key')).toBeNull();
-      expect(() => safeSetItem('probe.key', 'value')).not.toThrow();
-      expect(() => safeRemoveItem('probe.key')).not.toThrow();
+
+      // Kept in memory, so a pin or a preference holds until the page is left.
+      safeSetItem('probe.key', 'value');
+      expect(safeGetItem('probe.key')).toBe('value');
+
+      safeRemoveItem('probe.key');
+      expect(safeGetItem('probe.key')).toBeNull();
     } finally {
       restore();
     }
+    expect(localStorage.getItem('probe.key')).toBeNull();
   });
 
   it('survives a getItem that throws', () => {
@@ -53,5 +59,19 @@ describe('safe storage helpers', () => {
     });
 
     expect(() => safeRemoveItem('probe.key')).not.toThrow();
+  });
+
+  // Some sandboxed frames report no storage at all instead of throwing.
+  it('falls back to memory when there is no localStorage', () => {
+    const real = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: undefined });
+    try {
+      safeSetItem('probe.key', 'value');
+      expect(safeGetItem('probe.key')).toBe('value');
+      safeRemoveItem('probe.key');
+      expect(safeGetItem('probe.key')).toBeNull();
+    } finally {
+      Object.defineProperty(window, 'localStorage', real!);
+    }
   });
 });

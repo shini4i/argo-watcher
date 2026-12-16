@@ -1,15 +1,10 @@
-// FIRST, and it must stay first: react-admin builds its default store while its
-// module evaluates, reading `window.localStorage` outside its own try/catch, so
-// a browser with site data blocked throws before anything renders. Static
-// imports run in source order, which is what gets the shim in ahead of it.
-import './shared/utils/storageShim.bootstrap';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import type { AuthFailure } from './auth/authFailure';
 import { bootstrapAuth } from './auth/authProvider';
 import { AppSplash } from './layout/AppSplash';
+import { createAppRouter } from './routing/router';
 import { AppProviders } from './shared/providers/AppProviders';
 
 const rootElement = document.getElementById('root');
@@ -21,13 +16,12 @@ if (!rootElement) {
 const root = ReactDOM.createRoot(rootElement);
 
 const renderApp = () => {
+  const router = createAppRouter();
   root.render(
     <React.StrictMode>
-      <BrowserRouter>
-        <AppProviders>
-          <App />
-        </AppProviders>
-      </BrowserRouter>
+      <AppProviders>
+        <App router={router} />
+      </AppProviders>
     </React.StrictMode>,
   );
 };
@@ -56,22 +50,14 @@ const renderSplash = (message: string, error?: AuthFailure) => {
   );
 };
 
-// Process any OIDC authorization-code callback BEFORE mounting React-admin. The
-// `?code=...&state=...` params must be consumed while still on the URL — the
-// router's index redirect strips them as soon as the tree mounts — so handling
-// the callback first is what prevents a post-login redirect loop. The splash
-// covers that wait (an OIDC round trip is not instant) instead of leaving a blank
-// page.
-//
-// The status line starts neutral because whether a sign-in is even involved is
-// only known once `/api/v1/config` answers: an auth-less deployment waits for that
-// one request and then renders, and must not be told it is signing in.
+// The OIDC callback is processed BEFORE the router is created: its `/` redirect strips
+// `?code=...&state=...`, and losing those restarts the sign-in in a loop. The status line
+// starts neutral because only `/api/v1/config` tells whether a sign-in is involved at all.
 renderSplash('Loading…');
 bootstrapAuth({ onOidcEnabled: () => renderSplash('Signing in…') })
   .then(failure => {
-    // A reported failure keeps the app unmounted on purpose: react-admin would run
-    // checkAuth on mount and head straight back to the provider that just failed,
-    // which is the redirect loop this screen replaces.
+    // A reported failure keeps the app unmounted: mounting it runs checkAuth, which
+    // would head straight back to the provider that just failed.
     if (failure) {
       renderSplash('Sign-in failed', failure);
       return;

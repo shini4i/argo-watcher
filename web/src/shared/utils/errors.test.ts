@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HttpError } from 'react-admin';
+import { HttpError } from '../../data/httpError';
 import { normalizeError } from './errors';
 
 describe('errors utilities', () => {

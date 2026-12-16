@@ -18,9 +18,9 @@ export const useSignOut = () => {
 
   return useCallback(async () => {
     try {
-      await authProvider.logout({});
+      await authProvider.logout();
       queryClient.clear();
-      await authProvider.checkAuth({});
+      await authProvider.checkAuth();
     } catch (error) {
       console.warn('[auth] Sign-out failed.', error);
     }

@@ -1,6 +1,6 @@
 # Argo Watcher Web UI
 
-The Web UI: Vite, React 19, React-admin 5, Material UI 9, TypeScript, oxlint, Vitest/jsdom, Playwright. Authentication goes through any OIDC provider via `oidc-client-ts`, with a fully anonymous mode when the backend reports `oidc.enabled = false`.
+The Web UI: Vite, React 19, TanStack Router and Query, Material UI 9, TypeScript, oxlint, Vitest/jsdom, Playwright. Authentication goes through any OIDC provider via `oidc-client-ts`, with a fully anonymous mode when the backend reports `oidc.enabled = false`.
 
 The build output in `dist/` is what the Go server serves (`STATIC_FILES_PATH`), and what the Docker images copy in.
 
@@ -42,23 +42,24 @@ Everything runtime comes from the backend's `/api/v1/config` — issuer URL, cli
 
 | Path | Purpose |
 |---|---|
-| `src/main.tsx` | Mounts `AppSplash` immediately, awaits `bootstrapAuth()` to consume any OIDC callback, then mounts React-admin with the shared providers. |
-| `src/App.tsx` | The React-admin shell: the `tasks` resource plus custom routes for history and task detail. |
+| `src/main.tsx` | Mounts `AppSplash` immediately, awaits `bootstrapAuth()` to consume any OIDC callback, then creates the router and mounts the app with the shared providers. |
+| `src/App.tsx` | The query cache and the router around every page. |
+| `src/routing/` | `router.tsx` (the routes) and `search.ts` (each page's query parameters, validated; values stay plain strings, so `app=123` is not read as a number). |
 | `src/auth/` | `authProvider.ts` (OIDC via `oidc-client-ts`, configured from `/api/v1/config`), `authFailure.ts` (the `AuthFailure` the splash screen renders), `tokenStore.ts` (token in memory only), `useAccessCheckedRead.ts` (signs out when a query hook's read is refused with 401 or 403), `useSession.ts` (identity and permissions), `useSignOut.ts`, `useCheckAuthOnNavigation.ts` (re-checks the session on every path change). |
-| `src/data/` | `httpClient.ts`, `tasks.ts` (the task reads, called only through query hooks), `queryClient.ts` (the one TanStack Query cache, shared with `<Admin>`), `readFailure.ts` (turns a failed read's status and body into the message the UI shows), and `wsStatusService.ts` — the shared REST-bootstrap + `/ws` protocol. |
-| `src/features/` | Feature modules: `tasks/`, `deployLock/`, `argocdStatus/`. Each owns its components, hooks and services. The Recent and History lists read through `tasks/useTaskList.ts`, which keeps each list's page in memory for Back and its page size in localStorage. |
+| `src/data/` | `httpClient.ts`, `tasks.ts` (the task reads, called only through query hooks), `queryClient.ts` (the one TanStack Query cache), `readFailure.ts` (turns a failed read's status and body into the message the UI shows), and `wsStatusService.ts` — the shared REST-bootstrap + `/ws` protocol. |
+| `src/features/` | Feature modules: `tasks/`, `deployLock/`, `argocdStatus/`. Each owns its components, hooks and services. The Recent and History lists read through `tasks/useTaskList.ts`, which keeps each list's page in memory for Back and its page size in localStorage. Filters live in the URL; History also remembers its last picked ones, and Recent only a picked scope. |
 | `src/layout/` | Layout primitives (top bar, nav) and `AppSplash.tsx`, the pre-mount loading screen. |
-| `src/shared/` | Cross-cutting hooks (including `useStoredState`, preferences kept in localStorage), providers (theme mode, timezone, notifications) and utilities. |
+| `src/shared/` | Typed router links for Material UI components (`components/links.ts`), cross-cutting hooks (including `useStoredState`, preferences kept in localStorage), providers (theme mode, timezone, notifications) and utilities. |
 | `src/theme/` | MUI theme factory and `ThemeModeProvider` (light/dark, persisted in `localStorage`). |
 | `e2e/` | Playwright specs, split into the `no-auth` and `auth` projects, plus `helpers.ts` and `tasksApi.ts`. |
 | `dist/` | Build output served by the Go server. |
 
 ## Design notes worth knowing before changing things
 
-- **`bootstrapAuth()` must be awaited in `main.tsx`, before React mounts.** It consumes the `?code=…&state=…` callback before the router's index redirect can strip it. Moving callback handling back into the React tree reintroduces a redirect loop.
-- **It resolves to `AuthFailure | null`.** Non-null means the sign-in cannot complete, and `main.tsx` then leaves React-admin unmounted and shows the reason on the splash — mounting it would re-run `checkAuth` and head straight back to the provider that just failed. A `/api/v1/config` request that merely *fails* resolves `null` on purpose, so a restarting backend still renders the app.
+- **`bootstrapAuth()` must be awaited in `main.tsx`, before the router is created.** It consumes the `?code=…&state=…` callback before the router's index redirect can strip it. Moving callback handling back into the React tree reintroduces a redirect loop.
+- **It resolves to `AuthFailure | null`.** Non-null means the sign-in cannot complete, and `main.tsx` then leaves the app unmounted and shows the reason on the splash — mounting it would re-run `checkAuth` and head straight back to the provider that just failed. A `/api/v1/config` request that merely *fails* resolves `null` on purpose, so a restarting backend still renders the app.
 - **`AppSplash` renders outside `AppProviders` and issues no requests.** Those providers start polling on mount, before any token exists. Given an `error` prop it becomes the failure surface, with **Try again** as the only retry.
-- **`checkAuth` never rejects for an unauthenticated user** — it redirects. Rejecting triggers a logout loop.
+- **`checkAuth` never rejects for an unauthenticated user** — it redirects. A rejection means the check itself failed.
 - **Permissions come from the userinfo endpoint**, the same source the backend enforces on, so the UI cannot show a control the API will reject (except while userinfo is unreachable).
 - **`wsStatusService` owns the real-time protocol**: REST bootstrap, then `/ws` transitions, one socket per signal while listeners exist, reconnect-and-reconcile on drop, and ordering guards so a slow REST response cannot overwrite a fresher push. `deployLockService` adds the lock/release operations; `argocdStatusService` extends it read-only.
 
@@ -78,7 +79,7 @@ Constraints when adding specs:
 - `@playwright/test` is pinned to the `playwright-driver` version in `flake.nix`, which supplies the browsers. Bump them together.
 - Both servers hold in-memory state that every spec seeds into, so the suite is single-worker. Give each seeded task a distinct author, and never wait on the task table to decide the app has loaded — an empty list has no column headers. Use `expectAppLoaded`.
 - Specs that need exact counts, several pages or failures use `stubTasksApi` from `e2e/tasksApi.ts` instead of seeding the server.
-- Select by role, label or text, never by react-admin class names: the suite has to pass unchanged when the framework is replaced ([#648](https://github.com/shini4i/argo-watcher/issues/648)).
+- Select by role, label or text, never by a library's class names: the suite has to pass unchanged when a UI library is replaced.
 
 The Keycloak client in `test/keycloak/argo-watcher-e2e-realm.json` has the authorization-code flow enabled with the exact redirect URI `http://localhost:8101/` and requires PKCE (`S256`), so a regression that stopped sending a code challenge fails every auth spec. The Go integration tests use the same client through the direct access grant, so both flows stay enabled.
 

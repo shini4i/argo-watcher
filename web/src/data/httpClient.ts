@@ -1,4 +1,4 @@
-import { HttpError } from 'react-admin';
+import { HttpError } from './httpError';
 import { getAccessToken } from '../auth/tokenStore';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
@@ -10,7 +10,7 @@ const DEFAULT_HEADERS: Record<string, string> = {
 /**
  * Hard ceiling on how long a single request may stay in flight before it is
  * aborted. Without it a degraded backend leaves the UI stuck in its loading
- * skeleton; aborting surfaces the failure to react-admin so the caller can
+ * skeleton; aborting surfaces the failure so the caller can
  * render an honest error state instead.
  */
 export const REQUEST_TIMEOUT_MS = 30_000;

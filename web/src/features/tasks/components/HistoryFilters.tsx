@@ -1,11 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Stack } from '@mui/material';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import type { TaskListQueryFilter } from '../../../data/tasks';
 import type { Task } from '../../../data/types';
-import {
-  useFilterState,
-  type FilterStateController,
-  type FilterStateSchema,
-} from '../../../shared/hooks/useFilterState';
+import { validateHistorySearch, type HistorySearch } from '../../../routing/search';
+import { safeGetItem, safeRemoveItem, safeSetItem } from '../../../shared/utils';
 import { ActiveFilterBar, type FilterChipDescriptor } from './ActiveFilterBar';
 import { ApplicationFilter } from './ApplicationFilter';
 import { DateRangePicker } from './dateRange/DateRangePicker';
@@ -20,51 +19,90 @@ interface HistoryFiltersValues {
 
 const DEFAULTS: HistoryFiltersValues = { app: '', start: null, end: null };
 
-const parseNumeric = (raw: string | null): number | null => {
-  if (!raw) return null;
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) ? parsed : null;
-};
-
-const SCHEMA: FilterStateSchema<HistoryFiltersValues> = {
-  app: {
-    fromUrl: raw => raw ?? '',
-    toUrl: value => value || null,
-    storage: true,
-  },
-  start: {
-    fromUrl: parseNumeric,
-    toUrl: value => (value === null ? null : String(value)),
-    urlKey: 'startDate',
-    storage: true,
-  },
-  end: {
-    fromUrl: parseNumeric,
-    toUrl: value => (value === null ? null : String(value)),
-    urlKey: 'endDate',
-    storage: true,
-  },
-};
-
 const STORAGE_KEY = 'historyTasks';
+
+/** Reads the filters a past visit picked, through the same validation as a link's. */
+const readStored = (): HistorySearch =>
+  validateHistorySearch({
+    app: safeGetItem(`${STORAGE_KEY}.app`) ?? undefined,
+    startDate: safeGetItem(`${STORAGE_KEY}.start`) ?? undefined,
+    endDate: safeGetItem(`${STORAGE_KEY}.end`) ?? undefined,
+  });
+
+const writeField = (field: string, value: string | number | undefined): void => {
+  const key = `${STORAGE_KEY}.${field}`;
+  if (value === undefined) {
+    safeRemoveItem(key);
+  } else {
+    safeSetItem(key, String(value));
+  }
+};
+
+const writeStored = (search: HistorySearch): void => {
+  writeField('app', search.app);
+  writeField('start', search.startDate);
+  writeField('end', search.endDate);
+};
 
 const TRIGGER_FORMAT: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
 
-export interface HistoryTaskFilters extends FilterStateController<HistoryFiltersValues> {
+export interface HistoryTaskFilters {
+  /** What the list is filtered by now. */
+  readonly applied: HistoryFiltersValues;
+  /** `applied` as the task query takes it. */
+  readonly filter: TaskListQueryFilter;
+  /** Changes the named filters, in the URL and in storage. */
+  readonly apply: (patch: Partial<HistoryFiltersValues>) => void;
   /** Clears the application and the date range. */
   readonly clearAll: () => void;
 }
 
 /**
  * @description Owns the History list's filters, so the page reads under them
- * and the toolbar edits them. The application and range are remembered.
- * @returns the filter state, the filter to read under, and `clearAll`
+ * and the toolbar edits them. Each one comes from the URL, or from the last
+ * picked value when the URL does not name it.
+ * @returns the filters, the filter to read under, and the functions changing them
  */
 export const useHistoryTaskFilters = (): HistoryTaskFilters => {
-  const state = useFilterState({ storageKey: STORAGE_KEY, schema: SCHEMA, defaults: DEFAULTS });
-  const { apply } = state;
-  const clearAll = useCallback(() => apply({ ...DEFAULTS }), [apply]);
-  return { ...state, clearAll };
+  const search = useSearch({ from: '/history' });
+  const navigate = useNavigate({ from: '/history' });
+  const [stored, setStored] = useState(readStored);
+
+  const app = search.app ?? stored.app ?? '';
+  const start = search.startDate ?? stored.startDate ?? null;
+  const end = search.endDate ?? stored.endDate ?? null;
+  const applied = useMemo(() => ({ app, start, end }), [app, start, end]);
+  const filter = useMemo(
+    () => ({
+      ...(app && { app }),
+      ...(start !== null && { start }),
+      ...(end !== null && { end }),
+    }),
+    [app, start, end],
+  );
+
+  const apply = useCallback(
+    (patch: Partial<HistoryFiltersValues>) => {
+      const next = { ...applied, ...patch };
+      const picked: HistorySearch = {
+        app: next.app || undefined,
+        startDate: next.start ?? undefined,
+        endDate: next.end ?? undefined,
+      };
+      setStored(picked);
+      writeStored(picked);
+      void navigate({
+        to: '.',
+        search: previous => ({ ...previous, ...picked }),
+        replace: true,
+        resetScroll: false,
+      });
+    },
+    [applied, navigate],
+  );
+  const clearAll = useCallback(() => apply(DEFAULTS), [apply]);
+
+  return { applied, filter, apply, clearAll };
 };
 
 interface HistoryFiltersProps {
@@ -80,20 +118,20 @@ interface HistoryFiltersProps {
 export const HistoryFilters = ({ filters, records }: HistoryFiltersProps) => {
   const { formatDate } = useTimezone();
   const rows = useMemo(() => records ?? [], [records]);
-  const { values, applied, apply, clearAll } = filters;
+  const { applied, apply, clearAll } = filters;
 
   const handleAppChange = useCallback(
     (next: string) => {
-      apply({ ...values, app: next });
+      apply({ app: next });
     },
-    [apply, values],
+    [apply],
   );
 
   const handleRangeApply = useCallback(
     (range: { start: number | null; end: number | null }) => {
-      apply({ ...values, start: range.start, end: range.end });
+      apply({ start: range.start, end: range.end });
     },
-    [apply, values],
+    [apply],
   );
 
   const chips: FilterChipDescriptor[] = [];
@@ -102,7 +140,7 @@ export const HistoryFilters = ({ filters, records }: HistoryFiltersProps) => {
       key: 'app',
       labelPrefix: 'app',
       labelValue: applied.app,
-      onRemove: () => apply({ ...values, app: '' }),
+      onRemove: () => apply({ app: '' }),
     });
   }
   if (applied.start !== null && applied.end !== null) {
@@ -110,7 +148,7 @@ export const HistoryFilters = ({ filters, records }: HistoryFiltersProps) => {
       key: 'range',
       labelPrefix: 'range',
       labelValue: `${formatDate(applied.start, TRIGGER_FORMAT)} → ${formatDate(applied.end, TRIGGER_FORMAT)}`,
-      onRemove: () => apply({ ...values, start: null, end: null }),
+      onRemove: () => apply({ start: null, end: null }),
     });
   }
 

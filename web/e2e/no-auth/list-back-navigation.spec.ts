@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { seedTask, waitForDeployed } from '../helpers';
+import { buildTasks, stubTasksApi, viewLinks } from '../tasksApi';
 
 // Real localStorage and a real history stack: jsdom models neither, so a filter
 // coming back from either one on Back is only caught here.
@@ -42,5 +43,33 @@ test.describe('task list Back navigation', () => {
     await page.getByRole('button', { name: 'Back', exact: true }).click();
 
     await expect(chip).toBeVisible();
+  });
+
+  test('Back returns to the scroll position, and a filter change keeps it', async ({ page }) => {
+    await stubTasksApi(page, buildTasks(50));
+    await page.goto('/tasks');
+    await expect(viewLinks(page)).toHaveCount(25);
+    const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+
+    const link = viewLinks(page).nth(15);
+    await link.scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect.poll(scrollY).toBe(400);
+
+    // Clicked from script: Playwright's own click may scroll the page first.
+    await link.evaluate((element: HTMLElement) => element.click());
+    await expect(page).toHaveURL(/\/task\//);
+    await expect.poll(scrollY).toBe(0);
+    await page.goBack();
+    await expect(viewLinks(page)).toHaveCount(25);
+    await expect.poll(scrollY).toBe(400);
+
+    await page.keyboard.press('a');
+    await page.keyboard.press('/');
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await page.keyboard.type('service');
+    await expect(page).toHaveURL(/search=service/);
+    await expect(viewLinks(page)).toHaveCount(25);
+    expect(await scrollY()).toBeGreaterThan(0);
   });
 });

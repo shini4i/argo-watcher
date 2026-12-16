@@ -1,4 +1,4 @@
-import { HttpError } from 'react-admin';
+import { HttpError } from './httpError';
 import { describe, expect, it } from 'vitest';
 import { describeReadFailure } from './readFailure';
 

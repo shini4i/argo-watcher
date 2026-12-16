@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { TestRouter } from '../../../test/TestRouter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetServerConfigCache } from '../../../data/serverConfig';
 import type { TaskStatus } from '../../../data/types';
@@ -51,14 +51,15 @@ vi.mock('../../../auth/tokenStore', () => ({
 
 const renderWithHistory = async (entries: string[], initialIndex?: number) => {
   const result = render(
-    <MemoryRouter initialEntries={entries} initialIndex={initialIndex}>
-      <Routes>
-        <Route path="/task/:id" element={<TaskShow />} />
-        <Route path="/" element={<div data-testid="home-route" />} />
-        <Route path="/tasks" element={<div data-testid="tasks-route" />} />
-        <Route path="/history" element={<div data-testid="history-route" />} />
-      </Routes>
-    </MemoryRouter>,
+    <TestRouter
+      initialEntries={entries}
+      initialIndex={initialIndex}
+      pages={{
+        '/task/$id': TaskShow,
+        '/tasks': () => <div data-testid="tasks-route" />,
+        '/history': () => <div data-testid="history-route" />,
+      }}
+    />,
   );
   await act(async () => {
     await Promise.resolve();
@@ -599,11 +600,9 @@ describe('TaskShow', () => {
     });
 
     render(
-      <MemoryRouter initialEntries={['/task']}>
-        <Routes>
-          <Route path="/task" element={<TaskShow />} />
-        </Routes>
-      </MemoryRouter>,
+      <TestRouter initialEntries={['/task']}>
+        <TaskShow />
+      </TestRouter>,
     );
 
     await act(async () => {

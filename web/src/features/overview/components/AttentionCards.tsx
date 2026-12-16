@@ -1,6 +1,6 @@
 import { Box, Skeleton, Stack, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { Link as RouterLink } from 'react-router-dom';
+import { BlockLink } from '../../../shared/components/links';
 import { tokens } from '../../../theme/tokens';
 import { monogramSwatch } from '../../../theme/monogram';
 import { formatDuration, formatRelativeTime } from '../../../shared/utils/time';
@@ -10,7 +10,7 @@ import { summariseFailure } from '../../tasks/utils/failureReason';
 import { deriveAppState, type AppState } from '../deriveOverview';
 import { appStateColors } from '../appStateColors';
 import { RecentOutcomeStrip } from './RecentOutcomeStrip';
-import { historyHref } from '../historyHref';
+import { historySearch } from '../historySearch';
 import type { AppSummary, TimeRange } from '../types';
 
 interface AttentionCardsProps {
@@ -48,9 +48,9 @@ const AttentionCard = ({ summary, range }: { summary: AppSummary; range: TimeRan
   const failureRate = summary.total > 0 ? Math.round((summary.failed / summary.total) * 100) : 0;
 
   return (
-    <Box
-      component={RouterLink}
-      to={historyHref(summary.app, range)}
+    <BlockLink
+      to="/history"
+      search={historySearch(summary.app, range)}
       sx={{
         display: 'block',
         textDecoration: 'none',
@@ -135,7 +135,7 @@ const AttentionCard = ({ summary, range }: { summary: AppSummary; range: TimeRan
       >
         {lastEventText(summary)}
       </Typography>
-    </Box>
+    </BlockLink>
   );
 };
 

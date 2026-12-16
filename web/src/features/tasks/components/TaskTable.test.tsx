@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { TestRouter, routerReady } from '../../../test/TestRouter';
 import { describe, expect, it, vi } from 'vitest';
 import { createTheme } from '@mui/material/styles';
 import type { Task } from '../../../data/types';
@@ -47,21 +47,24 @@ const ReasonsProbe = () => {
   return <span data-testid="reasons">{Array.from(ctx.state.pausedReasons).join(',')}</span>;
 };
 
-const renderInRouter = (ui: ReactNode) =>
-  render(
-    <MemoryRouter>
+const renderInRouter = async (ui: ReactNode) => {
+  const view = render(
+    <TestRouter>
       <TaskListProvider>
         <ReasonsProbe />
         {ui}
       </TaskListProvider>
-    </MemoryRouter>,
+    </TestRouter>,
   );
+  await routerReady();
+  return view;
+};
 
-const renderTable = (
+const renderTable = async (
   tasks: Task[] | undefined,
   { isPending = false, hasFilters = false, onClearFilters = () => {} } = {},
 ) =>
-  renderInRouter(
+  await renderInRouter(
     <TaskTable
       tasks={tasks}
       isPending={isPending}
@@ -79,8 +82,8 @@ const panelRows = () =>
 const rowOf = (app: string) => screen.getAllByRole('row').find(row => within(row).queryByText(app))!;
 
 describe('TaskTable', () => {
-  it('renders the full column set, with Project on its own', () => {
-    renderTable([CLEAN]);
+  it('renders the full column set, with Project on its own', async () => {
+    await renderTable([CLEAN]);
 
     const headers = screen.getAllByRole('columnheader').map(cell => cell.textContent?.trim());
     expect(headers).toEqual([
@@ -99,24 +102,24 @@ describe('TaskTable', () => {
 
   // The backend has no sort parameter, so a clickable header would reorder
   // nothing while looking like it did.
-  it('offers no sortable column header', () => {
-    renderTable([FAILED, CLEAN]);
+  it('offers no sortable column header', async () => {
+    await renderTable([FAILED, CLEAN]);
 
     for (const header of screen.getAllByRole('columnheader')) {
       expect(within(header).queryByRole('button')).toBeNull();
     }
   });
 
-  it('leaves the row inert — the View button is the only link in it', () => {
-    renderTable([CLEAN]);
+  it('leaves the row inert — the View button is the only link in it', async () => {
+    await renderTable([CLEAN]);
 
     const links = within(rowOf('billing')).getAllByRole('link');
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAccessibleName('View');
   });
 
-  it('renders a reason panel per task whose reason adds something', () => {
-    renderTable([FAILED, CANCELLED, CLEAN]);
+  it('renders a reason panel per task whose reason adds something', async () => {
+    await renderTable([FAILED, CANCELLED, CLEAN]);
 
     // Cancelled has one cause, so its reason only restates the status label.
     expect(panelRows()).toHaveLength(1);
@@ -126,21 +129,21 @@ describe('TaskTable', () => {
     expect(screen.queryByText('Cancelled by lee@example.com')).toBeNull();
   });
 
-  it('tints the panel only when the task failed', () => {
-    renderTable([FAILED, task({ id: 'done', status: 'deployed', status_reason: 'Synced late' })]);
+  it('tints the panel only when the task failed', async () => {
+    await renderTable([FAILED, task({ id: 'done', status: 'deployed', status_reason: 'Synced late' })]);
 
     const [failed, settled] = panelRows().map(row => row.querySelector('td')!);
     expect(failed).toHaveStyle({ backgroundColor: tokens.rowFailedBg });
     expect(settled).not.toHaveStyle({ backgroundColor: tokens.rowFailedBg });
   });
 
-  it('renders no panel for a task without a status_reason', () => {
-    renderTable([CLEAN]);
+  it('renders no panel for a task without a status_reason', async () => {
+    await renderTable([CLEAN]);
     expect(panelRows()).toHaveLength(0);
   });
 
-  it('places the panel directly beneath its own task row', () => {
-    renderTable([FAILED, CLEAN]);
+  it('places the panel directly beneath its own task row', async () => {
+    await renderTable([FAILED, CLEAN]);
 
     const rows = screen.getAllByRole('row');
     expect(rows[rows.indexOf(rowOf('payments-worker')) + 1]).toBe(panelRows()[0]);
@@ -148,16 +151,16 @@ describe('TaskTable', () => {
 
   // Queried from the header rather than hardcoded, so the assertion tracks the
   // column set instead of pinning today's count.
-  it('spans the panel across every rendered column', () => {
-    renderTable([FAILED]);
+  it('spans the panel across every rendered column', async () => {
+    await renderTable([FAILED]);
 
     const headerCells = screen.getAllByRole('columnheader').length;
     expect(headerCells).toBeGreaterThan(1);
     expect(panelRows()[0].querySelector('td')).toHaveAttribute('colspan', String(headerCells));
   });
 
-  it('offers the drill-down link from the panel, pointing at its own task', () => {
-    renderTable([FAILED]);
+  it('offers the drill-down link from the panel, pointing at its own task', async () => {
+    await renderTable([FAILED]);
 
     expect(screen.getByRole('link', { name: 'Full reason' })).toHaveAttribute(
       'href',
@@ -165,8 +168,8 @@ describe('TaskTable', () => {
     );
   });
 
-  it('shows Created as an absolute date and Updated as a relative one', () => {
-    renderTable([CLEAN]);
+  it('shows Created as an absolute date and Updated as a relative one', async () => {
+    await renderTable([CLEAN]);
 
     const row = rowOf('billing');
     // The two columns divide the labour; swapping their modes reads as a bug.
@@ -175,8 +178,8 @@ describe('TaskTable', () => {
     expect(row.querySelector('td.cell-updated')!.textContent).not.toMatch(/\d{4}/);
   });
 
-  it('flags a rollback in the application cell, not the status cell', () => {
-    renderTable([ROLLBACK]);
+  it('flags a rollback in the application cell, not the status cell', async () => {
+    await renderTable([ROLLBACK]);
 
     const row = rowOf('search');
     // The chip qualifies the deployment, so it travels with the app name.
@@ -184,16 +187,16 @@ describe('TaskTable', () => {
     expect(row.querySelector('td.cell-status')).not.toHaveTextContent('Rollback');
   });
 
-  it('shows placeholder rows while the first page loads', () => {
-    renderTable(undefined, { isPending: true });
+  it('shows placeholder rows while the first page loads', async () => {
+    await renderTable(undefined, { isPending: true });
 
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader')).toHaveLength(9);
     expect(screen.queryAllByRole('link', { name: 'View' })).toHaveLength(0);
   });
 
-  it('pauses auto-refresh while the cursor is over the table', () => {
-    renderTable([CLEAN]);
+  it('pauses auto-refresh while the cursor is over the table', async () => {
+    await renderTable([CLEAN]);
 
     const wrapper = screen.getByRole('table').parentElement!;
     expect(screen.getByTestId('reasons').textContent).toBe('');
@@ -205,30 +208,30 @@ describe('TaskTable', () => {
     expect(screen.getByTestId('reasons').textContent).toBe('');
   });
 
-  it('adds no pause reason for the failure panel — it is always open, not expanded', () => {
-    renderTable([FAILED]);
+  it('adds no pause reason for the failure panel — it is always open, not expanded', async () => {
+    await renderTable([FAILED]);
     expect(screen.getByTestId('reasons').textContent).toBe('');
   });
 
   describe('empty page', () => {
-    it('treats missing rows as an empty page once loading is over', () => {
-      renderTable(undefined);
+    it('treats missing rows as an empty page once loading is over', async () => {
+      await renderTable(undefined);
 
       expect(screen.getByText('No tasks to show')).toBeInTheDocument();
       expect(screen.queryByRole('table')).toBeNull();
     });
 
-    it('says nothing matches the view when no filter is active', () => {
-      renderTable([]);
+    it('says nothing matches the view when no filter is active', async () => {
+      await renderTable([]);
 
       expect(screen.getByText('No tasks to show')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
       expect(screen.queryByRole('table')).toBeNull();
     });
 
-    it('offers the clear-filters CTA once a filter is narrowing the list', () => {
+    it('offers the clear-filters CTA once a filter is narrowing the list', async () => {
       const onClearFilters = vi.fn();
-      renderTable([], { hasFilters: true, onClearFilters });
+      await renderTable([], { hasFilters: true, onClearFilters });
 
       expect(screen.getByText('No tasks match the active filters')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
@@ -366,13 +369,13 @@ describe('TaskTable', () => {
   describe('ViewButton', () => {
     const { ViewButton } = __testing;
 
-    it('navigates to the task detail page', () => {
-      renderInRouter(<ViewButton id="task-42" />);
+    it('navigates to the task detail page', async () => {
+      await renderInRouter(<ViewButton id="task-42" />);
       expect(screen.getByRole('link', { name: /view/i })).toHaveAttribute('href', '/task/task-42');
     });
 
-    it('escapes an id that would otherwise break out of the path', () => {
-      renderInRouter(<ViewButton id="a/b?c" />);
+    it('escapes an id that would otherwise break out of the path', async () => {
+      await renderInRouter(<ViewButton id="a/b?c" />);
       expect(screen.getByRole('link', { name: /view/i })).toHaveAttribute('href', '/task/a%2Fb%3Fc');
     });
   });

@@ -1,7 +1,7 @@
 import { Box, Button, Stack, TableCell, TableRow, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
-import { Link as RouterLink } from 'react-router-dom';
+import { ButtonLink } from '../../../shared/components/links';
 import { tokens } from '../../../theme/tokens';
 import { useCopyToClipboard } from '../../../shared/hooks/useCopyToClipboard';
 import type { FailureSummary } from '../utils/failureReason';
@@ -101,9 +101,9 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
             >
               Copy
             </Button>
-            <Button
-              component={RouterLink}
-              to={`/task/${encodeURIComponent(taskId)}`}
+            <ButtonLink
+              to="/task/$id"
+              params={{ id: taskId }}
               size="small"
               variant="contained"
               onClick={event => event.stopPropagation()}
@@ -118,7 +118,7 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
               }}
             >
               Full reason
-            </Button>
+            </ButtonLink>
           </Stack>
         </Stack>
       </TableCell>

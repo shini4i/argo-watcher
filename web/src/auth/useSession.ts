@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { authProvider, type Identity, type Permissions } from './authProvider';
+import { authProvider, type Identity } from './authProvider';
 import { useAccessCheckedRead } from './useAccessCheckedRead';
 
 // Group membership and the profile change rarely, so a session read stays fresh for five minutes.
@@ -34,13 +34,12 @@ export const usePermissions = (): {
   const checkedRead = useAccessCheckedRead();
   const { data, isPending } = useQuery({
     queryKey: ['auth', 'permissions'],
-    queryFn: () => checkedRead(() => authProvider.getPermissions({})),
+    queryFn: () => checkedRead(() => authProvider.getPermissions()),
     staleTime: SESSION_STALE_TIME_MS,
   });
-  const permissions = data as Partial<Permissions> | undefined;
   return {
-    groups: permissions?.groups ?? NO_GROUPS,
-    privilegedGroups: permissions?.privilegedGroups ?? NO_GROUPS,
+    groups: data?.groups ?? NO_GROUPS,
+    privilegedGroups: data?.privilegedGroups ?? NO_GROUPS,
     isPending,
   };
 };

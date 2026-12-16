@@ -1,9 +1,25 @@
+import { InMemoryWebStorage } from 'oidc-client-ts';
 import { getBrowserWindow } from './browser';
 
-// Safari private mode and a Firefox with cookies blocked throw SecurityError on
-// any localStorage access — the property, not just the method — and a full quota
-// throws QuotaExceededError on write. Every read falls back and every write is
+// A browser with site data blocked throws SecurityError on any localStorage
+// access — the property, not just the method — and a full quota throws
+// QuotaExceededError on write. Every read falls back and every write is
 // dropped, so a restricted browser loses only what the app remembered.
+
+const memoryStorage: Storage = new InMemoryWebStorage();
+
+/**
+ * @description The browser's localStorage, or an in-memory stand-in when the
+ * browser refuses it. The stand-in lasts until the page is left.
+ * @returns a storage that is always safe to obtain; its methods may still throw
+ */
+export const getLocalStorage = (): Storage => {
+  try {
+    return getBrowserWindow()?.localStorage ?? memoryStorage;
+  } catch {
+    return memoryStorage;
+  }
+};
 
 /**
  * @description Reads a localStorage value without letting a restricted browser
@@ -13,7 +29,7 @@ import { getBrowserWindow } from './browser';
  */
 export const safeGetItem = (key: string): string | null => {
   try {
-    return getBrowserWindow()?.localStorage?.getItem(key) ?? null;
+    return getLocalStorage().getItem(key) ?? null;
   } catch {
     return null;
   }
@@ -26,7 +42,7 @@ export const safeGetItem = (key: string): string | null => {
  */
 export const safeSetItem = (key: string, value: string): void => {
   try {
-    getBrowserWindow()?.localStorage?.setItem(key, value);
+    getLocalStorage().setItem(key, value);
   } catch {
     // Ignore — same restricted-storage rationale as safeGetItem.
   }
@@ -38,7 +54,7 @@ export const safeSetItem = (key: string, value: string): void => {
  */
 export const safeRemoveItem = (key: string): void => {
   try {
-    getBrowserWindow()?.localStorage?.removeItem(key);
+    getLocalStorage().removeItem(key);
   } catch {
     // Ignore — same restricted-storage rationale as safeGetItem.
   }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpError } from 'react-admin';
+import { HttpError } from './httpError';
 import { buildQueryString, httpClient, REQUEST_TIMEOUT_MS } from './httpClient';
 
 const { getAccessTokenMock } = vi.hoisted(() => ({

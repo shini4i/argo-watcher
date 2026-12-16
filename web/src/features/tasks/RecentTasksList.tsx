@@ -10,7 +10,7 @@ const STORAGE_KEY = 'recentTasks';
 const STORAGE_KEY_PER_PAGE = 'recentTasks.perPage';
 const DEFAULT_PER_PAGE = 25;
 
-/** Routed at `/` and `/tasks`. */
+/** Routed at `/tasks`, which `/` redirects to. */
 export const RecentTasksList = () => {
   const { identity } = useIdentity();
   const filters = useRecentTaskFilters(STORAGE_KEY);
@@ -34,7 +34,7 @@ export const RecentTasksList = () => {
       list={list}
       filter={filters.filter}
       onClearFilters={filters.clearAll}
-      header={<RecentTasksToolbar filters={filters} storageKey={STORAGE_KEY} />}
+      header={<RecentTasksToolbar filters={filters} />}
       emptyComponent={
         <EmptyState
           icon="inbox"

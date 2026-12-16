@@ -1,36 +1,59 @@
-import type { ReactElement } from 'react';
-import { Layout, type LayoutProps, type SidebarProps } from 'react-admin';
-import type { SxProps, Theme } from '@mui/material/styles';
+import type { ReactNode } from 'react';
+import { Box, Button } from '@mui/material';
 import { AppTopBar } from './components/AppTopBar';
 
-/** Removes the default react-admin top margin so our custom app bar sits flush. */
-const layoutSx: SxProps<Theme> = theme => ({
-  '& .RaLayout-appFrame': {
-    marginTop: 0,
-    [theme.breakpoints.down('sm')]: {
-      marginTop: 0,
-    },
-  },
-});
+const CONTENT_ID = 'main-content';
 
-/**
- * Minimal menu placeholder that disables React-admin's default sidebar menu,
- * keeping navigation exclusively within the custom top bar.
- */
-const EmptyMenu = (): ReactElement | null => null;
+/** Off-screen until focused, so a keyboard user can jump over the top bar. */
+const SkipToContent = () => (
+  <Button
+    variant="contained"
+    onClick={() => document.getElementById(CONTENT_ID)?.focus()}
+    sx={theme => ({
+      position: 'fixed',
+      left: theme.spacing(2),
+      top: theme.spacing(-10),
+      zIndex: theme.zIndex.tooltip,
+      '&:focus': { top: theme.spacing(2) },
+    })}
+  >
+    Skip to content
+  </Button>
+);
 
-/**
- * Sidebar placeholder that collapses the layout width so content can center
- * beneath the top bar without the default drawer gap.
- */
-const EmptySidebar = (_props: SidebarProps): ReactElement | null => null;
-
-export const AppLayout = (props: LayoutProps) => (
-  <Layout
-    {...props}
-    appBar={AppTopBar}
-    menu={EmptyMenu}
-    sidebar={EmptySidebar}
-    sx={layoutSx}
-  />
+/** The frame around every page: the top bar, then the page filling the rest of the window. */
+export const AppLayout = ({ children }: { readonly children: ReactNode }) => (
+  <Box
+    sx={{
+      display: 'flex',
+      flexDirection: 'column',
+      position: 'relative',
+      zIndex: 1,
+      minHeight: '100vh',
+      // Grows with a table wider than the window, so the top bar spans it too.
+      minWidth: 'fit-content',
+      width: '100%',
+      backgroundColor: 'background.default',
+    }}
+  >
+    <SkipToContent />
+    <AppTopBar />
+    <Box component="main" sx={{ display: 'flex', flexGrow: 1 }}>
+      <Box
+        id={CONTENT_ID}
+        tabIndex={-1}
+        sx={{
+          display: 'flex',
+          flexDirection: 'column',
+          flexGrow: 1,
+          flexBasis: 0,
+          zIndex: 2,
+          px: 1,
+          outline: 'none',
+        }}
+      >
+        {children}
+      </Box>
+    </Box>
+  </Box>
 );

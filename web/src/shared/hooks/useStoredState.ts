@@ -62,7 +62,7 @@ const parse = <T,>(raw: string | null, fallback: T): T => {
  * @description A preference kept in localStorage as JSON, shared live by every
  * hook reading the same key, in this tab and others. A value an earlier release stored under
  * `RaStore.<key>` is moved to `<key>` on first read. A browser that refuses
- * storage runs on the in-memory replacement installed by `storageShim`.
+ * storage keeps the value until the page is left.
  * @param key full storage key
  * @param initial value used while nothing (or nothing parseable) is stored
  * @returns the current value and a setter taking a value or an updater function

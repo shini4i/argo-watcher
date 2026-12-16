@@ -16,9 +16,9 @@ import {
   Typography,
 } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import type { AppBarProps } from 'react-admin';
 import { useNotify } from '../../shared/providers/NotificationProvider';
-import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { IconButtonLink } from '../../shared/components/links';
+import { useLocation } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { httpClient } from '../../data/httpClient';
 import { ConfigDrawer } from './ConfigDrawer';
@@ -30,10 +30,10 @@ const DOCS_BASE_URL = 'https://argo-watcher.readthedocs.io';
 const GITHUB_REPO_URL = 'https://github.com/shini4i/argo-watcher';
 
 const navigationButtons = [
-  { to: '/', icon: <RestoreIcon fontSize="small" />, label: 'Recent' },
+  { to: '/tasks', icon: <RestoreIcon fontSize="small" />, label: 'Recent' },
   { to: '/overview', icon: <DashboardIcon fontSize="small" />, label: 'Overview' },
   { to: '/history', icon: <CalendarMonthIcon fontSize="small" />, label: 'History' },
-];
+] as const;
 
 const appBarStyles: SxProps<Theme> = theme => {
   if (theme.palette.mode === 'dark') {
@@ -55,27 +55,11 @@ const appBarStyles: SxProps<Theme> = theme => {
   };
 };
 
-// Recent is reached as `/`, but the tasks Resource settles the URL on `/tasks`,
-// so an equality test would light the icon only for the instant before that.
-// `/task/:id` is the detail page and deliberately matches neither.
-const routeIsActive = (pathname: string, target: string) => {
-  if (target === '/') {
-    return pathname === target || pathname === '/tasks' || pathname.startsWith('/tasks?');
-  }
-  return pathname.startsWith(target);
-};
-
-export const AppTopBar = (props: AppBarProps) => {
-  const { sx: appBarSxProp, ...appBarProps } = props;
-  // Flattened, not nested: MUI's sx array form holds style objects, not other arrays.
-  const composedSx: SxProps<Theme> = [
-    appBarStyles,
-    ...(Array.isArray(appBarSxProp) ? appBarSxProp : [appBarSxProp]),
-  ];
+export const AppTopBar = () => {
   const [version, setVersion] = useState<string>('—');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const notify = useNotify();
-  const location = useLocation();
+  const pathname = useLocation({ select: location => location.pathname });
   const { timezone } = useTimezone();
   const browserZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'local', []);
 
@@ -107,12 +91,11 @@ export const AppTopBar = (props: AppBarProps) => {
   return (
     <>
       <AppBar
-        {...appBarProps}
         color="primary"
         enableColorOnDark
         position="sticky"
         elevation={0}
-        sx={composedSx}
+        sx={appBarStyles}
       >
         <Toolbar sx={{ minHeight: { xs: 56, md: 64 }, px: { xs: 1, md: 2 } }}>
           <Stack
@@ -161,18 +144,17 @@ export const AppTopBar = (props: AppBarProps) => {
                 justifyContent: { xs: 'center', md: 'flex-start' }
               }}>
               {navigationButtons.map(button => {
-                const active = routeIsActive(location.pathname, button.to);
+                const active = pathname === button.to;
                 return (
                   <Tooltip key={button.to} title={button.label}>
-                    <IconButton
-                      component={RouterLink}
+                    <IconButtonLink
                       to={button.to}
                       size="small"
                       color={active ? 'secondary' : 'inherit'}
                       aria-label={button.label}
                     >
                       {button.icon}
-                    </IconButton>
+                    </IconButtonLink>
                   </Tooltip>
                 );
               })}

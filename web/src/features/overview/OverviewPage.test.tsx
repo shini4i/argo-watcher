@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { TestRouter, routerReady } from '../../test/TestRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewPage } from './OverviewPage';
 import type { AppSummary } from './types';
@@ -41,13 +41,16 @@ const respondWith = (apps: AppSummary[], extra: Record<string, unknown> = {}) =>
   );
 };
 
-const renderPage = () =>
-  render(
-    <MemoryRouter initialEntries={['/overview']}>
+const renderPage = async () => {
+  const view = render(
+    <TestRouter initialEntries={['/overview']}>
       <OverviewPage />
-    </MemoryRouter>,
+    </TestRouter>,
     { wrapper: createQueryClientWrapper().wrapper },
   );
+  await routerReady();
+  return view;
+};
 
 /** Deployed last, but failed three of its last four outcomes. */
 const flaky = summary({
@@ -76,7 +79,7 @@ describe('OverviewPage', () => {
       summary({ app: 'b', running: 1, failed: 3, deployed: 2 }),
     ]);
 
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('RUNNING NOW')).toBeInTheDocument());
     expect(screen.getByText('3')).toBeInTheDocument();
@@ -88,7 +91,7 @@ describe('OverviewPage', () => {
   // warranted — and claiming one would be wrong.
   it('states no sampling caveat', async () => {
     respondWith([summary()]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
     expect(screen.queryByText(/last 1 ?000/i)).toBeNull();
@@ -100,7 +103,7 @@ describe('OverviewPage', () => {
   it('paints a recovered-but-failing card in the failed colour, not the deployed one', async () => {
     respondWith([flaky]);
 
-    renderPage();
+    await renderPage();
 
     const chip = await screen.findByText('Failing');
     expect(chip).toHaveStyle({ color: tokens.statusFailedFg });
@@ -109,7 +112,7 @@ describe('OverviewPage', () => {
 
   it('paints a recovered-but-failing pinned tile in the failed colour too', async () => {
     respondWith([flaky]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Pin an app/ }));
@@ -129,7 +132,7 @@ describe('OverviewPage', () => {
       summary({ app: 'clean' }),
     ]);
 
-    renderPage();
+    await renderPage();
 
     // The heading also stands over the loading skeletons, so wait on a card.
     await waitFor(() => expect(screen.getByText('Failing')).toBeInTheDocument());
@@ -150,7 +153,7 @@ describe('OverviewPage', () => {
       }),
     ]);
 
-    renderPage();
+    await renderPage();
 
     expect(await screen.findByText('Nothing failing or deploying in this window.')).toBeInTheDocument();
     expect(screen.queryByText('Failing')).toBeNull();
@@ -166,7 +169,7 @@ describe('OverviewPage', () => {
       }),
     ]);
 
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('Application deployment failed. Rollout status is not available')).toBeInTheDocument());
   });
@@ -190,7 +193,7 @@ describe('OverviewPage', () => {
 
     it('from an attention card and a list row', async () => {
       respondWith([summary({ app: 'broken', failed: 1, last_status: 'failed' })]);
-      renderPage();
+      await renderPage();
 
       await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
       const expected = historyHref('broken', 24 * 60 * 60);
@@ -201,7 +204,7 @@ describe('OverviewPage', () => {
 
     it('from a pinned tile', async () => {
       respondWith([summary({ app: 'checkout' })]);
-      renderPage();
+      await renderPage();
 
       await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
       fireEvent.click(screen.getByRole('button', { name: /Pin an app/ }));
@@ -217,7 +220,7 @@ describe('OverviewPage', () => {
 
     it('follows a window switch', async () => {
       respondWith([summary({ app: 'checkout' })]);
-      renderPage();
+      await renderPage();
 
       await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
       fireEvent.click(screen.getByRole('tab', { name: '30 d' }));
@@ -229,16 +232,16 @@ describe('OverviewPage', () => {
 
     it('encodes the app name', async () => {
       respondWith([summary({ app: 'team/app one' })]);
-      renderPage();
+      await renderPage();
 
       await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
-      expect(hrefs()).toContain(historyHref('team%2Fapp%20one', 24 * 60 * 60));
+      expect(hrefs()).toContain(historyHref('team%2Fapp+one', 24 * 60 * 60));
     });
   });
 
   it('refetches when the window changes', async () => {
     respondWith([summary()]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(httpClient).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('tab', { name: '30 d' }));
@@ -250,7 +253,7 @@ describe('OverviewPage', () => {
   // the page blinking on each window switch.
   it('holds the current numbers on screen while the next window loads', async () => {
     respondWith([summary({ app: 'checkout', running: 2 })]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
 
@@ -278,7 +281,7 @@ describe('OverviewPage', () => {
 
   it('pins an application and keeps it in its own block', async () => {
     respondWith([summary({ app: 'checkout' })]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
     expect(screen.getByText(/0 pinned/)).toBeInTheDocument();
@@ -294,7 +297,7 @@ describe('OverviewPage', () => {
 
   it('offers no share link until something is pinned', async () => {
     respondWith([summary()]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: /Copy view link/ })).toBeDisabled();
@@ -302,7 +305,7 @@ describe('OverviewPage', () => {
 
   it('filters the all-applications list', async () => {
     respondWith([summary({ app: 'checkout' }), summary({ app: 'payments' })]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText('Filter applications'), { target: { value: 'pay' } });
@@ -312,7 +315,7 @@ describe('OverviewPage', () => {
 
   it('shows an empty state when the window holds no deployments', async () => {
     respondWith([]);
-    renderPage();
+    await renderPage();
 
     await waitFor(() =>
       expect(screen.getByText('No deployments in this window')).toBeInTheDocument(),
@@ -322,7 +325,7 @@ describe('OverviewPage', () => {
   // Rendering zeros after a failed aggregate would read as "all clear".
   it('reports a failed aggregate instead of showing zeros', async () => {
     respondWith([], { error: 'failed to aggregate app summaries' });
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
     expect(screen.queryByText('RUNNING NOW')).toBeNull();
@@ -330,7 +333,7 @@ describe('OverviewPage', () => {
 
   it('retries the fetch from the error state', async () => {
     respondWith([], { error: 'failed to aggregate app summaries' });
-    renderPage();
+    await renderPage();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
     respondWith([summary()]);
@@ -341,7 +344,7 @@ describe('OverviewPage', () => {
 
   it('titles the document', async () => {
     respondWith([summary()]);
-    renderPage();
+    await renderPage();
     await waitFor(() => expect(document.title).toBe('Overview — Argo Watcher'));
   });
 });

@@ -1,4 +1,4 @@
-import { HttpError } from 'react-admin';
+import { HttpError } from './httpError';
 import { buildQueryString, httpClient } from './httpClient';
 import type { TaskListFilter, TaskListResult, TasksResponse, TaskStatus } from './types';
 

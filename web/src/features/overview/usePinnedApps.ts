@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useStoredState } from '../../shared/hooks/useStoredState';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 
 export const PINNED_APPS_STORE_KEY = 'argo-watcher.pinnedApps';
 
@@ -25,8 +25,8 @@ export const normalizePinned = (values: readonly string[]): string[] => {
   return result;
 };
 
-export const parsePinnedParam = (raw: string | null): string[] =>
-  raw === null ? [] : normalizePinned(raw.split(','));
+export const parsePinnedParam = (raw: string): string[] =>
+  normalizePinned(raw.split(','));
 
 interface PinnedAppsState {
   readonly pinned: string[];
@@ -45,21 +45,21 @@ interface PinnedAppsState {
  */
 export const usePinnedApps = (): PinnedAppsState => {
   const [stored, setStored] = useStoredState<string[]>(PINNED_APPS_STORE_KEY, []);
-  const [searchParams, setSearchParams] = useSearchParams();
-  const fromUrl = searchParams.get('pinned');
+  const { pinned: fromUrl } = useSearch({ from: '/overview' });
+  const navigate = useNavigate({ from: '/overview' });
 
   useEffect(() => {
-    if (fromUrl === null) {
+    if (fromUrl === undefined) {
       return;
     }
-    const adopted = parsePinnedParam(fromUrl);
-    setStored(adopted);
-    const next = new URLSearchParams(searchParams);
-    next.delete('pinned');
-    setSearchParams(next, { replace: true });
-    // Runs only while the param is present; adopting it once is the whole job.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromUrl]);
+    setStored(parsePinnedParam(fromUrl));
+    void navigate({
+      to: '.',
+      search: previous => ({ ...previous, pinned: undefined }),
+      replace: true,
+      resetScroll: false,
+    });
+  }, [fromUrl, navigate, setStored]);
 
   const pinned = useMemo(() => normalizePinned(stored ?? []), [stored]);
 

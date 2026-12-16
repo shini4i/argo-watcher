@@ -49,12 +49,11 @@ vi.mock('react-dom/client', () => ({
   },
 }));
 
-const BrowserRouterStub = ({ children }: { children: ReactNode }) => (
-  <div data-testid="browser-router">{children}</div>
-);
+const router = { id: 'router-stub' };
+const createAppRouterMock = vi.fn(() => router);
 
-vi.mock('react-router-dom', () => ({
-  BrowserRouter: BrowserRouterStub,
+vi.mock('./routing/router', () => ({
+  createAppRouter: createAppRouterMock,
 }));
 
 const AppProvidersStub = ({ children }: { children: ReactNode }) => (
@@ -65,7 +64,9 @@ vi.mock('./shared/providers/AppProviders', () => ({
   AppProviders: AppProvidersStub,
 }));
 
-const AppStub = () => <div data-testid="app-component" />;
+const AppStub = (props: { router: unknown }) => (
+  <div data-testid="app-component">{props.router === router ? 'routed' : null}</div>
+);
 
 vi.mock('./App', () => ({
   App: AppStub,
@@ -77,6 +78,7 @@ describe('main entrypoint', () => {
     renderMock.mockClear();
     createRootMock.mockClear();
     bootstrapAuthMock.mockClear();
+    createAppRouterMock.mockClear();
     document.body.innerHTML = '';
   });
 
@@ -103,7 +105,8 @@ describe('main entrypoint', () => {
     // The splash must not pull in AppProviders: the deploy-lock and ArgoCD-status
     // providers start polling the API on mount, before any token exists.
     expect(screen.queryByTestId('app-providers')).toBeNull();
-    expect(screen.queryByTestId('browser-router')).toBeNull();
+    // The router reads the URL at once, and the sign-in callback is still on it.
+    expect(createAppRouterMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('app-component')).toBeNull();
 
     unmount();
@@ -185,7 +188,7 @@ describe('main entrypoint', () => {
 
     expect(screen.getByTestId('splash-error')).toHaveTextContent('Could not start the sign-in');
     expect(screen.getByTestId('app-splash')).toHaveTextContent('Sign-in failed');
-    // Mounting react-admin here is what produced the silent, session-less app: it
+    // Mounting the app here is what produced the silent, session-less app: it
     // immediately re-runs checkAuth and heads back to the broken provider.
     expect(screen.queryByTestId('app-component')).toBeNull();
 
@@ -256,9 +259,8 @@ describe('main entrypoint', () => {
     const renderedTree = renderMock.mock.calls[1][0] as ReactElement;
     const { unmount } = render(renderedTree);
 
-    expect(screen.getByTestId('browser-router')).toContainElement(
-      screen.getByTestId('app-providers'),
-    );
+    expect(createAppRouterMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('app-component')).toHaveTextContent('routed');
     expect(screen.getByTestId('app-providers')).toContainElement(
       screen.getByTestId('app-component'),
     );

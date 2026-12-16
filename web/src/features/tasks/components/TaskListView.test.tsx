@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { TestRouter, routerReady } from '../../../test/TestRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpError } from 'react-admin';
+import { HttpError } from '../../../data/httpError';
 import { createQueryClientWrapper } from '../../../test/queryClientWrapper';
 import type { TaskListQueryFilter } from '../../../data/tasks';
 import { __testing, useTaskList } from '../useTaskList';
@@ -60,14 +60,15 @@ const Harness = ({ filter }: { filter: TaskListQueryFilter }) => {
   );
 };
 
-const renderList = (filter: TaskListQueryFilter = {}) => {
+const renderList = async (filter: TaskListQueryFilter = {}) => {
   const { wrapper, queryClient } = createQueryClientWrapper();
   const utils = render(
-    <MemoryRouter>
+    <TestRouter>
       <Harness filter={filter} />
-    </MemoryRouter>,
+    </TestRouter>,
     { wrapper },
   );
+  await routerReady();
   return { ...utils, queryClient };
 };
 
@@ -88,7 +89,7 @@ describe('TaskListView', () => {
 
   it('lists the rows of the first page under the header', async () => {
     fetchTasks.mockResolvedValue({ data: tasks(2), total: 2 });
-    renderList();
+    await renderList();
 
     expect(screen.getByRole('button', { name: 'Date filter' })).toBeInTheDocument();
     await waitFor(() => expect(viewLinks()).toHaveLength(2));
@@ -96,9 +97,9 @@ describe('TaskListView', () => {
     expect(screen.getByRole('cell', { name: 'app-1' })).toBeInTheDocument();
   });
 
-  it('shows a placeholder table, not the empty state, until the first page lands', () => {
+  it('shows a placeholder table, not the empty state, until the first page lands', async () => {
     fetchTasks.mockReturnValue(new Promise(() => {}));
-    renderList();
+    await renderList();
 
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(viewLinks()).toHaveLength(0);
@@ -107,7 +108,7 @@ describe('TaskListView', () => {
 
   it('renders the empty placeholder alongside the header when there are no rows and no filters', async () => {
     fetchTasks.mockResolvedValue({ data: [], total: 0 });
-    renderList();
+    await renderList();
 
     expect(await screen.findByTestId('empty-state')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Date filter' })).toBeInTheDocument();
@@ -116,7 +117,7 @@ describe('TaskListView', () => {
 
   it('offers to clear the filters when a filtered list comes back empty', async () => {
     fetchTasks.mockResolvedValue({ data: [], total: 0 });
-    renderList({ app: 'demo' });
+    await renderList({ app: 'demo' });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
 
@@ -127,7 +128,7 @@ describe('TaskListView', () => {
 
   it('names the identity-provider outage when the server refuses every read with 503', async () => {
     fetchTasks.mockRejectedValue(providerUnavailable());
-    renderList();
+    await renderList();
 
     await screen.findByText('Argo Watcher cannot verify your session');
     expect(screen.getByText(/could not reach the identity provider/)).toBeInTheDocument();
@@ -139,7 +140,7 @@ describe('TaskListView', () => {
 
   it('reports an aborted request as an unreachable server', async () => {
     fetchTasks.mockRejectedValue(new HttpError('Request timed out', 0));
-    renderList();
+    await renderList();
 
     await screen.findByText('Could not reach the Argo Watcher server');
     expect(screen.queryByTestId('empty-state')).not.toBeInTheDocument();
@@ -149,7 +150,7 @@ describe('TaskListView', () => {
   // The outage must win over the "adjust your filters" empty state.
   it('shows the error state even when filters are active', async () => {
     fetchTasks.mockRejectedValue(providerUnavailable());
-    renderList({ app: 'demo', start: 1, end: 2 });
+    await renderList({ app: 'demo', start: 1, end: 2 });
 
     await screen.findByText('Argo Watcher cannot verify your session');
     expect(screen.queryByText('No tasks match the active filters')).not.toBeInTheDocument();
@@ -159,7 +160,7 @@ describe('TaskListView', () => {
   it('Retry refetches every task list and recovers', async () => {
     fetchTasks.mockRejectedValueOnce(providerUnavailable());
     fetchTasks.mockResolvedValue({ data: tasks(2), total: 2 });
-    const { queryClient } = renderList();
+    const { queryClient } = await renderList();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
@@ -171,7 +172,7 @@ describe('TaskListView', () => {
   it('keeps the loaded rows when a refresh fails', async () => {
     fetchTasks.mockResolvedValueOnce({ data: tasks(2), total: 2 });
     fetchTasks.mockRejectedValue(providerUnavailable());
-    const { queryClient } = renderList();
+    const { queryClient } = await renderList();
     await waitFor(() => expect(viewLinks()).toHaveLength(2));
 
     await queryClient.invalidateQueries({ queryKey: ['tasks'] });
@@ -185,7 +186,7 @@ describe('TaskListView', () => {
     fetchTasks.mockImplementation(({ page }: { page: number }) =>
       Promise.resolve({ data: tasks(page === 1 ? 25 : 10, (page - 1) * 25 + 1), total: 35 }),
     );
-    renderList();
+    await renderList();
     expect(await screen.findByText('1-25 of 35')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }));
@@ -196,7 +197,7 @@ describe('TaskListView', () => {
 
   it('offers the page sizes and remembers the one picked', async () => {
     fetchTasks.mockResolvedValue({ data: tasks(25), total: 60 });
-    renderList();
+    await renderList();
     await screen.findByText('1-25 of 60');
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: /Rows per page/ }));
@@ -216,7 +217,7 @@ describe('TaskListView', () => {
       removeEventListener: () => {},
     }));
     fetchTasks.mockResolvedValue({ data: tasks(25), total: 60 });
-    renderList();
+    await renderList();
     await screen.findByText('1-25 of 60');
 
     expect(screen.queryByRole('combobox', { name: /Rows per page/ })).not.toBeInTheDocument();
@@ -228,7 +229,7 @@ describe('TaskListView', () => {
 
   it('shows no page controls for an empty list', async () => {
     fetchTasks.mockResolvedValue({ data: [], total: 0 });
-    renderList();
+    await renderList();
     await screen.findByTestId('empty-state');
 
     expect(screen.queryByRole('combobox', { name: /Rows per page/ })).not.toBeInTheDocument();
