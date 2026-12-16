@@ -8,16 +8,16 @@ vi.mock('../../../data/tasks', () => ({
   fetchTask: (...args: unknown[]) => fetchTask(...args),
 }));
 
-const logoutIfAccessDenied = vi.fn();
-vi.mock('react-admin', () => ({
-  useLogoutIfAccessDenied: () => logoutIfAccessDenied,
+const signOutIfAccessDenied = vi.fn();
+vi.mock('../../../auth/useSignOut', () => ({
+  useSignOutIfAccessDenied: () => signOutIfAccessDenied,
 }));
 
 describe('useTask', () => {
   beforeEach(() => {
     fetchTask.mockReset();
-    logoutIfAccessDenied.mockReset();
-    logoutIfAccessDenied.mockResolvedValue(false);
+    signOutIfAccessDenied.mockReset();
+    signOutIfAccessDenied.mockResolvedValue(false);
   });
 
   it('loads the task for the given id', async () => {
@@ -60,6 +60,6 @@ describe('useTask', () => {
     const { result } = renderHook(() => useTask('abc'), { wrapper });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(logoutIfAccessDenied).toHaveBeenCalledWith(denied);
+    expect(signOutIfAccessDenied).toHaveBeenCalledWith(denied);
   });
 });

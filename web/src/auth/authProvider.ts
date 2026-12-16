@@ -16,9 +16,18 @@ import {
   type ServerOidcConfig,
 } from '../data/serverConfig';
 
-interface Permissions {
+/** What `getPermissions` reports once OIDC is enabled; it reports `[]` otherwise. */
+export interface Permissions {
   groups: string[];
   privilegedGroups: string[];
+}
+
+/** The signed-in user as `getIdentity` reports it. */
+export interface Identity {
+  id: Identifier;
+  fullName?: string;
+  email?: string;
+  avatar?: string;
 }
 
 let serverConfig: ServerConfig | null = null;
@@ -433,7 +442,7 @@ export const authProvider: AuthProvider = {
     return { groups, privilegedGroups } satisfies Permissions;
   },
 
-  async getIdentity(): Promise<{ id: Identifier; fullName?: string; email?: string; avatar?: string }> {
+  async getIdentity(): Promise<Identity> {
     const manager = await ensureUserManager();
     if (!manager) {
       return { id: 'anonymous', fullName: 'Anonymous', email: undefined, avatar: undefined };

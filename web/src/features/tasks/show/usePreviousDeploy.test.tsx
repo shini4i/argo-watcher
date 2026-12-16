@@ -9,9 +9,9 @@ vi.mock('../../../data/tasks', () => ({
   fetchTasks: (...args: unknown[]) => fetchTasks(...args),
 }));
 
-const logoutIfAccessDenied = vi.fn();
-vi.mock('react-admin', () => ({
-  useLogoutIfAccessDenied: () => logoutIfAccessDenied,
+const signOutIfAccessDenied = vi.fn();
+vi.mock('../../../auth/useSignOut', () => ({
+  useSignOutIfAccessDenied: () => signOutIfAccessDenied,
 }));
 
 const task = (id: string, created: number): Task => ({
@@ -37,8 +37,8 @@ const render = (app: string | undefined, created: number | null) =>
 describe('usePreviousDeploy', () => {
   beforeEach(() => {
     fetchTasks.mockReset();
-    logoutIfAccessDenied.mockReset();
-    logoutIfAccessDenied.mockResolvedValue(false);
+    signOutIfAccessDenied.mockReset();
+    signOutIfAccessDenied.mockResolvedValue(false);
     respondWith([]);
   });
 
@@ -110,6 +110,6 @@ describe('usePreviousDeploy', () => {
 
     render('demo', 2000);
 
-    await waitFor(() => expect(logoutIfAccessDenied).toHaveBeenCalledWith(denied));
+    await waitFor(() => expect(signOutIfAccessDenied).toHaveBeenCalledWith(denied));
   });
 });

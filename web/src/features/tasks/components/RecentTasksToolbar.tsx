@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Stack } from '@mui/material';
-import { useGetIdentity, useRefresh } from 'react-admin';
+import { useRefresh } from 'react-admin';
+import { useIdentity } from '../../../auth/useSession';
 import { normalizeApplicationFilterValue } from './ApplicationFilter';
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../../../shared/utils';
 import { useFilterState, type FilterStateSchema } from '../../../shared/hooks/useFilterState';
@@ -99,7 +100,7 @@ export const RecentTasksToolbar = ({ storageKey = 'recentTasks' }: { storageKey?
   // by their own useGetList, so the list's `refetch` would leave their counts
   // frozen at whatever the first load saw.
   const handleRefresh = useRefresh();
-  const { data: identity } = useGetIdentity();
+  const { identity } = useIdentity();
   const identityEmail = identity?.email ?? '';
   const scopeAvailable = Boolean(identityEmail);
   const searchFocusRef = useRef<(() => void) | null>(null);

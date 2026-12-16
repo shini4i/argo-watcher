@@ -7,7 +7,8 @@ import { authProvider } from './auth/authProvider';
 import { RecentTasksList } from './features/tasks/RecentTasksList';
 import { HistoryTasksList } from './features/tasks/HistoryTasksList';
 import { OverviewPage } from './features/overview/OverviewPage';
-import { AppNotification } from './layout/components/AppNotification';
+import { RaNotificationBridge } from './layout/components/RaNotificationBridge';
+import { useCheckAuthOnNavigation } from './auth/useCheckAuthOnNavigation';
 import { TaskShow } from './features/tasks/show/TaskShow';
 import { AppTokensPage } from './features/appTokens/AppTokensPage';
 import { useThemeMode } from './theme';
@@ -19,6 +20,7 @@ import { useThemeMode } from './theme';
  * only surfaced it as a misleading fallback when the provider was misconfigured.
  */
 export const App = () => {
+  useCheckAuthOnNavigation();
   const { theme } = useThemeMode();
 
   return (
@@ -27,7 +29,7 @@ export const App = () => {
       dataProvider={dataProvider}
       queryClient={queryClient}
       authProvider={authProvider}
-      notification={AppNotification}
+      notification={RaNotificationBridge}
       loginPage={false}
       disableTelemetry
       theme={theme}

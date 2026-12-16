@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The client image moves to Alpine 3.25. `react-router` stays on 7, because react-admin
   5.15.9 still peer-requires `^6.28.1 || ^7.1.1`.
 
+### Fixed
+
+- Signing out, or being signed out by an expired session, no longer clears the pinned
+  applications and the time window chosen on Overview. Both are kept under new
+  localStorage keys; values saved by earlier releases are moved there on first load.
+
 ## [1.8.1] - 2026-12-16
 
 ### Added

@@ -1,6 +1,7 @@
 import type { DataProvider } from 'react-admin';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { AdminContext, testDataProvider } from 'react-admin';
+import { NotificationProvider } from '../../../shared/providers/NotificationProvider';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Task } from '../../../data/types';
@@ -44,17 +45,19 @@ const CLEAN = task({ id: 'clean-task', app: 'billing', status: 'deployed' });
 const renderDatagrid = (records: Task[]) =>
   render(
     <MemoryRouter>
-      <AdminContext
-        dataProvider={testDataProvider({
-          getList: vi.fn(() =>
-            Promise.resolve({ data: records, total: records.length }),
-          ) as unknown as DataProvider['getList'],
-        })}
-      >
-        <TaskListLayout perPageStorageKey="integration.perPage">
-          <TasksDatagrid />
-        </TaskListLayout>
-      </AdminContext>
+      <NotificationProvider>
+        <AdminContext
+          dataProvider={testDataProvider({
+            getList: vi.fn(() =>
+              Promise.resolve({ data: records, total: records.length }),
+            ) as unknown as DataProvider['getList'],
+          })}
+        >
+          <TaskListLayout perPageStorageKey="integration.perPage">
+            <TasksDatagrid />
+          </TaskListLayout>
+        </AdminContext>
+      </NotificationProvider>
     </MemoryRouter>,
   );
 
@@ -62,7 +65,7 @@ const renderDatagrid = (records: Task[]) =>
 const panelRows = () =>
   screen
     .getAllByRole('row')
-    .filter(row => row.querySelectorAll('td').length === 1 && row.querySelector('td[colspan]'));
+    .filter((row) => row.querySelectorAll('td').length === 1 && row.querySelector('td[colspan]'));
 
 describe('TasksDatagrid on real react-admin', () => {
   it('renders a reason panel per task whose reason adds something', async () => {
@@ -72,7 +75,9 @@ describe('TasksDatagrid on real react-admin', () => {
 
     // Cancelled has one cause, so its reason only restates the status label.
     expect(panelRows()).toHaveLength(1);
-    expect(screen.getByText('Application deployment failed. Rollout status is not available')).toBeInTheDocument();
+    expect(
+      screen.getByText('Application deployment failed. Rollout status is not available'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Cancelled by lee@example.com')).toBeNull();
   });
 
@@ -103,7 +108,7 @@ describe('TasksDatagrid on real react-admin', () => {
     await waitFor(() => expect(screen.getByText('payments-worker')).toBeInTheDocument());
 
     const rows = screen.getAllByRole('row');
-    const ownerIndex = rows.findIndex(row => within(row).queryByText('payments-worker'));
+    const ownerIndex = rows.findIndex((row) => within(row).queryByText('payments-worker'));
     expect(ownerIndex).toBeGreaterThan(-1);
     expect(rows[ownerIndex + 1]).toBe(panelRows()[0]);
   });
@@ -136,7 +141,7 @@ describe('TasksDatagrid on real react-admin', () => {
 
     await waitFor(() => expect(screen.getByText('billing')).toBeInTheDocument());
 
-    const row = screen.getAllByRole('row').find(r => within(r).queryByText('billing'))!;
+    const row = screen.getAllByRole('row').find((r) => within(r).queryByText('billing'))!;
     // The two columns divide the labour; swapping their modes reads as a bug.
     expect(row.querySelector('td.cell-created')!.textContent).toMatch(/\d{4}/);
     expect(row.querySelector('td.cell-updated')!.textContent).toMatch(/ago|just now/i);
@@ -148,7 +153,7 @@ describe('TasksDatagrid on real react-admin', () => {
 
     await waitFor(() => expect(screen.getByText('billing')).toBeInTheDocument());
 
-    const headers = screen.getAllByRole('columnheader').map(cell => cell.textContent?.trim());
+    const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent?.trim());
     expect(headers).toEqual([
       'Application',
       'Project',

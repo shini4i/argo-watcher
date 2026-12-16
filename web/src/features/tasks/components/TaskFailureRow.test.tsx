@@ -5,7 +5,7 @@ import { TaskFailureRow } from './TaskFailureRow';
 import { summariseFailure } from '../utils/failureReason';
 
 const notify = vi.fn();
-vi.mock('react-admin', () => ({ useNotify: () => notify }));
+vi.mock('../../../shared/providers/NotificationProvider', () => ({ useNotify: () => notify }));
 
 const renderRow = (reason: string, tone?: 'error' | 'neutral') =>
   render(

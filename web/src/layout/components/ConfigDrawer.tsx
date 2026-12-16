@@ -22,7 +22,8 @@ import {
 } from '@mui/material';
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useNotify, usePermissions } from 'react-admin';
+import { usePermissions } from '../../auth/useSession';
+import { useNotify } from '../../shared/providers/NotificationProvider';
 import { useThemeMode } from '../../theme';
 import { useDeployLock } from '../../features/deployLock/DeployLockProvider';
 import { useOidcEnabled } from '../../shared/hooks/useOidcEnabled';
@@ -53,11 +54,8 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
   const { locked: deployLock, setLock, releaseLock } = useDeployLock();
   const oidcEnabled = useOidcEnabled();
   const appTokensAvailable = useAppTokensAvailable();
-  const { permissions } = usePermissions();
+  const { groups, privilegedGroups } = usePermissions();
 
-  const groups: readonly string[] = (permissions as { groups?: string[] })?.groups ?? [];
-  const privilegedGroups: readonly string[] =
-    (permissions as { privilegedGroups?: string[] })?.privilegedGroups ?? [];
   const privileged = hasPrivilegedAccess(groups, privilegedGroups);
   // The manual toggle is only shown when OIDC auth is enabled: without an auth
   // backend the server does not expose the deploy-lock write endpoints, so there

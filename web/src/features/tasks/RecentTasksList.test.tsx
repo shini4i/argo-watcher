@@ -44,7 +44,10 @@ const {
 
 vi.mock('react-admin', () => ({
   Pagination: PaginationMock,
-  useGetIdentity: () => ({ data: { id: 'user-1', email: 'jane@example.com' } }),
+}));
+
+vi.mock('../../auth/useSession', () => ({
+  useIdentity: () => ({ identity: { id: 'user-1', email: 'jane@example.com' }, isPending: false }),
 }));
 
 vi.mock('./components/TaskListLayout', () => ({

@@ -14,7 +14,8 @@ import {
 } from '@mui/material';
 import type { SvgIconProps } from '@mui/material';
 import { useState } from 'react';
-import { useGetIdentity, useLogout } from 'react-admin';
+import { useIdentity } from '../../auth/useSession';
+import { useSignOut } from '../../auth/useSignOut';
 
 interface UserBadgeProps {
   /** Whether the signed-in user belongs to one of the configured privileged groups. */
@@ -33,8 +34,8 @@ const CrownIcon = (props: SvgIconProps) => (
  * privileged, email — with sign-out in its menu. Empty until an identity resolves.
  */
 export const UserBadge = ({ privileged }: UserBadgeProps) => {
-  const { identity, isPending } = useGetIdentity();
-  const logout = useLogout();
+  const { identity, isPending } = useIdentity();
+  const signOut = useSignOut();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
 
   if (isPending || !identity?.id) {
@@ -116,7 +117,7 @@ export const UserBadge = ({ privileged }: UserBadgeProps) => {
         <MenuItem
           onClick={() => {
             setAnchorEl(null);
-            logout();
+            void signOut();
           }}
         >
           <ListItemIcon>

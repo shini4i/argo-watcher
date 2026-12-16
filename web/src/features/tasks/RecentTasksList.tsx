@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Box, Stack } from '@mui/material';
-import { Pagination, useGetIdentity } from 'react-admin';
+import { Pagination } from 'react-admin';
+import { useIdentity } from '../../auth/useSession';
 import { TasksDatagrid } from './components/TasksDatagrid';
 import { RecentTasksToolbar } from './components/RecentTasksToolbar';
 import { TaskListLayout } from './components/TaskListLayout';
@@ -12,7 +13,7 @@ const DEFAULT_PER_PAGE = 25;
 
 /** The hint shares the pagination row rather than adding a band of its own. */
 const RecentPagination = () => {
-  const { data: identity } = useGetIdentity();
+  const { identity } = useIdentity();
 
   return (
     <Stack

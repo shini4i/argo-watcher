@@ -17,7 +17,7 @@ import {
 } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import type { AppBarProps } from 'react-admin';
-import { useNotify } from 'react-admin';
+import { useNotify } from '../../shared/providers/NotificationProvider';
 import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { httpClient } from '../../data/httpClient';

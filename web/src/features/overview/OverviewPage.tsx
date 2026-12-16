@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Box, Stack, Typography } from '@mui/material';
-import { useStore } from 'react-admin';
+import { useStoredState } from '../../shared/hooks/useStoredState';
 import { describeReadFailure } from '../../data/readFailure';
 import { EmptyState, EmptyStateCta } from '../tasks/components/EmptyState';
 import { PillTabs } from '../tasks/components/PillTabs';
@@ -28,7 +28,7 @@ const SectionHeading = ({ children }: { children: string }) => (
 
 /** Routed at `/overview`. */
 export const OverviewPage = () => {
-  const [storedWindow, setStoredWindow] = useStore<OverviewWindow>(WINDOW_STORE_KEY, '24h');
+  const [storedWindow, setStoredWindow] = useStoredState<OverviewWindow>(WINDOW_STORE_KEY, '24h');
   const window: OverviewWindow = isOverviewWindow(storedWindow) ? storedWindow : '24h';
   const { apps, range, isPending, isRefreshing, error, refetch } = useAppSummaries(window);
   const { pinned, pin, unpin, shareLink } = usePinnedApps();

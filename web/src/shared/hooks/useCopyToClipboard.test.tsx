@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCopyToClipboard } from './useCopyToClipboard';
 
 const notify = vi.fn();
-vi.mock('react-admin', () => ({ useNotify: () => notify }));
+vi.mock('../providers/NotificationProvider', () => ({ useNotify: () => notify }));
 
 const setClipboard = (writeText: () => Promise<void>) => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });

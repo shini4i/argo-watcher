@@ -8,7 +8,7 @@ import { TaskShow } from './TaskShow';
 const mockUseTask = vi.fn();
 const mockUseNotify = vi.fn();
 const mockUsePermissions = vi.fn();
-const mockUseGetIdentity = vi.fn();
+const mockUseIdentity = vi.fn();
 const mockUseDeployLockState = vi.fn();
 const mockUseOidcEnabled = vi.fn();
 const mockHttpClient = vi.fn();
@@ -16,15 +16,11 @@ const mockGetAccessToken = vi.fn();
 const mockUsePreviousDeploy = vi.fn();
 let configResponse: Record<string, unknown>;
 
-vi.mock('react-admin', async () => {
-  const actual = await vi.importActual<typeof import('react-admin')>('react-admin');
-  return {
-    ...actual,
-    useNotify: () => mockUseNotify,
-    usePermissions: () => mockUsePermissions(),
-    useGetIdentity: () => mockUseGetIdentity(),
-  };
-});
+vi.mock('../../../shared/providers/NotificationProvider', () => ({ useNotify: () => mockUseNotify }));
+vi.mock('../../../auth/useSession', () => ({
+  usePermissions: () => mockUsePermissions(),
+  useIdentity: () => mockUseIdentity(),
+}));
 
 // Both query hooks are stubbed rather than exercised here: each needs a
 // QueryClient this suite deliberately does not stand up. Covered by
@@ -90,12 +86,12 @@ describe('TaskShow', () => {
     mockUseTask.mockReset();
     mockUseNotify.mockClear();
     mockUsePermissions.mockReturnValue({
-      permissions: { groups: ['devops'], privilegedGroups: ['devops'] },
-      isLoading: false,
+      groups: ['devops'], privilegedGroups: ['devops'],
+      isPending: false,
     });
-    mockUseGetIdentity.mockReturnValue({
-      data: { id: 'user-1', email: 'user@example.com' },
-      isLoading: false,
+    mockUseIdentity.mockReturnValue({
+      identity: { id: 'user-1', email: 'user@example.com' },
+      isPending: false,
     });
     mockUseDeployLockState.mockReturnValue(false);
     mockUseOidcEnabled.mockReturnValue(true);
