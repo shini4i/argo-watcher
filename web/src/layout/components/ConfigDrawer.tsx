@@ -303,21 +303,43 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
         <Dialog
           open={purgeConfirmOpen}
           onClose={() => setPurgeConfirmOpen(false)}
+          fullWidth
+          maxWidth="xs"
           aria-labelledby="purge-dialog-title"
         >
-          <DialogTitle id="purge-dialog-title">Purge repository cache?</DialogTitle>
+          <DialogTitle
+            id="purge-dialog-title"
+            sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}
+          >
+            <DeleteSweepIcon color="warning" />
+            Purge repository cache?
+          </DialogTitle>
           <DialogContent>
-            <DialogContentText>
-              Every cached GitOps clone on this replica is deleted, and the next write-back to
-              each repository clones it again. The purge is refused while a deployment
-              that presented a valid credential is in progress.
+            <DialogContentText variant="body2">
+              This deletes every cached GitOps clone on this replica. The next write-back to each
+              repository clones it again.
+            </DialogContentText>
+            <DialogContentText variant="body2" sx={{ mt: 1.5 }}>
+              The purge is refused while a deployment with a valid credential is in progress.
             </DialogContentText>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setPurgeConfirmOpen(false)} disabled={purging}>
+            <Button
+              onClick={() => setPurgeConfirmOpen(false)}
+              color="inherit"
+              size="small"
+              disabled={purging}
+            >
               Cancel
             </Button>
-            <Button onClick={handleConfirmPurge} color="warning" autoFocus disabled={purging}>
+            <Button
+              onClick={handleConfirmPurge}
+              variant="contained"
+              color="warning"
+              size="small"
+              autoFocus
+              disabled={purging}
+            >
               Purge cache
             </Button>
           </DialogActions>
