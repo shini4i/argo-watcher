@@ -92,7 +92,10 @@ vi.mock('./features/tasks/HistoryTasksList', () => ({ HistoryTasksList: HistoryT
 vi.mock('./features/overview/OverviewPage', () => ({ OverviewPage: OverviewPageStub }));
 vi.mock('./features/tasks/show/TaskShow', () => ({ TaskShow: TaskShowStub }));
 vi.mock('./layout/components/RaNotificationBridge', () => ({ RaNotificationBridge: NotificationBridgeStub }));
-vi.mock('./auth/useCheckAuthOnNavigation', () => ({ useCheckAuthOnNavigation: checkAuthOnNavigation }));
+vi.mock('./auth/useCheckAuthOnNavigation', () => ({
+  useCheckAuthOnNavigation: checkAuthOnNavigation,
+  CheckAuthOnNavigation: () => <div data-testid="check-auth-on-navigation" />,
+}));
 vi.mock('./theme', () => ({ useThemeMode: () => ({ theme: { paletteMode: 'dark' } }) }));
 
 describe('App', () => {
@@ -112,7 +115,9 @@ describe('App', () => {
     expect(adminProps.dataProvider).toBe(dataProviderStub);
     expect(adminProps.authProvider).toBe(authProviderStub);
     expect(adminProps.notification).toBe(NotificationBridgeStub);
-    expect(checkAuthOnNavigation).toHaveBeenCalled();
+    // Its own component: a location hook in App would re-render the whole admin tree on every move.
+    expect(screen.getByTestId('check-auth-on-navigation')).toBeInTheDocument();
+    expect(checkAuthOnNavigation).not.toHaveBeenCalled();
     expect(adminProps.disableTelemetry).toBe(true);
     expect(adminProps.loginPage).toBe(false);
     expect(adminProps.theme).toEqual({ paletteMode: 'dark' });

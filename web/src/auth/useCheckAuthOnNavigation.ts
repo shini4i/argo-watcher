@@ -18,3 +18,13 @@ export const useCheckAuthOnNavigation = () => {
     });
   }, [pathname]);
 };
+
+/**
+ * @description Renders nothing; runs `useCheckAuthOnNavigation`. Mount it beside
+ * the app rather than calling the hook in the app's root, so a location change
+ * re-renders only this component.
+ */
+export const CheckAuthOnNavigation = () => {
+  useCheckAuthOnNavigation();
+  return null;
+};

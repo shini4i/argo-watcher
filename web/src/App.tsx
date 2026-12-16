@@ -8,7 +8,7 @@ import { RecentTasksList } from './features/tasks/RecentTasksList';
 import { HistoryTasksList } from './features/tasks/HistoryTasksList';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { RaNotificationBridge } from './layout/components/RaNotificationBridge';
-import { useCheckAuthOnNavigation } from './auth/useCheckAuthOnNavigation';
+import { CheckAuthOnNavigation } from './auth/useCheckAuthOnNavigation';
 import { TaskShow } from './features/tasks/show/TaskShow';
 import { AppTokensPage } from './features/appTokens/AppTokensPage';
 import { useThemeMode } from './theme';
@@ -20,27 +20,29 @@ import { useThemeMode } from './theme';
  * only surfaced it as a misleading fallback when the provider was misconfigured.
  */
 export const App = () => {
-  useCheckAuthOnNavigation();
   const { theme } = useThemeMode();
 
   return (
-    <Admin
-      layout={AppLayout}
-      dataProvider={dataProvider}
-      queryClient={queryClient}
-      authProvider={authProvider}
-      notification={RaNotificationBridge}
-      loginPage={false}
-      disableTelemetry
-      theme={theme}
-    >
-      <Resource name="tasks" options={{ label: 'Recent Tasks' }} list={RecentTasksList} />
-      <CustomRoutes>
-        <Route path="/overview" element={<OverviewPage />} />
-        <Route path="/history" element={<HistoryTasksList />} />
-        <Route path="/task/:id" element={<TaskShow />} />
-        <Route path="/app-tokens" element={<AppTokensPage />} />
-      </CustomRoutes>
-    </Admin>
+    <>
+      <CheckAuthOnNavigation />
+      <Admin
+        layout={AppLayout}
+        dataProvider={dataProvider}
+        queryClient={queryClient}
+        authProvider={authProvider}
+        notification={RaNotificationBridge}
+        loginPage={false}
+        disableTelemetry
+        theme={theme}
+      >
+        <Resource name="tasks" options={{ label: 'Recent Tasks' }} list={RecentTasksList} />
+        <CustomRoutes>
+          <Route path="/overview" element={<OverviewPage />} />
+          <Route path="/history" element={<HistoryTasksList />} />
+          <Route path="/task/:id" element={<TaskShow />} />
+          <Route path="/app-tokens" element={<AppTokensPage />} />
+        </CustomRoutes>
+      </Admin>
+    </>
   );
 };
