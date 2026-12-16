@@ -290,4 +290,20 @@ describe('RecentTasksToolbar on the real Recent page', () => {
       timeout: 2000,
     });
   });
+
+  it('keeps a trailing space while the reader pauses between words', async () => {
+    const { lastFilter } = await renderToolbar('/tasks');
+
+    fireEvent.click(await screen.findByLabelText('Open search'));
+    const input = await screen.findByLabelText('Search tasks');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'hello ' } });
+    await waitFor(() => expect(lastFilter()).toMatchObject({ search: 'hello' }), { timeout: 2000 });
+
+    expect(input).toHaveValue('hello ');
+
+    // Dropping the chip still empties the box: that change came from outside it.
+    fireEvent.click(screen.getByRole('button', { name: /Remove filter search/ }));
+    await waitFor(() => expect(input).toHaveValue(''));
+  });
 });

@@ -43,7 +43,7 @@ export const stringifySearch = (search: Record<string, unknown>): string => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(search)) {
     if (value !== undefined && value !== null) {
-      params.set(key, String(value));
+      params.set(key, String(value as string | number));
     }
   }
   const query = params.toString();

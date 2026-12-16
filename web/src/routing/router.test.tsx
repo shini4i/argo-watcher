@@ -65,7 +65,7 @@ describe('app routes', () => {
 
     expect(await screen.findByText('recent page')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/tasks');
-    expect(router.history.length).toBe(1);
+    expect(router.history).toHaveLength(1);
   });
 
   it('keeps the filters of a shared link as they were written', async () => {
