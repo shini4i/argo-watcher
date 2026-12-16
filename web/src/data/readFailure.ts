@@ -31,7 +31,7 @@ const serverStatus = (body: unknown): string | undefined => {
   return typeof status === 'string' ? status : undefined;
 };
 
-/** @param error - anything thrown by the data provider. */
+/** @param error - anything a read throws. */
 export const describeReadFailure = (error: unknown): ReadFailure => {
   const { message, status, details } = normalizeError(error);
 

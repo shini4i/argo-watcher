@@ -2,9 +2,7 @@ import { useEffect } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { Location } from 'react-router-dom';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { ListContextProvider } from 'react-admin';
-import type { ListControllerResult } from 'react-admin';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { blockStorageAccess } from '../../test/blockStorage';
 import { useFilterState, type FilterStateSchema } from './useFilterState';
 
@@ -38,8 +36,6 @@ const defaults: HistoryFilters = { app: '', start: null, end: null };
 
 interface HarnessOptions {
   initialEntry?: string;
-  setFilters?: ReturnType<typeof vi.fn>;
-  filterValues?: Record<string, unknown>;
 }
 
 let lastLocation: Location | undefined;
@@ -52,17 +48,11 @@ const LocationProbe = () => {
   return null;
 };
 
-const wrapperFactory = ({ initialEntry = '/', setFilters, filterValues = {} }: HarnessOptions) => {
-  const ctx = {
-    data: [],
-    filterValues,
-    setFilters: setFilters ?? vi.fn(),
-  } as unknown as ListControllerResult;
-
+const wrapperFactory = ({ initialEntry = '/' }: HarnessOptions) => {
   const Wrapper = ({ children }: { children: React.ReactNode }) => (
     <MemoryRouter initialEntries={[initialEntry]}>
       <LocationProbe />
-      <ListContextProvider value={ctx}>{children}</ListContextProvider>
+      {children}
     </MemoryRouter>
   );
   Wrapper.displayName = 'TestWrapper';
@@ -79,37 +69,15 @@ describe('useFilterState', () => {
     localStorage.clear();
   });
 
-  it('reads URL params on mount and projects them into filterValues', () => {
-    const setFilters = vi.fn();
-    const wrapper = wrapperFactory({
-      initialEntry: '/?startDate=1700000000&endDate=1700100000&app=demo',
-      setFilters,
-    });
+  it('reads URL params on mount and projects them into the filter', () => {
+    const wrapper = wrapperFactory({ initialEntry: '/?startDate=1700000000&endDate=1700100000&app=demo' });
 
     const { result } = renderHook(() => useFilterState({ storageKey: 'history', schema, defaults }), {
       wrapper,
     });
 
     expect(result.current.values).toEqual({ app: 'demo', start: 1700000000, end: 1700100000 });
-    expect(setFilters).toHaveBeenCalledWith(
-      { app: 'demo', start: 1700000000, end: 1700100000 },
-      {},
-      false,
-    );
-  });
-
-  // A filter write resets the page, so Back to an unchanged list must not write.
-  it('does not rewrite filterValues on mount when they already match', () => {
-    const setFilters = vi.fn();
-    const wrapper = wrapperFactory({
-      initialEntry: '/?app=demo',
-      setFilters,
-      filterValues: { app: 'demo' },
-    });
-
-    renderHook(() => useFilterState({ storageKey: 'history', schema, defaults }), { wrapper });
-
-    expect(setFilters).not.toHaveBeenCalled();
+    expect(result.current.filter).toEqual({ app: 'demo', start: 1700000000, end: 1700100000 });
   });
 
   it('falls back to localStorage when URL is empty', () => {
@@ -127,8 +95,7 @@ describe('useFilterState', () => {
   });
 
   it('tracks dirty state after setValue and clears it on apply', () => {
-    const setFilters = vi.fn();
-    const wrapper = wrapperFactory({ setFilters });
+    const wrapper = wrapperFactory({});
 
     const { result } = renderHook(() => useFilterState({ storageKey: 'history', schema, defaults }), {
       wrapper,
@@ -143,9 +110,8 @@ describe('useFilterState', () => {
     expect(result.current.applied.app).toBe('demo');
   });
 
-  it('writes URL params, localStorage, and filterValues on apply', () => {
-    const setFilters = vi.fn();
-    const wrapper = wrapperFactory({ setFilters });
+  it('writes URL params, localStorage, and the filter on apply', () => {
+    const wrapper = wrapperFactory({});
 
     const { result } = renderHook(() => useFilterState({ storageKey: 'history', schema, defaults }), {
       wrapper,
@@ -156,11 +122,7 @@ describe('useFilterState', () => {
     );
     act(() => result.current.apply());
 
-    expect(setFilters).toHaveBeenLastCalledWith(
-      { app: 'demo', start: 1700000000, end: 1700100000 },
-      {},
-      false,
-    );
+    expect(result.current.filter).toEqual({ app: 'demo', start: 1700000000, end: 1700100000 });
     expect(localStorage.getItem('history.app')).toBe('demo');
     expect(localStorage.getItem('history.start')).toBe('1700000000');
     expect(localStorage.getItem('history.end')).toBe('1700100000');
@@ -176,8 +138,7 @@ describe('useFilterState', () => {
   it('falls back to defaults and still applies when storage is blocked', () => {
     const restore = blockStorageAccess();
     try {
-      const setFilters = vi.fn();
-      const wrapper = wrapperFactory({ setFilters });
+      const wrapper = wrapperFactory({});
 
       const { result } = renderHook(
         () => useFilterState({ storageKey: 'history', schema, defaults }),
@@ -188,9 +149,8 @@ describe('useFilterState', () => {
 
       act(() => result.current.apply({ app: 'demo', start: null, end: null }));
 
-      // The failed storage write must not abort the URL and filterValues
-      // mirroring that the list actually reads.
-      expect(setFilters).toHaveBeenLastCalledWith({ app: 'demo' }, {}, false);
+      // The failed storage write must not abort the URL write or the filter the list reads.
+      expect(result.current.filter).toEqual({ app: 'demo' });
       expect(new URLSearchParams(lastLocation?.search ?? '').get('app')).toBe('demo');
     } finally {
       restore();
@@ -287,5 +247,34 @@ describe('useFilterState', () => {
 
     expect(localStorage.getItem('recent.app')).toBe('demo');
     expect(localStorage.getItem('recent.query')).toBeNull();
+  });
+
+  // The signed-in address arrives after mount, so a Mine scope taken from the
+  // URL has to start filtering by it without another apply.
+  it('re-projects the filter when the schema changes', () => {
+    interface ScopeFilters {
+      scope: string;
+    }
+    const scopeSchema = (email: string): FilterStateSchema<ScopeFilters> => ({
+      scope: {
+        fromUrl: raw => raw ?? 'everyone',
+        toUrl: value => (value === 'mine' ? 'mine' : null),
+        filterKey: 'author',
+        toFilter: value => (value === 'mine' && email ? email : undefined),
+      },
+    });
+    const scopeDefaults: ScopeFilters = { scope: 'everyone' };
+    const wrapper = wrapperFactory({ initialEntry: '/?scope=mine' });
+
+    const { result, rerender } = renderHook(
+      ({ email }: { email: string }) =>
+        useFilterState({ storageKey: 'recent', schema: scopeSchema(email), defaults: scopeDefaults }),
+      { wrapper, initialProps: { email: '' } },
+    );
+    expect(result.current.filter).toEqual({});
+
+    rerender({ email: 'me@example.com' });
+
+    expect(result.current.filter).toEqual({ author: 'me@example.com' });
   });
 });

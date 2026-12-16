@@ -2,26 +2,18 @@ import { useEffect } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Location } from 'react-router-dom';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { ListContextProvider } from 'react-admin';
-import type { ListControllerResult } from 'react-admin';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { Task } from '../../../data/types';
 import { blockStorageAccess } from '../../../test/blockStorage';
-import { RecentTasksToolbar } from './RecentTasksToolbar';
+import { RecentTasksToolbar, useRecentTaskFilters } from './RecentTasksToolbar';
 
-// useRefresh needs a QueryClientProvider ancestor; stub just that hook so the
-// toolbar can render against a bare ListContextProvider. Its invalidate-and-
-// refetch semantics — what makes the status counts reload with the list — come
-// from ra-core/react-query and are out of reach at this level.
+// The refresh invalidates the task-list queries; that it reloads the table and
+// the status counts together is pinned in useTaskList.test and the e2e suite.
 const refreshMock = vi.fn();
-// useIdentity is stubbed for the same reason, and lets a test choose between
-// the signed-in and anonymous shape of the toolbar.
+// useIdentity is stubbed so a test can choose between the signed-in and
+// anonymous shape of the toolbar.
 const identityMock = vi.fn<() => { identity?: { id: string; email?: string }; isPending: boolean }>();
 
-vi.mock('react-admin', async importOriginal => ({
-  ...(await importOriginal<typeof import('react-admin')>()),
-  useRefresh: () => refreshMock,
-}));
+vi.mock('../useTaskList', () => ({ useRefreshTaskLists: () => refreshMock }));
 vi.mock('../../../auth/useSession', () => ({ useIdentity: () => identityMock() }));
 
 // Only the normalizer is still reached from here: the toolbar renders no
@@ -84,14 +76,8 @@ vi.mock('./TaskListContext', () => ({
     resume: () => {},
     setInterval: () => {},
     markRefetched: () => {},
-    registerClearAll: () => () => {},
-    clearAll: () => {},
   }),
 }));
-
-const sampleTasks: Task[] = [
-  { id: '1', created: 1, updated: 2, app: 'alpha', author: 'alice', project: 'proj', images: [] },
-];
 
 let capturedLocation: Location | undefined;
 
@@ -103,31 +89,27 @@ const LocationObserver = () => {
   return null;
 };
 
-// A filter left over from an earlier visit, which the toolbar must rewrite without.
-const STALE_AUTHOR = { author: 'stale@example.com' };
+/** Renders the toolbar under its own filter hook, printing the filter the list would read under. */
+const Harness = () => {
+  const filters = useRecentTaskFilters('recentTasks');
+  return (
+    <>
+      <RecentTasksToolbar filters={filters} />
+      <output data-testid="filter" data-filter={JSON.stringify(filters.filter)} />
+    </>
+  );
+};
 
-const renderToolbar = (initialEntry: string, filterValues: Record<string, unknown> = {}) => {
-  const setFilters = vi.fn();
-  const refetch = vi.fn();
-
-  const contextValue = {
-    data: sampleTasks,
-    filterValues,
-    setFilters,
-    refetch,
-  } as unknown as ListControllerResult<Task>;
-
-  const result = render(
+const renderToolbar = (initialEntry: string) =>
+  render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <LocationObserver />
-      <ListContextProvider value={contextValue}>
-        <RecentTasksToolbar />
-      </ListContextProvider>
+      <Harness />
     </MemoryRouter>,
   );
 
-  return { setFilters, ...result };
-};
+const listFilter = (): Record<string, unknown> =>
+  JSON.parse(screen.getByTestId('filter').dataset.filter ?? '');
 
 describe('RecentTasksToolbar', () => {
   beforeEach(() => {
@@ -143,9 +125,9 @@ describe('RecentTasksToolbar', () => {
   // The URL is the only way in now that the picker is gone: the overview links
   // to `/?app=<name>`, so hydration is the whole contract.
   it('hydrates the application filter from URL on mount', async () => {
-    const { setFilters } = renderToolbar('/tasks?app=alpha');
+    renderToolbar('/tasks?app=alpha');
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({ app: 'alpha' }, {}, false);
+      expect(listFilter()).toEqual({ app: 'alpha' });
     });
     expect(screen.getByText('alpha')).toBeInTheDocument();
   });
@@ -158,15 +140,14 @@ describe('RecentTasksToolbar', () => {
   });
 
   it('removes the app param while preserving other params when the chip is cleared', async () => {
-    const { setFilters } = renderToolbar('/tasks?page=3&perPage=50&app=beta');
+    renderToolbar('/tasks?page=3&perPage=50&app=beta');
 
     await waitFor(() => expect(screen.getByText('beta')).toBeInTheDocument());
 
-    setFilters.mockReset();
     fireEvent.click(screen.getByRole('button', { name: /remove filter app beta/i }));
 
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({}, {}, false);
+      expect(listFilter()).toEqual({});
     });
     const params = new URLSearchParams(capturedLocation?.search ?? '');
     expect(params.get('page')).toBe('3');
@@ -174,70 +155,65 @@ describe('RecentTasksToolbar', () => {
     expect(params.has('app')).toBe(false);
   });
 
-  it('delegates manual refresh to react-admin useRefresh', () => {
+  it('refreshes every task list on a manual refresh', () => {
     renderToolbar('/');
     fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
     expect(refreshMock).toHaveBeenCalledTimes(1);
   });
 
-  it('writes filterValues.status when a status tab is selected', async () => {
-    const { setFilters } = renderToolbar('/tasks');
-    setFilters.mockReset();
+  it('filters by status when a status tab is selected', async () => {
+    renderToolbar('/tasks');
     fireEvent.click(screen.getByRole('button', { name: 'failed' }));
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({ status: 'failed' }, {}, false);
+      expect(listFilter()).toEqual({ status: 'failed' });
     });
   });
 
-  it('removes filterValues.status when "all" is selected', async () => {
-    const { setFilters } = renderToolbar('/tasks?status=failed');
-    setFilters.mockReset();
+  it('drops the status filter when "all" is selected', async () => {
+    renderToolbar('/tasks?status=failed');
     fireEvent.click(screen.getByRole('button', { name: 'all' }));
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({}, {}, false);
+      expect(listFilter()).toEqual({});
     });
   });
 
-  it('hydrates the search term from the URL into filterValues', async () => {
-    const { setFilters } = renderToolbar('/tasks?search=checkout');
+  it('hydrates the search term from the URL into the filter', async () => {
+    renderToolbar('/tasks?search=checkout');
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({ search: 'checkout' }, {}, false);
+      expect(listFilter()).toEqual({ search: 'checkout' });
     });
   });
 
   it('renders the search term as a removable chip and clears it on remove', async () => {
-    const { setFilters } = renderToolbar('/tasks?search=checkout');
+    renderToolbar('/tasks?search=checkout');
 
     const removeButton = screen.getByRole('button', { name: /remove filter search checkout/i });
     expect(screen.getByText(/search:/i)).toBeInTheDocument();
     expect(screen.getByText('checkout')).toBeInTheDocument();
 
-    setFilters.mockReset();
     fireEvent.click(removeButton);
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({}, {}, false);
+      expect(listFilter()).toEqual({});
     });
     expect(capturedLocation?.search).not.toContain('search=');
   });
 
-  it('typing in the search box commits the term to filterValues', async () => {
-    const { setFilters } = renderToolbar('/tasks');
-    setFilters.mockReset();
+  it('typing in the search box commits the term to the filter', async () => {
+    renderToolbar('/tasks');
 
     fireEvent.change(screen.getByTestId('search-input'), { target: { value: 'v1.2.3' } });
 
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({ search: 'v1.2.3' }, {}, false);
+      expect(listFilter()).toEqual({ search: 'v1.2.3' });
     });
   });
 
   it('clears the search term when "Clear all" is clicked', async () => {
-    const { setFilters } = renderToolbar('/tasks?app=alpha&search=alpha');
-    setFilters.mockReset();
+    renderToolbar('/tasks?app=alpha&search=alpha');
 
     fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({}, {}, false);
+      expect(listFilter()).toEqual({});
     });
   });
 });
@@ -252,26 +228,19 @@ describe('RecentTasksToolbar scope', () => {
   });
 
   it('defaults a signed-in user to every deployment', async () => {
-    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
+    renderToolbar('/tasks');
 
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(setFilters).toHaveBeenCalled());
-    for (const call of setFilters.mock.calls) {
-      expect(call[0]).not.toHaveProperty('author');
-    }
+    expect(listFilter()).not.toHaveProperty('author');
   });
 
   it('restores a stored "mine" choice on the next visit', async () => {
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { setFilters } = renderToolbar('/tasks');
+    renderToolbar('/tasks');
 
     expect(screen.getByRole('tab', { name: /Mine/ })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith(
-        expect.objectContaining({ author: 'jane.doe@example.com' }),
-        {},
-        false,
-      );
+      expect(listFilter()).toEqual(expect.objectContaining({ author: 'jane.doe@example.com' }));
     });
   });
 
@@ -280,7 +249,7 @@ describe('RecentTasksToolbar scope', () => {
   it('defaults to Everyone and still switches when storage is blocked', async () => {
     const restore = blockStorageAccess();
     try {
-      const { setFilters } = renderToolbar('/tasks');
+      renderToolbar('/tasks');
 
       expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute(
         'aria-selected',
@@ -290,11 +259,7 @@ describe('RecentTasksToolbar scope', () => {
       fireEvent.click(screen.getByRole('tab', { name: /Mine/ }));
 
       await waitFor(() =>
-        expect(setFilters).toHaveBeenLastCalledWith(
-          expect.objectContaining({ author: 'jane.doe@example.com' }),
-          {},
-          false,
-        ),
+        expect(listFilter()).toEqual(expect.objectContaining({ author: 'jane.doe@example.com' })),
       );
     } finally {
       restore();
@@ -305,13 +270,10 @@ describe('RecentTasksToolbar scope', () => {
   // so it must leave the reader's own Mine standing for next time.
   it('lets a link ask for Everyone without erasing a stored "mine"', async () => {
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { setFilters } = renderToolbar('/tasks?scope=everyone', STALE_AUTHOR);
+    renderToolbar('/tasks?scope=everyone');
 
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(setFilters).toHaveBeenCalled());
-    for (const call of setFilters.mock.calls) {
-      expect(call[0]).not.toHaveProperty('author');
-    }
+    expect(listFilter()).not.toHaveProperty('author');
     expect(localStorage.getItem('recentTasks.scopeChoice')).toBe('mine');
   });
 
@@ -319,13 +281,10 @@ describe('RecentTasksToolbar scope', () => {
   // it, so that key is not evidence of a choice and must not win the default.
   it('ignores a scope left behind by an earlier release', async () => {
     localStorage.setItem('recentTasks.scope', 'mine');
-    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
+    renderToolbar('/tasks');
 
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(setFilters).toHaveBeenCalled());
-    for (const call of setFilters.mock.calls) {
-      expect(call[0]).not.toHaveProperty('author');
-    }
+    expect(listFilter()).not.toHaveProperty('author');
   });
 
   // Persisting the default would make it a "choice", which is what stopped the
@@ -343,8 +302,7 @@ describe('RecentTasksToolbar scope', () => {
   // A scope from a link is not a choice, so an apply the reader made for an
   // unrelated reason must not turn it into their remembered one.
   it('leaves a link-derived scope unwritten when another filter is applied', async () => {
-    const { setFilters } = renderToolbar('/tasks?scope=mine');
-    await waitFor(() => expect(setFilters).toHaveBeenCalled());
+    renderToolbar('/tasks?scope=mine');
 
     fireEvent.click(screen.getByRole('button', { name: 'failed' }));
 
@@ -352,31 +310,28 @@ describe('RecentTasksToolbar scope', () => {
     expect(localStorage.getItem('recentTasks.scopeChoice')).toBeNull();
     expect(localStorage.getItem('recentTasks.app')).toBeNull();
     // The link still scopes the visit it was opened in.
-    expect(setFilters.mock.calls.at(-1)![0]).toHaveProperty('author');
+    expect(listFilter()).toHaveProperty('author');
   });
 
   it('erases the remembered choice when everything is cleared', async () => {
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { setFilters } = renderToolbar('/tasks?app=alpha');
+    renderToolbar('/tasks?app=alpha');
     await screen.findByText(/jane\.doe@example\.com/);
 
     fireEvent.click(screen.getByRole('button', { name: /clear all/i }));
 
     await waitFor(() => expect(localStorage.getItem('recentTasks.scopeChoice')).toBeNull());
-    expect(setFilters.mock.calls.at(-1)![0]).toEqual({});
+    expect(listFilter()).toEqual({});
     expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute('aria-selected', 'true');
     expect(capturedLocation?.search).not.toContain('scope=');
   });
 
   it('hides the scope control and stays global in anonymous mode', async () => {
     identityMock.mockReturnValue({ identity: undefined, isPending: false });
-    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
+    renderToolbar('/tasks');
 
     expect(screen.queryByRole('tablist', { name: 'Deployment scope' })).toBeNull();
-    await waitFor(() => expect(setFilters).toHaveBeenCalled());
-    for (const call of setFilters.mock.calls) {
-      expect(call[0]).not.toHaveProperty('author');
-    }
+    expect(listFilter()).not.toHaveProperty('author');
   });
 
   // An OIDC deployment switched to anonymous, or the gap between sign-out and
@@ -384,24 +339,20 @@ describe('RecentTasksToolbar scope', () => {
   it('ignores a remembered "mine" when there is no identity', async () => {
     identityMock.mockReturnValue({ identity: undefined, isPending: false });
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { setFilters } = renderToolbar('/tasks', STALE_AUTHOR);
+    renderToolbar('/tasks');
 
     expect(screen.queryByRole('tablist', { name: 'Deployment scope' })).toBeNull();
     expect(screen.queryByText(/Remove filter author/i)).toBeNull();
-    await waitFor(() => expect(setFilters).toHaveBeenCalled());
-    for (const call of setFilters.mock.calls) {
-      expect(call[0]).not.toHaveProperty('author');
-    }
+    expect(listFilter()).not.toHaveProperty('author');
   });
 
   it('drops the author filter when the user switches back to Everyone', async () => {
-    const { setFilters } = renderToolbar('/tasks?scope=mine', { author: 'jane.doe@example.com' });
+    renderToolbar('/tasks?scope=mine');
 
     fireEvent.click(screen.getByRole('tab', { name: /Everyone/ }));
 
     await waitFor(() => {
-      const last = setFilters.mock.calls.at(-1)![0] as Record<string, unknown>;
-      expect(last).not.toHaveProperty('author');
+      expect(listFilter()).not.toHaveProperty('author');
     });
   });
 
@@ -428,26 +379,24 @@ describe('RecentTasksToolbar scope', () => {
 
   it('shows the active scope as a removable chip', async () => {
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { setFilters } = renderToolbar('/tasks?scope=mine');
+    renderToolbar('/tasks?scope=mine');
 
     const chip = await screen.findByText(/jane\.doe@example\.com/);
     expect(chip).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Remove filter author/i }));
     await waitFor(() => {
-      const last = setFilters.mock.calls.at(-1)![0] as Record<string, unknown>;
-      expect(last).not.toHaveProperty('author');
+      expect(listFilter()).not.toHaveProperty('author');
     });
     // Removing the chip is a scope decision, so it must be remembered as one.
     expect(localStorage.getItem('recentTasks.scopeChoice')).toBeNull();
   });
 
   it('scopes to the author without touching the search term', async () => {
-    const { setFilters } = renderToolbar('/tasks?scope=mine&search=checkout');
+    renderToolbar('/tasks?scope=mine&search=checkout');
 
     await waitFor(() => {
-      const merged = setFilters.mock.calls.map(call => call[0] as Record<string, unknown>);
-      expect(merged.some(f => f.search === 'checkout')).toBe(true);
+      expect(listFilter()).toEqual({ search: 'checkout', author: 'jane.doe@example.com' });
     });
   });
 });
@@ -462,54 +411,48 @@ describe('RecentTasksToolbar keyboard shortcuts', () => {
   });
 
   it('selects the All tab with "a"', async () => {
-    const { setFilters } = renderToolbar('/tasks?status=failed');
-    setFilters.mockReset();
+    renderToolbar('/tasks?status=failed');
 
     fireEvent.keyDown(document, { key: 'a' });
 
     await waitFor(() => {
-      const last = setFilters.mock.calls.at(-1)![0] as Record<string, unknown>;
-      expect(last).not.toHaveProperty('status');
+      expect(listFilter()).not.toHaveProperty('status');
     });
   });
 
   it('selects the In progress tab with "i"', async () => {
-    const { setFilters } = renderToolbar('/tasks');
+    renderToolbar('/tasks');
 
     fireEvent.keyDown(document, { key: 'i' });
 
     await waitFor(() => {
-      const last = setFilters.mock.calls.at(-1)![0] as Record<string, unknown>;
-      expect(last.status).toBe('in progress');
+      expect(listFilter().status).toBe('in progress');
     });
   });
 
   // "a" and "i" select outright; only "f" toggles, so there is always one key
   // that returns to the unfiltered list.
   it('does not toggle "i" back off on a second press', async () => {
-    const { setFilters } = renderToolbar('/tasks?status=in+progress');
+    renderToolbar('/tasks?status=in+progress');
 
     fireEvent.keyDown(document, { key: 'i' });
 
     await waitFor(() => {
-      const last = setFilters.mock.calls.at(-1)![0] as Record<string, unknown>;
-      expect(last.status).toBe('in progress');
+      expect(listFilter().status).toBe('in progress');
     });
   });
 
   it('toggles the Failed tab with "f"', async () => {
-    const { setFilters } = renderToolbar('/tasks');
+    renderToolbar('/tasks');
 
     fireEvent.keyDown(document, { key: 'f' });
     await waitFor(() => {
-      const last = setFilters.mock.calls.at(-1)![0] as Record<string, unknown>;
-      expect(last.status).toBe('failed');
+      expect(listFilter().status).toBe('failed');
     });
 
     fireEvent.keyDown(document, { key: 'f' });
     await waitFor(() => {
-      const last = setFilters.mock.calls.at(-1)![0] as Record<string, unknown>;
-      expect(last).not.toHaveProperty('status');
+      expect(listFilter()).not.toHaveProperty('status');
     });
   });
 
@@ -528,22 +471,24 @@ describe('RecentTasksToolbar keyboard shortcuts', () => {
   });
 
   it('leaves a key alone while an input is focused', async () => {
-    const { setFilters } = renderToolbar('/tasks');
+    renderToolbar('/tasks');
     const input = screen.getByTestId('search-input');
     input.focus();
 
-    const callsBefore = setFilters.mock.calls.length;
+    const searchBefore = capturedLocation?.search;
     fireEvent.keyDown(input, { key: 'f' });
 
-    expect(setFilters.mock.calls).toHaveLength(callsBefore);
+    expect(listFilter()).toEqual({});
+    expect(capturedLocation?.search).toBe(searchBefore);
   });
 
   it('leaves a key alone when a modifier is held', async () => {
-    const { setFilters } = renderToolbar('/tasks');
+    renderToolbar('/tasks');
 
-    const callsBefore = setFilters.mock.calls.length;
+    const searchBefore = capturedLocation?.search;
     fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
 
-    expect(setFilters.mock.calls).toHaveLength(callsBefore);
+    expect(listFilter()).toEqual({});
+    expect(capturedLocation?.search).toBe(searchBefore);
   });
 });

@@ -1,16 +1,18 @@
-import { Children, isValidElement, useCallback, useEffect } from 'react';
-import { Box, Button, Link, Typography } from '@mui/material';
+import { useCallback, useEffect, type ReactNode } from 'react';
+import {
+  Box,
+  Button,
+  Link,
+  Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
 import { type SxProps, type Theme } from '@mui/material/styles';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import {
-  Datagrid,
-  DatagridBody,
-  DatagridRow,
-  type DatagridRowProps,
-  FunctionField,
-  useListContext,
-  useRecordContext,
-} from 'react-admin';
 import { Link as RouterLink } from 'react-router-dom';
 import type { Task } from '../../../data/types';
 import { tokens } from '../../../theme/tokens';
@@ -29,14 +31,54 @@ import { isFailedStatus, isRunningStatus, statusExplainsItself } from '../utils/
 /** Widest the author text may grow, in px, before the address is ellipsised. */
 export const AUTHOR_MAX_WIDTH = 200;
 
+/** Placeholder rows shown until the first page lands. */
+const SKELETON_ROWS = 5;
+
+interface Column {
+  readonly label: string;
+  /** Class shared by the header and body cells; the table's sx sizes it. */
+  readonly className: string;
+  readonly render: (task: Task) => ReactNode;
+}
+
+const COLUMNS: readonly Column[] = [
+  {
+    label: 'Application',
+    className: 'cell-app',
+    render: task => <AppCell app={task.app} isRollback={task.is_rollback} />,
+  },
+  { label: 'Project', className: 'cell-project', render: task => <ProjectCell project={task.project} /> },
+  { label: 'Author', className: 'cell-author', render: task => <AuthorCell author={task.author} /> },
+  { label: 'Status', className: 'cell-status', render: task => <StatusPill status={task.status} /> },
+  { label: 'Created', className: 'cell-created', render: task => <TimeCell ts={task.created} mode="date" /> },
+  {
+    label: 'Updated',
+    className: 'cell-updated',
+    render: task => <TimeCell ts={task.updated ?? task.created} mode="relative" />,
+  },
+  { label: 'Duration', className: 'cell-duration', render: task => <DurationField record={task} /> },
+  { label: 'Images', className: 'cell-images', render: task => <ImagesCell images={task.images} /> },
+  { label: 'Details', className: 'cell-view', render: task => <ViewButton id={task.id} /> },
+];
+
+interface TaskTableProps {
+  /** Rows to show; ignored while `isPending`. */
+  readonly tasks: readonly Task[] | undefined;
+  /** True until the first page lands: placeholder rows stand in for the data. */
+  readonly isPending: boolean;
+  /** Whether a filter is active, which decides the empty state's wording. */
+  readonly hasFilters: boolean;
+  /** Clears every filter; offered when a filtered list comes back empty. */
+  readonly onClearFilters: () => void;
+}
+
 /**
  * @description The task table, shared by the recent and history views. The View
  * button is the only way into a task, and a row carrying a status reason is
- * followed by an always-open panel showing it. The wrapping div emits
- * `pause('hover')` so the toolbar's countdown freezes while the cursor is over
- * the table body.
+ * followed by an always-open panel showing it. Hovering the table pauses the
+ * toolbar's auto-refresh countdown.
  */
-export const TasksDatagrid = () => {
+export const TaskTable = ({ tasks, isPending, hasFilters, onClearFilters }: TaskTableProps) => {
   const { pause, resume } = useTaskListContext();
   const handleEnter = useCallback(() => pause('hover'), [pause]);
   const handleLeave = useCallback(() => resume('hover'), [resume]);
@@ -45,115 +87,67 @@ export const TasksDatagrid = () => {
   // cursor is still over the table (e.g. filter change or page leave mid-hover).
   useEffect(() => () => resume('hover'), [resume]);
 
+  if (!isPending && (tasks?.length ?? 0) === 0) {
+    return <FilteredEmptyState hasFilters={hasFilters} onClearFilters={onClearFilters} />;
+  }
+
   return (
     <Box onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
-    <Datagrid
-      rowClick={false}
-      bulkActionButtons={false}
-      body={<DatagridBody row={<TaskRow />} />}
-      rowSx={taskRowSx}
-      empty={<FilteredEmptyState />}
-      sx={datagridSx}
-    >
-      <FunctionField
-        source="app"
-        label="Application"
-        sortable={false}
-        cellClassName="cell-app"
-        headerClassName="cell-app"
-        render={(record: Task) => <AppCell app={record.app} isRollback={record.is_rollback} />}
-      />
-      <FunctionField
-        source="project"
-        label="Project"
-        sortable={false}
-        cellClassName="cell-project"
-        headerClassName="cell-project"
-        render={(record: Task) => <ProjectCell project={record.project} />}
-      />
-      <FunctionField
-        source="author"
-        label="Author"
-        sortable={false}
-        cellClassName="cell-author"
-        headerClassName="cell-author"
-        render={(record: Task) => <AuthorCell author={record.author} />}
-      />
-      <FunctionField
-        source="status"
-        label="Status"
-        sortable={false}
-        cellClassName="cell-status"
-        headerClassName="cell-status"
-        render={(record: Task) => <StatusPill status={record.status} />}
-      />
-      <FunctionField
-        source="created"
-        label="Created"
-        sortable={false}
-        cellClassName="cell-created"
-        headerClassName="cell-created"
-        render={(record: Task) => <TimeCell ts={record.created} mode="date" />}
-      />
-      <FunctionField
-        source="updated"
-        label="Updated"
-        sortable={false}
-        cellClassName="cell-updated"
-        headerClassName="cell-updated"
-        render={(record: Task) => <TimeCell ts={record.updated ?? record.created} mode="relative" />}
-      />
-      <FunctionField
-        source="duration"
-        label="Duration"
-        sortable={false}
-        cellClassName="cell-duration"
-        headerClassName="cell-duration"
-        render={(record: Task) => <DurationField record={record} />}
-      />
-      <FunctionField
-        source="images"
-        label="Images"
-        sortable={false}
-        cellClassName="cell-images"
-        headerClassName="cell-images"
-        render={(record: Task) => <ImagesCell images={record.images} />}
-      />
-      <FunctionField
-        label="Details"
-        sortable={false}
-        cellClassName="cell-view"
-        headerClassName="cell-view"
-        render={(record: Task) => <ViewButton id={record.id} />}
-      />
-    </Datagrid>
+      <Table size="small" sx={tableSx}>
+        <TableHead>
+          <TableRow>
+            {COLUMNS.map(column => (
+              <TableCell key={column.className} className={column.className}>
+                {column.label}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {isPending ? <SkeletonRows /> : tasks?.map(task => <TaskRow key={task.id} task={task} />)}
+        </TableBody>
+      </Table>
     </Box>
   );
 };
 
+const SkeletonRows = () => (
+  <>
+    {Array.from({ length: SKELETON_ROWS }, (_, row) => (
+      <TableRow key={row} className="task-row" sx={{ opacity: 1 / (row + 1) }}>
+        {COLUMNS.map(column => (
+          <TableCell key={column.className} className={column.className}>
+            <Skeleton variant="text" />
+          </TableCell>
+        ))}
+      </TableRow>
+    ))}
+  </>
+);
+
 /**
  * @description One task row plus, when the task carries a status reason, the
- * panel row beneath it. DatagridBody clones this per record inside a
- * RecordContextProvider, which is where the record comes from.
+ * panel row beneath it.
  */
-const TaskRow = (props: DatagridRowProps) => {
-  const record = useRecordContext<Task>();
+const TaskRow = ({ task }: { task: Task }) => {
   // A cancelled task's pill already names its only cause, so it earns no panel.
-  const summary = statusExplainsItself(record?.status)
-    ? null
-    : summariseFailure(record?.status_reason);
-  // The panel spans every data column; the grid renders no checkbox or expander.
-  const colSpan = Children.toArray(props.children).filter(isValidElement).length;
+  const summary = statusExplainsItself(task.status) ? null : summariseFailure(task.status_reason);
 
   return (
     <>
-      <DatagridRow {...props} />
-      {record && summary && (
+      <TableRow className="task-row" sx={taskRowSx(task)}>
+        {COLUMNS.map(column => (
+          <TableCell key={column.className} className={column.className}>
+            {column.render(task)}
+          </TableCell>
+        ))}
+      </TableRow>
+      {summary && (
         <TaskFailureRow
-          taskId={record.id}
+          taskId={task.id}
           summary={summary}
-          colSpan={colSpan}
-          tone={isFailedStatus(record.status) ? 'error' : 'neutral'}
+          colSpan={COLUMNS.length}
+          tone={isFailedStatus(task.status) ? 'error' : 'neutral'}
         />
       )}
     </>
@@ -161,44 +155,39 @@ const TaskRow = (props: DatagridRowProps) => {
 };
 
 /** Marks a row that needs attention with a 4px edge in its status colour. */
-// react-admin types rowSx with MUI's unparameterised SxProps, so the themed
-// callback is cast back at the boundary; it still receives the app theme.
-const taskRowSx = (record: Task): SxProps =>
-  ((theme: Theme) => {
-    const isDark = theme.palette.mode === 'dark';
-    // Cells carry no bottom rule of their own; the divider lives on the row's top
-    // edge, so a row and its reason panel read as one block.
-    const flushCells = { '& .MuiTableCell-root': { borderBottom: 'none' } };
+const taskRowSx = (task: Task): SxProps<Theme> => theme => {
+  const isDark = theme.palette.mode === 'dark';
+  // Cells carry no bottom rule of their own; the divider lives on the row's top
+  // edge, so a row and its reason panel read as one block.
+  const flushCells = { '& .MuiTableCell-root': { borderBottom: 'none' } };
 
-    if (isFailedStatus(record.status)) {
-      return {
-        ...flushCells,
-        borderLeft: `4px solid ${isDark ? tokens.statusFailedFgDark : tokens.statusFailedFg}`,
-        backgroundColor: isDark ? tokens.rowFailedBgDark : tokens.rowFailedBg,
-      };
-    }
-    if (isRunningStatus(record.status)) {
-      return {
-        ...flushCells,
-        borderLeft: `4px solid ${isDark ? tokens.statusRunningFgDark : tokens.statusRunningFg}`,
-        backgroundColor: isDark ? tokens.rowRunningBgDark : tokens.rowRunningBg,
-      };
-    }
-    return { ...flushCells, borderLeft: '4px solid transparent' };
-  }) as SxProps;
+  if (isFailedStatus(task.status)) {
+    return {
+      ...flushCells,
+      borderLeft: `4px solid ${isDark ? tokens.statusFailedFgDark : tokens.statusFailedFg}`,
+      backgroundColor: isDark ? tokens.rowFailedBgDark : tokens.rowFailedBg,
+    };
+  }
+  if (isRunningStatus(task.status)) {
+    return {
+      ...flushCells,
+      borderLeft: `4px solid ${isDark ? tokens.statusRunningFgDark : tokens.statusRunningFg}`,
+      backgroundColor: isDark ? tokens.rowRunningBgDark : tokens.rowRunningBg,
+    };
+  }
+  return { ...flushCells, borderLeft: '4px solid transparent' };
+};
 
-const datagridSx: SxProps<Theme> = theme => {
+const tableSx: SxProps<Theme> = theme => {
   const headerBg = theme.palette.mode === 'dark' ? tokens.surface2Dark : tokens.surface2;
   const rowHover = theme.palette.mode === 'dark' ? tokens.rowHoverDark : tokens.rowHoverLight;
 
   return {
     // Fixed, because the always-open reason panel spans every column and its
     // nowrap headline would otherwise set the table's width under auto layout.
-    '& .RaDatagrid-table': {
-      tableLayout: 'fixed',
-      width: '100%',
-    },
-    '& .RaDatagrid-headerCell': {
+    tableLayout: 'fixed',
+    width: '100%',
+    '& thead .MuiTableCell-root': {
       position: 'sticky',
       top: 0,
       zIndex: 1,
@@ -212,12 +201,13 @@ const datagridSx: SxProps<Theme> = theme => {
       // cannot carry, so it renders in fragments once the header sticks.
       borderBottom: 'none',
       boxShadow: `inset 0 -1px 0 ${theme.palette.divider}`,
+      '&:first-of-type': { borderTopLeftRadius: theme.shape.borderRadius },
+      '&:last-child': { borderTopRightRadius: theme.shape.borderRadius },
     },
-    // Scoped to the body — react-admin puts RaDatagrid-row on the header row too.
     // Each row draws the divider ABOVE itself, not below: a reason panel is not
-    // a .RaDatagrid-row, so no line falls between a row and its own panel, while
-    // the next task's own top border still closes the block off.
-    '& tbody .RaDatagrid-row': {
+    // a .task-row, so no line falls between a row and its own panel, while the
+    // next task's own top border still closes the block off.
+    '& tbody .task-row': {
       borderTop: `1px solid ${theme.palette.divider}`,
       transition: theme.transitions.create('background-color', {
         duration: theme.transitions.duration.shortest,
@@ -230,10 +220,6 @@ const datagridSx: SxProps<Theme> = theme => {
       '&:first-of-type': {
         borderTop: 'none',
       },
-    },
-    '& .RaDatagrid-cell': {
-      paddingTop: theme.spacing(1.25),
-      paddingBottom: theme.spacing(1.25),
     },
     // Definite widths, not min/max: a fixed layout ignores both.
     '& .cell-app': { width: 240 },
@@ -342,15 +328,16 @@ const ViewButton = ({ id }: { id: string }) => (
 );
 
 /**
- * @description The "Clear filters" CTA drains all three sinks (URL, storage,
- * filterValues) through the page's clearAll handler — react-admin's default
- * ListNoResults resets only filterValues, leaving the toolbar chips stuck.
+ * @description An empty page. Under a filter it offers "Clear filters", which
+ * resets the URL and storage along with the list.
  */
-const FilteredEmptyState = () => {
-  const { filterValues } = useListContext();
-  const { clearAll } = useTaskListContext();
-  const hasFilters = Object.keys(filterValues ?? {}).length > 0;
-
+const FilteredEmptyState = ({
+  hasFilters,
+  onClearFilters,
+}: {
+  hasFilters: boolean;
+  onClearFilters: () => void;
+}) => {
   if (!hasFilters) {
     return (
       <EmptyState
@@ -366,17 +353,15 @@ const FilteredEmptyState = () => {
       icon="filter"
       title="No tasks match the active filters"
       description="Adjust the filters above or clear them to see every task again."
-      cta={<EmptyStateCta label="Clear filters" onClick={clearAll} />}
+      cta={<EmptyStateCta label="Clear filters" onClick={onClearFilters} />}
     />
   );
 };
 
 export const __testing = {
   AuthorCell,
-  FilteredEmptyState,
   ProjectCell,
-  TaskRow,
   ViewButton,
-  datagridSx,
+  tableSx,
   taskRowSx,
 };

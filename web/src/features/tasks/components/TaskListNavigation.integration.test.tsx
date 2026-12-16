@@ -1,16 +1,24 @@
-import type { DataProvider, Store } from 'react-admin';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { AdminContext, memoryStore, testDataProvider } from 'react-admin';
-import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HistoryFilters } from './HistoryFilters';
-import { RecentTasksToolbar } from './RecentTasksToolbar';
-import { TaskListLayout } from './TaskListLayout';
+import { HistoryTasksList } from '../HistoryTasksList';
+import { RecentTasksList } from '../RecentTasksList';
+import { __testing } from '../useTaskList';
 
 const identity = vi.fn<() => { identity?: { id: string; email?: string }; isPending: boolean }>();
 vi.mock('../../../auth/useSession', () => ({ useIdentity: () => identity() }));
 
-type ListCall = { filter?: Record<string, unknown>; pagination?: { page: number; perPage: number } };
+type ListCall = { filter?: Record<string, unknown>; page: number; perPage: number };
+
+const fetchTasks = vi.fn((_query: ListCall) => Promise.resolve({ data: [] as unknown[], total: 0 }));
+vi.mock('../../../data/tasks', () => ({
+  fetchTasks: (query: ListCall) => fetchTasks(query),
+}));
+vi.mock('../../../shared/providers/NotificationProvider', () => ({ useNotify: () => vi.fn() }));
+
+/** Page size of the status-count query, which is not the list's own read. */
+const COUNT_PAGE_SIZE = 1000;
 
 /** Stands in for TaskShow's Back button, which steps back through history. */
 const TaskStub = () => {
@@ -28,77 +36,67 @@ const LocationProbe = () => {
   return <div data-testid="location">{location.search}</div>;
 };
 
-const RECENT_KEY = 'navRecent';
-const HISTORY_KEY = 'historyTasks';
-
 /**
- * @description Mounts a task list and a task page on one router and one
- * react-admin store, so a test can walk list → VIEW → Back the way a reader
- * does, and see what the store keeps between visits.
+ * @description Mounts a task list and a task page on one router, so a test
+ * can walk list → VIEW → Back the way a reader does.
  * @param initialEntry the URL the reader lands on
  * @param list which list to mount
- * @param store the react-admin store; share one across renders to model a later visit
  * @param total the row count the list reports, so pagination can offer more pages
  */
-const renderList = (
-  initialEntry: string,
-  list: 'recent' | 'history',
-  store: Store,
-  total = 0,
-) => {
-  const getList = vi.fn((_resource: string, _params: ListCall) =>
-    Promise.resolve({ data: Array.from({ length: Math.min(total, 25) }, (_, i) => ({ id: i })), total }),
+const renderList = (initialEntry: string, list: 'recent' | 'history', total = 1) => {
+  fetchTasks.mockReset();
+  fetchTasks.mockImplementation(({ page }: ListCall) =>
+    Promise.resolve({
+      // Two rows are enough to page and click through; `total` alone drives the pagination.
+      data: Array.from({ length: Math.min(total, 2) }, (_, i) => ({
+        id: `task-${page}-${i}`,
+        app: `app-${i}`,
+        created: 1_700_000_000,
+        images: [],
+      })),
+      total,
+    }),
   );
-  const storeKey = list === 'recent' ? RECENT_KEY : HISTORY_KEY;
-  const header =
-    list === 'recent' ? <RecentTasksToolbar storageKey={RECENT_KEY} /> : <HistoryFilters />;
   const path = list === 'recent' ? '/' : '/history';
+  const page = list === 'recent' ? <RecentTasksList /> : <HistoryTasksList />;
 
   const utils = render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <AdminContext
-        dataProvider={testDataProvider({ getList: getList as unknown as DataProvider['getList'] })}
-        store={store}
-      >
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <LocationProbe />
         <Routes>
-          <Route
-            path={path}
-            element={
-              <TaskListLayout perPageStorageKey="nav.perPage" header={header} listProps={{ storeKey }}>
-                <Link to="/task/1">View</Link>
-              </TaskListLayout>
-            }
-          />
+          <Route path={path} element={page} />
           <Route path="/task/:id" element={<TaskStub />} />
         </Routes>
-      </AdminContext>
-    </MemoryRouter>,
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
-  const filters = () => getList.mock.calls.map(call => call[1].filter ?? {});
-  const lastPage = () => getList.mock.calls.at(-1)?.[1].pagination?.page;
-  return { ...utils, getList, filters, lastPage, lastFilter: () => filters().at(-1) ?? {} };
+  const listCalls = () => fetchTasks.mock.calls.filter(call => call[0].perPage !== COUNT_PAGE_SIZE);
+  const filters = () => listCalls().map(call => call[0].filter ?? {});
+  const lastPage = () => listCalls().at(-1)?.[0].page;
+  return { ...utils, listCalls, filters, lastPage, lastFilter: () => filters().at(-1) ?? {} };
 };
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 150));
 
 /**
  * @description Opens the task, steps Back, and waits for the remounted list to query again.
- * @param getList the list query mock, whose next call marks the list as back
+ * @param listCalls the list's reads so far, whose next one marks the list as back
  */
-const viewAndBack = async (getList: { mock: { calls: unknown[] } }) => {
-  fireEvent.click(await screen.findByRole('link', { name: 'View' }));
-  const callsBeforeBack = getList.mock.calls.length;
+const viewAndBack = async (listCalls: () => unknown[]) => {
+  fireEvent.click((await screen.findAllByRole('link', { name: 'View' }))[0]);
+  const callsBeforeBack = listCalls().length;
   fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
-  await screen.findByRole('link', { name: 'View' });
-  await waitFor(() => expect(getList.mock.calls.length).toBeGreaterThan(callsBeforeBack));
+  await screen.findAllByRole('link', { name: 'View' });
+  await waitFor(() => expect(listCalls().length).toBeGreaterThan(callsBeforeBack));
   await settle();
 };
 
 describe('task lists across VIEW → Back', () => {
   beforeEach(() => {
     localStorage.clear();
+    __testing.rememberedPages.clear();
     identity.mockReset();
     identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
   });
@@ -106,16 +104,14 @@ describe('task lists across VIEW → Back', () => {
   // The field report: a list store written by an earlier build or link holds a
   // top-level `app`, and the list put it back in the URL for Back to find.
   it('does not resurrect an app left in the list store', async () => {
-    const store = memoryStore({
-      [RECENT_KEY]: { app: 'abc', filter: {}, sort: 'created', order: 'DESC', page: 1, perPage: 25 },
-    });
-    const { filters, getList } = renderList('/', 'recent', store);
+    localStorage.setItem('RaStore.recentTasks', JSON.stringify({ app: 'abc', filter: {}, sort: 'created', order: 'DESC', page: 1, perPage: 25 }));
+    const { filters, listCalls } = renderList('/', 'recent');
     await settle();
 
-    await viewAndBack(getList);
+    await viewAndBack(listCalls);
 
     expect(screen.queryByRole('button', { name: /Remove filter app/i })).toBeNull();
-    // The toolbar alone owns the URL: none of react-admin's own params may appear there.
+    // The toolbar alone owns the URL: no list param may appear there.
     const search = screen.getByTestId('location').textContent ?? '';
     for (const param of ['app=', 'filter=', 'displayedFilters=', 'page=']) {
       expect(search).not.toContain(param);
@@ -125,18 +121,17 @@ describe('task lists across VIEW → Back', () => {
     }
   });
 
-  it('keeps a link-derived app out of the list store', async () => {
-    const store = memoryStore();
-    const first = renderList('/?app=checkout', 'recent', store);
+  it('keeps a link-derived app out of a later visit', async () => {
+    const first = renderList('/?app=checkout', 'recent');
     await waitFor(() => expect(first.lastFilter()).toMatchObject({ app: 'checkout' }));
     fireEvent.click(screen.getByRole('tab', { name: /Failed/ }));
     await waitFor(() => expect(first.lastFilter()).toMatchObject({ status: 'failed' }));
     await settle();
     first.unmount();
 
-    const second = renderList('/', 'recent', store);
+    const second = renderList('/', 'recent');
     await settle();
-    await viewAndBack(second.getList);
+    await viewAndBack(second.listCalls);
 
     expect(screen.queryByRole('button', { name: /Remove filter app/i })).toBeNull();
     for (const filter of second.filters()) {
@@ -145,7 +140,7 @@ describe('task lists across VIEW → Back', () => {
   });
 
   it('keeps a removed app chip removed after Back', async () => {
-    const { lastFilter, getList } = renderList('/?app=checkout', 'recent', memoryStore());
+    const { lastFilter, listCalls } = renderList('/?app=checkout', 'recent');
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
 
     fireEvent.click(screen.getByRole('button', { name: /Remove filter app checkout/i }));
@@ -153,31 +148,35 @@ describe('task lists across VIEW → Back', () => {
     await settle();
     expect(screen.getByTestId('location').textContent).not.toContain('app=');
 
-    await viewAndBack(getList);
+    await viewAndBack(listCalls);
 
     expect(screen.queryByRole('button', { name: /Remove filter app/i })).toBeNull();
     expect(lastFilter()).not.toHaveProperty('app');
   });
 
   it('returns to the filters the reader set', async () => {
-    const { lastFilter, getList } = renderList('/', 'recent', memoryStore());
+    const { lastFilter, listCalls } = renderList('/', 'recent');
     fireEvent.click(await screen.findByRole('tab', { name: /Failed/ }));
     await waitFor(() => expect(lastFilter()).toMatchObject({ status: 'failed' }));
     await settle();
 
-    await viewAndBack(getList);
+    await viewAndBack(listCalls);
 
     expect(lastFilter()).toMatchObject({ status: 'failed' });
     expect(screen.getByRole('tab', { name: /Failed/ })).toHaveAttribute('aria-selected', 'true');
   });
 
-  // The page lives only in the react-admin store under the list's storeKey.
+  // The URL carries no page, so it comes back from memory.
   it('returns to the page the reader was on', async () => {
-    const { lastPage, getList } = renderList('/', 'recent', memoryStore(), 60);
-    fireEvent.click(await screen.findByRole('button', { name: 'ra.navigation.next' }));
+    const { lastPage, listCalls } = renderList('/', 'recent', 60);
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to next page' }));
     await waitFor(() => expect(lastPage()).toBe(2));
+    // The second page's rows replace the first's, so click a link that will stay mounted.
+    await waitFor(() =>
+      expect(screen.getAllByRole('link', { name: 'View' })[0]).toHaveAttribute('href', '/task/task-2-0'),
+    );
 
-    await viewAndBack(getList);
+    await viewAndBack(listCalls);
 
     expect(lastPage()).toBe(2);
     expect(screen.getByTestId('location').textContent).not.toContain('page=');
@@ -185,29 +184,28 @@ describe('task lists across VIEW → Back', () => {
 
   // The Overview card's link into History.
   it('keeps an Overview link filter across Back on History', async () => {
-    const { lastFilter, getList } = renderList(
+    const { lastFilter, listCalls } = renderList(
       '/history?app=checkout&startDate=1700000000&endDate=1700086400',
       'history',
-      memoryStore(),
     );
     await waitFor(() =>
       expect(lastFilter()).toMatchObject({ app: 'checkout', start: 1700000000, end: 1700086400 }),
     );
 
-    await viewAndBack(getList);
+    await viewAndBack(listCalls);
 
     expect(lastFilter()).toMatchObject({ app: 'checkout', start: 1700000000, end: 1700086400 });
   });
 
   it('keeps a removed History app chip removed after Back', async () => {
-    const { lastFilter, getList } = renderList('/history?app=checkout', 'history', memoryStore());
+    const { lastFilter, listCalls } = renderList('/history?app=checkout', 'history');
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
 
     fireEvent.click(screen.getByRole('button', { name: /Remove filter app checkout/i }));
     await waitFor(() => expect(lastFilter()).not.toHaveProperty('app'));
     await settle();
 
-    await viewAndBack(getList);
+    await viewAndBack(listCalls);
 
     expect(screen.queryByRole('button', { name: /Remove filter app/i })).toBeNull();
     expect(lastFilter()).not.toHaveProperty('app');

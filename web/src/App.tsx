@@ -1,13 +1,11 @@
 import { Route } from 'react-router-dom';
 import { Admin, CustomRoutes, Resource } from 'react-admin';
 import { AppLayout } from './layout/AppLayout';
-import { dataProvider } from './data/dataProvider';
 import { queryClient } from './data/queryClient';
 import { authProvider } from './auth/authProvider';
 import { RecentTasksList } from './features/tasks/RecentTasksList';
 import { HistoryTasksList } from './features/tasks/HistoryTasksList';
 import { OverviewPage } from './features/overview/OverviewPage';
-import { RaNotificationBridge } from './layout/components/RaNotificationBridge';
 import { CheckAuthOnNavigation } from './auth/useCheckAuthOnNavigation';
 import { TaskShow } from './features/tasks/show/TaskShow';
 import { AppTokensPage } from './features/appTokens/AppTokensPage';
@@ -27,10 +25,8 @@ export const App = () => {
       <CheckAuthOnNavigation />
       <Admin
         layout={AppLayout}
-        dataProvider={dataProvider}
         queryClient={queryClient}
         authProvider={authProvider}
-        notification={RaNotificationBridge}
         loginPage={false}
         disableTelemetry
         theme={theme}

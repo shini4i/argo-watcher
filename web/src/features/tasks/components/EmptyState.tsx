@@ -23,7 +23,7 @@ const ICONS: Record<EmptyStateIcon, ReactNode> = {
 
 /**
  * Static empty-state placeholder shown when the task list returns zero rows.
- * No spinner — initial-load skeletons are owned by react-admin's <Datagrid>.
+ * No spinner — the task table shows its own placeholder rows while loading.
  */
 export const EmptyState = ({ icon = 'inbox', title, description, hint, cta }: EmptyStateProps) => (
   <Box

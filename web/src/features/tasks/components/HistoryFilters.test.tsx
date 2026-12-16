@@ -2,11 +2,9 @@ import { useEffect } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Location } from 'react-router-dom';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { ListContextProvider } from 'react-admin';
-import type { ListControllerResult } from 'react-admin';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '../../../data/types';
-import { HistoryFilters } from './HistoryFilters';
+import { HistoryFilters, useHistoryTaskFilters } from './HistoryFilters';
 
 vi.mock('./ApplicationFilter', () => ({
   ApplicationFilter: ({ value, onChange }: { value: string; onChange: (next: string) => void }) => (
@@ -73,26 +71,26 @@ const LocationObserver = () => {
   return null;
 };
 
-const renderFilters = (initialEntry: string) => {
-  const setFilters = vi.fn();
+/** Renders the toolbar under its own filter hook, printing the filter the list would read under. */
+const Harness = () => {
+  const filters = useHistoryTaskFilters();
+  return (
+    <>
+      <HistoryFilters filters={filters} records={sampleTasks} />
+      <output data-testid="filter" data-filter={JSON.stringify(filters.filter)} />
+    </>
+  );
+};
 
-  const contextValue = {
-    data: sampleTasks,
-    filterValues: {},
-    setFilters,
-  } as unknown as ListControllerResult<Task>;
-
-  const result = render(
+const renderFilters = (initialEntry: string) =>
+  render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <LocationObserver />
-      <ListContextProvider value={contextValue}>
-        <HistoryFilters />
-      </ListContextProvider>
+      <Harness />
     </MemoryRouter>,
   );
 
-  return { setFilters, ...result };
-};
+const listFilter = () => JSON.parse(screen.getByTestId('filter').dataset.filter ?? '');
 
 describe('HistoryFilters', () => {
   beforeEach(() => {
@@ -100,26 +98,21 @@ describe('HistoryFilters', () => {
     localStorage.clear();
   });
 
-  it('hydrates filters from URL query parameters on mount', async () => {
-    const { setFilters } = renderFilters('/history?startDate=1700000000&endDate=1700100000&app=demo');
+  it('hydrates the filter from URL query parameters on mount', async () => {
+    renderFilters('/history?startDate=1700000000&endDate=1700100000&app=demo');
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith(
-        { app: 'demo', start: 1700000000, end: 1700100000 },
-        {},
-        false,
-      );
+      expect(listFilter()).toEqual({ app: 'demo', start: 1700000000, end: 1700100000 });
     });
   });
 
   it('commits the application filter immediately and syncs URL params', async () => {
-    const { setFilters } = renderFilters('/history?page=2');
-    setFilters.mockReset();
+    renderFilters('/history?page=2');
     const appInput = screen.getByTestId('app-filter') as HTMLInputElement;
 
     fireEvent.change(appInput, { target: { value: 'alpha' } });
 
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({ app: 'alpha' }, {}, false);
+      expect(listFilter()).toEqual({ app: 'alpha' });
     });
     const params = new URLSearchParams(capturedLocation?.search ?? '');
     expect(params.get('page')).toBe('2');
@@ -127,17 +120,12 @@ describe('HistoryFilters', () => {
   });
 
   it('commits a date range when the picker fires Apply', async () => {
-    const { setFilters } = renderFilters('/history');
-    setFilters.mockReset();
+    renderFilters('/history');
 
     fireEvent.click(screen.getByRole('button', { name: 'choose-range' }));
 
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith(
-        { start: 1700000000, end: 1700100000 },
-        {},
-        false,
-      );
+      expect(listFilter()).toEqual({ start: 1700000000, end: 1700100000 });
     });
     const params = new URLSearchParams(capturedLocation?.search ?? '');
     expect(params.get('startDate')).toBe('1700000000');
@@ -145,14 +133,13 @@ describe('HistoryFilters', () => {
   });
 
   it('shows active filter chips and clears the range when the chip is removed', async () => {
-    const { setFilters } = renderFilters('/history?startDate=1700000000&endDate=1700100000');
+    renderFilters('/history?startDate=1700000000&endDate=1700100000');
     expect(await screen.findByText(/range:/i)).toBeInTheDocument();
 
-    setFilters.mockReset();
     fireEvent.click(screen.getByRole('button', { name: /Remove filter range/ }));
 
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({}, {}, false);
+      expect(listFilter()).toEqual({});
     });
     const params = new URLSearchParams(capturedLocation?.search ?? '');
     expect(params.has('startDate')).toBe(false);
@@ -160,13 +147,12 @@ describe('HistoryFilters', () => {
   });
 
   it('Clear all wipes both the range and app filters', async () => {
-    const { setFilters } = renderFilters('/history?startDate=1700000000&endDate=1700100000&app=alpha');
-    setFilters.mockReset();
+    renderFilters('/history?startDate=1700000000&endDate=1700100000&app=alpha');
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
 
     await waitFor(() => {
-      expect(setFilters).toHaveBeenCalledWith({}, {}, false);
+      expect(listFilter()).toEqual({});
     });
     const params = new URLSearchParams(capturedLocation?.search ?? '');
     expect(params.has('app')).toBe(false);

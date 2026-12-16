@@ -94,6 +94,19 @@ test('changing a filter returns to the first page', async ({ page }) => {
   await expect(appCell(page, appName(1))).toBeVisible();
 });
 
+test('switching back to an earlier filter does not restore its old page', async ({ page }) => {
+  await stubTasksApi(page, buildTasks(TOTAL, index => (index <= 5 ? { status: 'failed' } : {})));
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Go to next page' }).click();
+  await expectRange(page, 26, 50);
+
+  await page.getByRole('tab', { name: /^Failed/ }).click();
+  await expect(viewLinks(page)).toHaveCount(5);
+  await page.getByRole('tab', { name: /^All/ }).click();
+
+  await expectRange(page, 1, 25);
+});
+
 test('Back from a task returns to the History filters and page', async ({ page }) => {
   await stubTasksApi(page, buildTasks(TOTAL, () => ({ app: 'checkout' })));
   const end = Math.floor(Date.now() / 1000);
@@ -109,4 +122,19 @@ test('Back from a task returns to the History filters and page', async ({ page }
   await expect(page).toHaveURL(before);
   await expect(page.getByRole('button', { name: 'Remove filter app checkout' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Remove filter range/ })).toBeVisible();
+});
+
+// Tasks age out of Recent's 24-hour window, so a refresh can leave the reader
+// past the last page; an empty page there would read as "no tasks".
+test('a list that shrinks under the reader starts over on page 1', async ({ page }) => {
+  const api = await stubTasksApi(page, buildTasks(TOTAL));
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Go to page 3' }).click();
+  await expectRange(page, 51, 60);
+
+  api.tasks = api.tasks.slice(0, 30);
+  await page.getByRole('button', { name: 'Refresh now' }).click();
+
+  await expect(page.getByText(/^1[-–]25 of 30$/)).toBeVisible();
+  await expect(appCell(page, appName(1))).toBeVisible();
 });
