@@ -47,6 +47,8 @@ func newRepoCacheFixture(t *testing.T, strategies map[string]auth.AuthStrategy) 
 		DoAndReturn(func(filter models.TaskFilter) ([]models.Task, int64, error) {
 			fixture.counted++
 			assert.Equal(t, models.StatusInProgressMessage, filter.Status)
+			assert.True(t, filter.ValidatedOnly,
+				"an uncredentialed task never touches the cache, so it must not block a purge")
 			// Created is sub-second and may come from a replica whose clock runs ahead.
 			assert.Greater(t, filter.EndTime, float64(time.Now().Unix()+60),
 				"the window must not cut off a task created this second")

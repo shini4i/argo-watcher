@@ -283,6 +283,9 @@ func (state *PostgresState) GetTasks(filter models.TaskFilter) ([]models.Task, i
 	if filter.Status != "" {
 		query = query.Where(`"tasks"."status" = ?`, filter.Status)
 	}
+	if filter.ValidatedOnly {
+		query = query.Where(`"tasks"."validated"`)
+	}
 	if filter.Author != "" {
 		query = query.Where(`lower("tasks"."author") = lower(?)`, filter.Author)
 	}

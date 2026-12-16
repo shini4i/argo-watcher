@@ -309,8 +309,8 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
           <DialogContent>
             <DialogContentText>
               Every cached GitOps clone on this replica is deleted, and the next write-back to
-              each repository clones it again. The purge is refused while a deployment is in
-              progress.
+              each repository clones it again. The purge is refused while a deployment
+              that presented a valid credential is in progress.
             </DialogContentText>
           </DialogContent>
           <DialogActions>

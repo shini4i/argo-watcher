@@ -153,7 +153,7 @@ An alias may not be repeated either — `app=one,app=two` is rejected, since onl
 
 **Meaning:** versions before the fix stored a full copy of a repository's files each time a write-back found its branch had moved. The files were never removed.
 
-**Fix:** upgrade, then press **Purge** in the drawer that opens from the logo, or call `DELETE /api/v1/repo-cache`. Do it while no deployment runs. With several replicas, repeat it until each replica's volume has been purged. Deleting the hash-named directories under `REPO_CACHE_PATH` by hand is safe too.
+**Fix:** upgrade, then press **Purge** in the drawer that opens from the logo, or call `DELETE /api/v1/repo-cache`. The purge is refused while a deployment with a valid credential runs. With several replicas, repeat it until each replica's volume has been purged. Deleting the hash-named directories under `REPO_CACHE_PATH` by hand also works, but only while no deployment runs.
 
 ## Client refuses a redirect away from https
 

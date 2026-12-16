@@ -12,7 +12,7 @@ import (
 	"github.com/shini4i/argo-watcher/internal/lock"
 )
 
-// ErrActiveTasks is returned by Purge while any deployment is in progress.
+// ErrActiveTasks is returned by Purge while a deployment with a valid credential runs.
 var ErrActiveTasks = errors.New("deployments are in progress")
 
 // ErrPurgeInProgress is returned by Purge when another purge is already running.

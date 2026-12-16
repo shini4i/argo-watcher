@@ -256,3 +256,22 @@ func TestInMemoryState_GetAppSummaries_BreaksASameSecondTieByInsertionOrder(t *t
 	assert.Equal(t, models.StatusFailedMessage, summaries[0].LastStatus)
 	assert.Equal(t, []string{models.StatusFailedMessage, models.StatusDeployedMessage}, summaries[0].RecentStatuses)
 }
+
+func TestInMemoryState_GetTasks_ValidatedOnly(t *testing.T) {
+	validated := summaryTask("validated", models.StatusInProgressMessage, 100, 110)
+	validated.Validated = true
+	anonymous := summaryTask("anonymous", models.StatusInProgressMessage, 200, 210)
+
+	state := seedSummaryState(validated, anonymous)
+	filter := models.TaskFilter{EndTime: 1000}
+
+	_, total, err := state.GetTasks(filter)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), total, "unset means no constraint")
+
+	filter.ValidatedOnly = true
+	tasks, total, err := state.GetTasks(filter)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), total)
+	assert.Equal(t, "validated", tasks[0].App)
+}
