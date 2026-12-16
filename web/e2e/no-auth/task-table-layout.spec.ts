@@ -18,8 +18,8 @@ test('the header rule survives the header sticking to the top', async ({ page, r
   await page.goto('/');
   await expect(page.getByRole('columnheader', { name: 'Application' })).toBeVisible();
 
-  const header = await page.evaluate(() =>
-    [...document.querySelectorAll('.RaDatagrid-headerCell')].map(el => {
+  const header = await page.getByRole('columnheader').evaluateAll(cells =>
+    cells.map(el => {
       const style = getComputedStyle(el);
       return { shadow: style.boxShadow, border: style.borderBottomWidth, position: style.position };
     }),
@@ -36,44 +36,32 @@ test('the header rule survives the header sticking to the top', async ({ page, r
 
   // A shadow does not collapse with the first row's top border the way the old
   // border did, so leaving both in place stacks them into a 2px rule.
-  const firstRowBorder = await page.evaluate(
-    () => getComputedStyle(document.querySelector('tbody .RaDatagrid-row')!).borderTopWidth,
-  );
+  const firstRowBorder = await page
+    .locator('tbody tr')
+    .first()
+    .evaluate(el => getComputedStyle(el).borderTopWidth);
   expect(firstRowBorder).toBe('0px');
 });
 
 test('no row navigates on click — only the View button does', async ({ page, request }) => {
-  const id = await seedTask(request, 'layout-row-inert');
+  const author = 'layout-row-inert';
+  const id = await seedTask(request, author);
   await waitForDeployed(request, id);
 
   await page.goto('/');
   await expect(page.getByRole('columnheader', { name: 'Application' })).toBeVisible();
 
-  // Counting history entries beats polling the URL: polling an unchanged value
+  // Recording navigations beats polling the URL: polling an unchanged value
   // passes on its first sample, racing any navigation the click may still start.
-  await page.evaluate(() => {
-    const w = window as unknown as { __navCount: number };
-    w.__navCount = 0;
-    const original = history.pushState.bind(history);
-    history.pushState = (...args: Parameters<typeof history.pushState>) => {
-      w.__navCount += 1;
-      return original(...args);
-    };
-  });
-  const navCount = () =>
-    page.evaluate(() => (window as unknown as { __navCount: number }).__navCount);
+  const navigations: string[] = [];
+  page.on('framenavigated', frame => navigations.push(frame.url()));
 
-  // react-admin puts RaDatagrid-row on the header row too, so a rule meant for
-  // task rows would style the header as one; neither may act as a link.
-  await page.locator('.RaDatagrid-headerRow').click();
-  await page.locator('tbody .RaDatagrid-row td.cell-author').first().click();
+  // Neither the header row nor a task row may act as a link.
+  await page.getByRole('columnheader', { name: 'Author' }).click();
+  await page.getByRole('cell', { name: author, exact: true }).first().click();
 
-  // Scoped and exact: an unscoped substring match also hits the top bar's Overview link.
-  await page
-    .locator('tbody .RaDatagrid-row td.cell-view')
-    .first()
-    .getByRole('link', { name: 'View', exact: true })
-    .click();
+  // Exact: a substring match also hits the top bar's Overview link.
+  await page.getByRole('link', { name: 'View', exact: true }).first().click();
   await expect
     .poll(() => new URL(page.url()).pathname)
     .toMatch(/^\/task\/[0-9a-f-]{36}$/);
@@ -82,7 +70,7 @@ test('no row navigates on click — only the View button does', async ({ page, r
   // is also what proves the two clicks above navigated nowhere. Waiting on this
   // count beats sleeping after those clicks to see whether anything happened.
   expect(
-    await navCount(),
+    navigations,
     'the View link must navigate exactly once, and the header and row clicks not at all',
-  ).toBe(1);
+  ).toHaveLength(1);
 });

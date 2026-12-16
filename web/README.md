@@ -50,7 +50,7 @@ Everything runtime comes from the backend's `/api/v1/config` — issuer URL, cli
 | `src/layout/` | Layout primitives (top bar, nav, notifications) and `AppSplash.tsx`, the pre-mount loading screen. |
 | `src/shared/` | Cross-cutting hooks, providers (theme mode, timezone) and utilities. |
 | `src/theme/` | MUI theme factory and `ThemeModeProvider` (light/dark, persisted in `localStorage`). |
-| `e2e/` | Playwright specs, split into the `no-auth` and `auth` projects, plus `helpers.ts`. |
+| `e2e/` | Playwright specs, split into the `no-auth` and `auth` projects, plus `helpers.ts` and `tasksApi.ts`. |
 | `dist/` | Build output served by the Go server. |
 
 ## Design notes worth knowing before changing things
@@ -66,17 +66,19 @@ Everything runtime comes from the backend's `/api/v1/config` — issuer URL, cli
 
 Vitest runs in jsdom with `vitest.setup.ts`; tests live beside the code as `*.test.ts(x)`. Keep the auth provider, data provider, the shared WS protocol, and the utilities covered — coverage goes to Codecov.
 
-Playwright covers only what jsdom structurally cannot: real cross-document navigation, a real history stack, a real WebSocket.
+Playwright covers what jsdom structurally cannot (real cross-document navigation, a real history stack, a real WebSocket) and the behaviour a reader relies on, independent of the UI framework.
 
 | Project | Covers |
 |---|---|
-| `no-auth` | The server's SPA fallback for a deep-linked task URL; Back from a directly-opened task page; the auth-less mode, which must render with no sign-in and no privileged controls; Back from a task to the list restoring the filters the reader set, never a stale saved one; and the task table's header rule surviving `position: sticky`, plus the header row not being styled as a clickable task row. |
-| `auth` | The top-level OIDC redirect and the stripping of its callback query; returning to the linked task via `url_state`; session recovery through the SSO cookie after a reload; the deploy-lock banner arriving over the live socket and being toggled from the drawer; rollback as a privileged user; and privilege gating for a privileged versus a regular user. |
+| `no-auth` | The server's SPA fallback for a deep-linked task URL; Back from a directly-opened task page; the auth-less mode, which must render with no sign-in and no privileged controls; Back from a task to the list restoring the filters the reader set, never a stale saved one; and the task table's header rule surviving `position: sticky`, plus no header or task row acting as a link. Also filters, shared links, paging, refresh, the empty, loading and error states, saved overview preferences, and a browser with site data blocked. |
+| `auth` | The top-level OIDC redirect and the stripping of its callback query; returning to the linked task via `url_state`; session recovery through the SSO cookie after a reload; a session the server rejects mid-visit; the deploy-lock banner arriving over the live socket and being toggled from the drawer; rollback as a privileged user; and privilege gating for a privileged versus a regular user. |
 
-Two constraints when adding specs:
+Constraints when adding specs:
 
 - `@playwright/test` is pinned to the `playwright-driver` version in `flake.nix`, which supplies the browsers. Bump them together.
 - Both servers hold in-memory state that every spec seeds into, so the suite is single-worker. Give each seeded task a distinct author, and never wait on the task table to decide the app has loaded — an empty list has no column headers. Use `expectAppLoaded`.
+- Specs that need exact counts, several pages or failures use `stubTasksApi` from `e2e/tasksApi.ts` instead of seeding the server.
+- Select by role, label or text, never by react-admin class names: the suite has to pass unchanged when the framework is replaced ([#648](https://github.com/shini4i/argo-watcher/issues/648)).
 
 The Keycloak client in `test/keycloak/argo-watcher-e2e-realm.json` has the authorization-code flow enabled with the exact redirect URI `http://localhost:8101/` and requires PKCE (`S256`), so a regression that stopped sending a code challenge fails every auth spec. The Go integration tests use the same client through the direct access grant, so both flows stay enabled.
 
