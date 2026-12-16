@@ -17,9 +17,8 @@ import {
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useGetIdentity, useGetOne, useNotify, usePermissions } from 'react-admin';
+import { useGetIdentity, useNotify, usePermissions } from 'react-admin';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { TaskStatus } from '../../../data/types';
 import { formatDuration } from '../../../shared/utils/time';
 import { describeTaskStatus, isFailedStatus } from '../utils/statusPresentation';
 import { summariseFailure } from '../utils/failureReason';
@@ -28,6 +27,7 @@ import { FailureReasonPanel } from './components/FailureReasonPanel';
 import { TaskLifecycle } from './components/TaskLifecycle';
 import { TaskDeploymentCard, TaskImagesCard } from './components/TaskInfoCards';
 import { usePreviousDeploy } from './usePreviousDeploy';
+import { useTask } from './useTask';
 import { useDeployLockState } from '../../deployLock/useDeployLockState';
 import { useOidcEnabled } from '../../../shared/hooks/useOidcEnabled';
 import { getBrowserWindow, hasPrivilegedAccess, normalizeError } from '../../../shared/utils';
@@ -164,13 +164,7 @@ export const TaskShow = () => {
   const [rollbackLoading, setRollbackLoading] = useState(false);
   const { config: configData, error: configError } = useServerConfig();
 
-  const {
-    data,
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useGetOne<TaskStatus>('tasks', { id: id ?? '' }, { retry: false, enabled: Boolean(id) });
+  const { data, isLoading, isError, error, refetch } = useTask(id);
 
   // A 404 with nothing loaded is the not-found card below, which names the id itself, so
   // it needs no toast. Every other failure — a 404 over a loaded task included — is named.

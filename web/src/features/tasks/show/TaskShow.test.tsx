@@ -5,7 +5,7 @@ import { resetServerConfigCache } from '../../../data/serverConfig';
 import type { TaskStatus } from '../../../data/types';
 import { TaskShow } from './TaskShow';
 
-const mockUseGetOne = vi.fn();
+const mockUseTask = vi.fn();
 const mockUseNotify = vi.fn();
 const mockUsePermissions = vi.fn();
 const mockUseGetIdentity = vi.fn();
@@ -20,17 +20,19 @@ vi.mock('react-admin', async () => {
   const actual = await vi.importActual<typeof import('react-admin')>('react-admin');
   return {
     ...actual,
-    useGetOne: (resource: string, params: { id: string }, options?: unknown) =>
-      mockUseGetOne(resource, params, options),
     useNotify: () => mockUseNotify,
     usePermissions: () => mockUsePermissions(),
     useGetIdentity: () => mockUseGetIdentity(),
   };
 });
 
-// Stubbed rather than exercised here: it issues its own list query, which needs
-// a QueryClient this suite deliberately does not stand up. Covered by
-// usePreviousDeploy.test.tsx.
+// Both query hooks are stubbed rather than exercised here: each needs a
+// QueryClient this suite deliberately does not stand up. Covered by
+// useTask.test.tsx and usePreviousDeploy.test.tsx.
+vi.mock('./useTask', () => ({
+  useTask: (id: string | undefined) => mockUseTask(id),
+}));
+
 vi.mock('./usePreviousDeploy', () => ({
   usePreviousDeploy: () => mockUsePreviousDeploy(),
 }));
@@ -85,7 +87,7 @@ const buildTask = (overrides: Partial<TaskStatus> = {}): TaskStatus => ({
 
 describe('TaskShow', () => {
   beforeEach(() => {
-    mockUseGetOne.mockReset();
+    mockUseTask.mockReset();
     mockUseNotify.mockClear();
     mockUsePermissions.mockReturnValue({
       permissions: { groups: ['devops'], privilegedGroups: ['devops'] },
@@ -114,7 +116,7 @@ describe('TaskShow', () => {
 
   it('renders basic task summary when data resolves', async () => {
     const refetch = vi.fn();
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -133,7 +135,7 @@ describe('TaskShow', () => {
   });
 
   it('offers exactly one re-deploy action, not a separate retry', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask({ status: 'failed' }),
       isLoading: false,
       isError: false,
@@ -148,7 +150,7 @@ describe('TaskShow', () => {
 
   it('leads with the failure reason and keeps the raw text reachable', async () => {
     const raw = 'Application deployment failed. Rollout status is not available\n\nSync operation phase: Failed';
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask({ status: 'failed', status_reason: raw }),
       isLoading: false,
       isError: false,
@@ -170,7 +172,7 @@ describe('TaskShow', () => {
   it('wraps a space-free raw reason instead of scrolling it sideways', async () => {
     // Argo CD embeds whole object specs as JSON with no spaces to break on.
     const raw = 'Sync operation message: {"Spec":{"Volumes":null,"InitContainers":null}}';
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask({ status: 'failed', status_reason: raw }),
       isLoading: false,
       isError: false,
@@ -185,7 +187,7 @@ describe('TaskShow', () => {
   });
 
   it('uses neutral wording for a reason that is not a failure', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask({ status: 'cancelled', status_reason: 'Cancelled by alice' }),
       isLoading: false,
       isError: false,
@@ -199,7 +201,7 @@ describe('TaskShow', () => {
   });
 
   it('omits the reason panel entirely when the task carries no reason', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask({ status_reason: '' }),
       isLoading: false,
       isError: false,
@@ -215,7 +217,7 @@ describe('TaskShow', () => {
   // Back and Refresh lead the page. Back is the only exit, including from a CI
   // deep link, where it falls back to the list rather than leaving the app.
   it('leads with Back and Refresh', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -239,7 +241,7 @@ describe('TaskShow', () => {
       updated: 1689990100,
       images: [],
     });
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -255,7 +257,7 @@ describe('TaskShow', () => {
   });
 
   it('says so plainly when no previous deploy was found', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -269,7 +271,7 @@ describe('TaskShow', () => {
 
   describe('back navigation', () => {
     beforeEach(() => {
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask(),
         isLoading: false,
         isError: false,
@@ -296,7 +298,7 @@ describe('TaskShow', () => {
 
   describe('project field', () => {
     it('renders a plain project as text', async () => {
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ project: 'demo' }),
         isLoading: false,
         isError: false,
@@ -309,7 +311,7 @@ describe('TaskShow', () => {
     });
 
     it('links a URL project out to the repository', async () => {
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ project: 'https://project.example.com/' }),
         isLoading: false,
         isError: false,
@@ -324,7 +326,7 @@ describe('TaskShow', () => {
     });
 
     it('falls back to an em-dash when the task has no project', async () => {
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ project: '' }),
         isLoading: false,
         isError: false,
@@ -339,7 +341,7 @@ describe('TaskShow', () => {
 
     it('shortens a deep project url to host and final segment', async () => {
       const project = 'https://a-very-long-project-hostname.example.com/some/deep/path';
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ project }),
         isLoading: false,
         isError: false,
@@ -357,7 +359,7 @@ describe('TaskShow', () => {
 
   describe('rollback details', () => {
     it('does not render the rollback field for a regular deployment', async () => {
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ is_rollback: false }),
         isLoading: false,
         isError: false,
@@ -369,7 +371,7 @@ describe('TaskShow', () => {
     });
 
     it('links to the rollback target task when the id is present', async () => {
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ is_rollback: true, rollback_target_id: 'abcdef12-3456-4789-8abc-def012345678' }),
         isLoading: false,
         isError: false,
@@ -383,7 +385,7 @@ describe('TaskShow', () => {
     });
 
     it('shows fallback text when the rollback target id is missing', async () => {
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ is_rollback: true, rollback_target_id: '' }),
         isLoading: false,
         isError: false,
@@ -396,7 +398,7 @@ describe('TaskShow', () => {
   });
 
   it('shows loading indicator while fetching data', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: undefined,
       isLoading: true,
       isError: false,
@@ -408,7 +410,7 @@ describe('TaskShow', () => {
   });
 
   it('renders not found message when API returns no data', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: false,
@@ -420,7 +422,7 @@ describe('TaskShow', () => {
   });
 
   it('notifies when task fetch fails', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
@@ -437,7 +439,7 @@ describe('TaskShow', () => {
   // A 503 means the server refused to read, not that the task is gone. Claiming
   // "not found" for a deep link sends the reader hunting for a deleted task.
   it('names the read failure instead of claiming the task is missing', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
@@ -459,7 +461,7 @@ describe('TaskShow', () => {
   // The page polls every 10s while a task is in progress. Discarding a loaded task
   // over one failed poll is the blanking the task list deliberately avoids.
   it('keeps a loaded task on screen when a poll fails, and only toasts the cause', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: true,
@@ -479,10 +481,10 @@ describe('TaskShow', () => {
     });
   });
 
-  // dataProvider.getOne throws with the response's own status, so a body reporting an
+  // fetchTask throws with the response's own status, so a body reporting an
   // error on a 2xx reaches here as 200 and must show the server's text, not "not found".
   it('shows the server text when a successful response reports an error', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
@@ -502,7 +504,7 @@ describe('TaskShow', () => {
   // react-query keeps the loaded task, so nothing on screen changes — without the toast
   // the reader would go on trusting a task that has since disappeared.
   it('toasts when a loaded task starts returning 404 on refresh', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: true,
@@ -522,7 +524,7 @@ describe('TaskShow', () => {
   });
 
   it('still reports a genuinely missing task as not found, without an error toast', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: true,
@@ -543,7 +545,7 @@ describe('TaskShow', () => {
   it('warns when the configuration answers 200 with no body', async () => {
     // A proxy interstitial in front of the API. It used to disable the Argo CD button
     // silently, which reads as "no Argo CD URL configured" rather than a failure.
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -564,7 +566,7 @@ describe('TaskShow', () => {
   });
 
   it('warns when configuration request fails', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -579,7 +581,7 @@ describe('TaskShow', () => {
 
   it('invokes refetch when Refresh button clicked', async () => {
     const refetch = vi.fn();
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -593,7 +595,7 @@ describe('TaskShow', () => {
   });
 
   it('shows fallback when identifier missing', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: undefined,
       isLoading: false,
       isError: false,
@@ -619,7 +621,7 @@ describe('TaskShow', () => {
     vi.useFakeTimers();
     try {
       const refetch = vi.fn();
-      mockUseGetOne.mockReturnValue({
+      mockUseTask.mockReturnValue({
         data: buildTask({ status: 'in progress' }),
         isLoading: false,
         isError: false,
@@ -639,7 +641,7 @@ describe('TaskShow', () => {
 
   it('triggers rollback request when confirmed', async () => {
     const refetch = vi.fn();
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask({ status: 'deployed' }),
       isLoading: false,
       isError: false,
@@ -671,7 +673,7 @@ describe('TaskShow', () => {
 
   it('disables rollback button when deploy lock active', async () => {
     mockUseDeployLockState.mockReturnValue(true);
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask({ status: 'deployed' }),
       isLoading: false,
       isError: false,
@@ -684,7 +686,7 @@ describe('TaskShow', () => {
   });
 
   it('disables Argo CD button when config lacks application URL', async () => {
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -699,7 +701,7 @@ describe('TaskShow', () => {
 
   it('enables Argo CD link when alias is configured', async () => {
     configResponse = { oidc: { enabled: false }, argo_cd_url_alias: 'https://argocd.example' };
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -714,7 +716,7 @@ describe('TaskShow', () => {
 
   it('keeps the application route in the path of a URL carrying a query', async () => {
     configResponse = { oidc: { enabled: false }, argo_cd_url: 'https://argocd.local/platform?view=tree#overview' };
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -737,7 +739,7 @@ describe('TaskShow', () => {
       argo_cd_url_alias: 'https://argocd.example',
       argo_cd_url: 'https://argocd.local/platform',
     };
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,
@@ -752,7 +754,7 @@ describe('TaskShow', () => {
 
   it('builds Argo CD link from the server URL', async () => {
     configResponse = { oidc: { enabled: false }, argo_cd_url: 'https://argocd.local/platform/' };
-    mockUseGetOne.mockReturnValue({
+    mockUseTask.mockReturnValue({
       data: buildTask(),
       isLoading: false,
       isError: false,

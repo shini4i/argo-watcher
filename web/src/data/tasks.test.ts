@@ -1,0 +1,75 @@
+import { HttpError } from 'react-admin';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchTask, fetchTasks } from './tasks';
+
+const httpClient = vi.fn();
+vi.mock('./httpClient', async importOriginal => ({
+  ...(await importOriginal<typeof import('./httpClient')>()),
+  httpClient: (...args: unknown[]) => httpClient(...args),
+}));
+
+const answer = (data: unknown, status = 200) => Promise.resolve({ data, status, headers: {} as Headers });
+
+const paramsOf = (url: string) => new URL(url, 'https://example.test').searchParams;
+
+describe('fetchTask', () => {
+  beforeEach(() => {
+    httpClient.mockReset();
+  });
+
+  it('reads one task by id', async () => {
+    httpClient.mockReturnValue(answer({ id: 'abc', app: 'demo' }));
+
+    await expect(fetchTask('abc')).resolves.toEqual({ id: 'abc', app: 'demo' });
+    expect(httpClient).toHaveBeenCalledWith('/api/v1/tasks/abc');
+  });
+
+  // An empty 2xx is an intermediary answering, not a missing task.
+  it('rejects an empty body as a transport failure', async () => {
+    httpClient.mockReturnValue(answer(undefined));
+
+    await expect(fetchTask('abc')).rejects.toMatchObject({ status: 0 });
+  });
+
+  it('rejects a body that reports an error, keeping the real status', async () => {
+    httpClient.mockReturnValue(answer({ error: 'boom' }, 200));
+
+    const failure = fetchTask('abc');
+    await expect(failure).rejects.toBeInstanceOf(HttpError);
+    await expect(failure).rejects.toMatchObject({ message: 'boom', status: 200 });
+  });
+});
+
+describe('fetchTasks', () => {
+  beforeEach(() => {
+    httpClient.mockReset();
+  });
+
+  it('turns the page into limit and offset', async () => {
+    httpClient.mockReturnValue(answer({ tasks: [], total: 0 }));
+
+    await fetchTasks({ page: 3, perPage: 5, filter: { app: 'demo', from: 100, to: 200 } });
+
+    const params = paramsOf(httpClient.mock.calls[0][0] as string);
+    expect(params.get('limit')).toBe('5');
+    expect(params.get('offset')).toBe('10');
+    expect(params.get('app')).toBe('demo');
+    expect(params.get('from_timestamp')).toBe('100');
+    expect(params.get('to_timestamp')).toBe('200');
+  });
+
+  it('returns the rows and a total that defaults to zero', async () => {
+    httpClient.mockReturnValue(answer({ tasks: [{ id: '1' }] }));
+
+    await expect(fetchTasks({ page: 1, perPage: 5, filter: {} })).resolves.toEqual({
+      data: [{ id: '1' }],
+      total: 0,
+    });
+  });
+
+  it('rejects an empty body rather than reporting no tasks', async () => {
+    httpClient.mockReturnValue(answer(undefined));
+
+    await expect(fetchTasks({ page: 1, perPage: 5, filter: {} })).rejects.toMatchObject({ status: 0 });
+  });
+});

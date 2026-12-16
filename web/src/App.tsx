@@ -2,6 +2,7 @@ import { Route } from 'react-router-dom';
 import { Admin, CustomRoutes, Resource } from 'react-admin';
 import { AppLayout } from './layout/AppLayout';
 import { dataProvider } from './data/dataProvider';
+import { queryClient } from './data/queryClient';
 import { authProvider } from './auth/authProvider';
 import { RecentTasksList } from './features/tasks/RecentTasksList';
 import { HistoryTasksList } from './features/tasks/HistoryTasksList';
@@ -24,6 +25,7 @@ export const App = () => {
     <Admin
       layout={AppLayout}
       dataProvider={dataProvider}
+      queryClient={queryClient}
       authProvider={authProvider}
       notification={AppNotification}
       loginPage={false}

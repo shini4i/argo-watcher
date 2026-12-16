@@ -1,4 +1,6 @@
-import { useGetList } from 'react-admin';
+import { useQuery } from '@tanstack/react-query';
+import { useAccessCheckedRead } from '../../../auth/useAccessCheckedRead';
+import { fetchTasks } from '../../../data/tasks';
 import type { Task } from '../../../data/types';
 
 // The window ends at this task, so the first rows back are already the older
@@ -11,8 +13,6 @@ const LOOKBACK_ROWS = 5;
 // it lets the `created` index do the work; a previous deploy older than this is
 // reported as none found.
 const LOOKBACK_SECONDS = 90 * 24 * 60 * 60;
-
-const QUERY_OPTS = { retry: false, refetchOnWindowFocus: false, staleTime: 60_000 } as const;
 
 /**
  * @description Finds the most recent earlier task for the same app, so the
@@ -27,20 +27,28 @@ export const usePreviousDeploy = (
   taskId: string | undefined,
   created: number | null,
 ): Task | null => {
-  const { data } = useGetList<Task>(
-    'tasks',
-    // Reaches past the provider's 24h default, which a previous deploy usually
+  const checkedRead = useAccessCheckedRead();
+  const { data } = useQuery({
+    queryKey: ['tasks', 'previous-deploy', app, created],
+    // Reaches past the list's 24h default, which a previous deploy usually
     // predates, and stops at this task so newer deploys cannot fill the page.
-    {
-      pagination: { page: 1, perPage: LOOKBACK_ROWS },
-      filter: { app, from: (created ?? 0) - LOOKBACK_SECONDS, to: created ?? 0 },
-    },
-    { ...QUERY_OPTS, enabled: Boolean(app) && created !== null },
-  );
+    queryFn: () =>
+      checkedRead(() =>
+        fetchTasks({
+          page: 1,
+          perPage: LOOKBACK_ROWS,
+          filter: { app: app ?? undefined, from: (created ?? 0) - LOOKBACK_SECONDS, to: created ?? 0 },
+        }),
+      ),
+    enabled: Boolean(app) && created !== null,
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 60_000,
+  });
 
   if (!data || created === null) {
     return null;
   }
 
-  return data.find(task => task.id !== taskId && task.created < created) ?? null;
+  return data.data.find(task => task.id !== taskId && task.created < created) ?? null;
 };

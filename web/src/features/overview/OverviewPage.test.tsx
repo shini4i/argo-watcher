@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewPage } from './OverviewPage';
 import type { AppSummary } from './types';
 import { tokens } from '../../theme/tokens';
+import { createQueryClientWrapper } from '../../test/queryClientWrapper';
 
 const httpClient = vi.fn();
 vi.mock('../../data/httpClient', async importOriginal => ({
@@ -48,6 +49,7 @@ const renderPage = () =>
         <OverviewPage />
       </MemoryRouter>
     </StoreContextProvider>,
+    { wrapper: createQueryClientWrapper().wrapper },
   );
 
 /** Deployed last, but failed three of its last four outcomes. */
@@ -132,8 +134,9 @@ describe('OverviewPage', () => {
 
     renderPage();
 
-    await waitFor(() => expect(screen.getByText('NEEDS ATTENTION')).toBeInTheDocument());
-    expect(screen.getByText('Failing')).toBeInTheDocument();
+    // The heading also stands over the loading skeletons, so wait on a card.
+    await waitFor(() => expect(screen.getByText('Failing')).toBeInTheDocument());
+    expect(screen.getByText('NEEDS ATTENTION')).toBeInTheDocument();
     // The clean app is in the list below, not carded.
     expect(screen.getAllByText('clean')).toHaveLength(1);
   });
