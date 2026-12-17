@@ -23,6 +23,16 @@ describe('httpClient', () => {
     vi.unstubAllGlobals();
   });
 
+  // Oidc-Authorization is a custom header, which a browser keeps when it follows a
+  // redirect to another host.
+  it('refuses redirects, so the token never leaves the API origin', async () => {
+    mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await httpClient('/status');
+
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ redirect: 'error' });
+  });
+
   it('performs request with bearer token and parses JSON', async () => {
     mockFetch.mockResolvedValue(
       new Response(JSON.stringify({ status: 'ok' }), {

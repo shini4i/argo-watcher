@@ -2248,6 +2248,11 @@ func TestRouterCompatibility(t *testing.T) {
 		{"protocol-relative path is not redirected", http.MethodGet, "//livez/", http.StatusOK, "", "SPA-INDEX"},
 		{"encoded protocol-relative path is not redirected", http.MethodGet, "/%2f%2flivez/", http.StatusOK, "", "SPA-INDEX"},
 		{"backslash-rooted path is not redirected", http.MethodGet, "/%5clivez/", http.StatusOK, "", "SPA-INDEX"},
+		// http.Redirect cleans its target, so dot segments under a wildcard route would
+		// otherwise collapse to a foreign host after the checks above have passed.
+		{"dot segments cannot lead to a backslash-rooted target", http.MethodGet, "/%73wagger/%2e%2e%2F%5Cevil.example/", http.StatusBadRequest, "", ""},
+		{"dot segments are not redirected", http.MethodGet, "/%73wagger/%2e%2e%2Flivez/", http.StatusBadRequest, "", ""},
+		{"a backslash below the first segment is not redirected", http.MethodGet, "/%73wagger/a%5Cb/", http.StatusOK, "", "SPA-INDEX"},
 	}
 
 	for _, tc := range cases {

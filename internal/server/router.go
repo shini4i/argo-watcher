@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -180,21 +181,21 @@ func registerSwagger(router *chi.Mux, fs safeFileSystem, fallback http.HandlerFu
 	router.Head(swaggerPrefix+"/*", serve)
 }
 
-// redirectTrailingSlash returns a handler that redirects "/path/" to "/path" when
-// the latter is a route this router serves, and delegates to next otherwise.
-//
-// Clients and bookmarks rely on the redirect, so it is reproduced here rather than
-// applied as blanket middleware: a blanket rule would also rewrite /swagger/, which
-// redirects the other way.
+// redirectTrailingSlash redirects "/path/" to "/path" when the latter is a served route,
+// and delegates to next otherwise. Blanket middleware would also rewrite /swagger/, which
+// redirects the other way. Only a clean path is redirected: http.Redirect cleans its target,
+// so dot segments would otherwise produce a Location that was never checked.
 func redirectTrailingSlash(router *chi.Mux, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
+		requested := r.URL.Path
 		// A leading "//" would make the Location header a protocol-relative URL
 		// pointing at whatever host follows it, so only a single-slash-rooted path is
 		// ever a redirect candidate.
-		if len(path) > 1 && strings.HasSuffix(path, "/") && !strings.HasPrefix(path, "//") {
-			trimmed := strings.TrimRight(path, "/")
-			if trimmed != "" && router.Match(chi.NewRouteContext(), r.Method, trimmed) {
+		if len(requested) > 1 && strings.HasSuffix(requested, "/") && !strings.HasPrefix(requested, "//") {
+			trimmed := strings.TrimRight(requested, "/")
+			// Browsers read a backslash as a slash, so it is refused along with dot segments.
+			safe := trimmed != "" && path.Clean(trimmed) == trimmed && !strings.Contains(trimmed, `\`)
+			if safe && router.Match(chi.NewRouteContext(), r.Method, trimmed) {
 				code := http.StatusMovedPermanently
 				if r.Method != http.MethodGet {
 					code = http.StatusTemporaryRedirect
@@ -208,7 +209,7 @@ func redirectTrailingSlash(router *chi.Mux, next http.HandlerFunc) http.HandlerF
 					target += "?" + r.URL.RawQuery
 				}
 				// #nosec G710 -- the target is a path this router matched, carries no
-				// host, and cannot start with "//"; see the two guards above.
+				// host, is already clean, and cannot start with "//"; see the guards above.
 				http.Redirect(w, r, target, code)
 				return
 			}

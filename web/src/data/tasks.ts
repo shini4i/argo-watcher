@@ -115,7 +115,7 @@ export const fetchTasks = async ({ filter = {}, page, perPage }: TaskListQuery):
  * reporting an error, or with status 0 when a 2xx carried no JSON
  */
 export const fetchTask = async (id: string): Promise<TaskStatus> => {
-  const { data, status } = await httpClient<TaskStatus>(`${TASKS_ENDPOINT}/${id}`);
+  const { data, status } = await httpClient<TaskStatus>(`${TASKS_ENDPOINT}/${encodeURIComponent(id)}`);
   // httpClient throws on a real 404, so an empty body here is a 2xx that carried no
   // JSON — an intermediary answering, not a missing task. Status 0 says transport.
   if (!data) {
