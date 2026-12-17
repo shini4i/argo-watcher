@@ -36,9 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GIT_OP_TIMEOUT` now covers the SSH connection and handshake. A Git host that accepted the
   connection and stayed silent could otherwise block write-backs to that repository until
   the process restarted.
-- A submission can no longer block on a Git repository's lock, which a crafted application
-  name made possible. It also gives up after waiting 10 seconds for another submission of
-  the same application.
+- Submissions waiting for their application's lock can no longer use up every database
+  connection. A crafted application name could make them wait on a Git repository's lock
+  and block write-backs until the process restarted.
 - A submission the database refuses now answers with a generic error instead of the
   database's own message. The cause is in the server log.
 

@@ -26,6 +26,7 @@ func (env *postgresTestEnv) secondReplica(t *testing.T) *PostgresState {
 		ownerId:          ownerId,
 		retentionEnabled: env.state.retentionEnabled,
 		retentionDays:    env.state.retentionDays,
+		submissions:      make(chan struct{}, maxConcurrentSubmissions),
 	}
 }
 
