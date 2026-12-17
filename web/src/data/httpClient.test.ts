@@ -221,6 +221,37 @@ describe('httpClient', () => {
 
     await expect(httpClient('/status')).rejects.toThrow('custom-error');
   });
+
+  it.each([
+    ['joins both fields', { status: 'rejected', error: 'lockdown is active' }, 'rejected: lockdown is active'],
+    ['does not repeat a reason the status carries', { status: 'refused: busy', error: 'busy' }, 'refused: busy'],
+    ['ignores an empty error', { status: 'down', error: '' }, 'down'],
+  ])('%s when a refusal has a status and an error', async (_name, body, message) => {
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status: 406,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(httpClient('/status')).rejects.toMatchObject({ message, status: 406, body });
+  });
+
+  it.each([
+    ['null', null, 'Bad Gateway', 'Bad Gateway'],
+    ['fields of the wrong type', { status: 502, error: {} }, 'Bad Gateway', 'Bad Gateway'],
+    ['an empty object and no status text, as over HTTP/2', {}, '', 'Request failed'],
+  ])('falls back for an error body of %s', async (_name, body, statusText, message) => {
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status: 502,
+        statusText,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(httpClient('/status')).rejects.toMatchObject({ message, status: 502 });
+  });
 });
 
 describe('buildQueryString', () => {

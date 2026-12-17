@@ -30,6 +30,7 @@ import { TaskDeploymentCard, TaskImagesCard } from './components/TaskInfoCards';
 import { usePreviousDeploy } from './usePreviousDeploy';
 import { useTask } from './useTask';
 import { useDeployLockState } from '../../deployLock/useDeployLockState';
+import { useNowTicker } from '../../../shared/hooks/useNowTicker';
 import { useOidcEnabled } from '../../../shared/hooks/useOidcEnabled';
 import { getBrowserWindow, hasPrivilegedAccess, normalizeError } from '../../../shared/utils';
 import { httpClient } from '../../../data/httpClient';
@@ -128,12 +129,13 @@ const computeDurationSeconds = (
   status: string | null,
   created: number | null,
   updated: number | null,
+  now: number,
 ): number | null => {
   if (created === null) {
     return null;
   }
 
-  const nowSeconds = Math.floor(Date.now() / 1000);
+  const nowSeconds = Math.floor(now / 1000);
   const effectiveUpdated = status === 'in progress' || updated === null ? nowSeconds : updated;
   return Math.max(0, effectiveUpdated - created);
 };
@@ -199,7 +201,9 @@ export const TaskShow = () => {
   const descriptor = describeTaskStatus(status);
   const createdTimestamp = normalizeTimestamp(data?.created);
   const updatedTimestamp = normalizeTimestamp(data?.updated);
-  const durationSeconds = computeDurationSeconds(status, createdTimestamp, updatedTimestamp);
+  // Polls that return unchanged data do not re-render, so the running time needs its own tick.
+  const now = useNowTicker(status === 'in progress');
+  const durationSeconds = computeDurationSeconds(status, createdTimestamp, updatedTimestamp, now);
   const failureSummary = summariseFailure(data?.status_reason);
   const previousDeploy = usePreviousDeploy(data?.app, data?.id, createdTimestamp);
   const terminalColor =

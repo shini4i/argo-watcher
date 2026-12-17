@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { TestRouter, routerReady } from '../../../test/TestRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -248,6 +248,26 @@ describe('TaskTable', () => {
     expect(screen.getByTestId('reasons').textContent).toBe('hover');
 
     fireEvent.mouseLeave(wrapper);
+    expect(screen.getByTestId('reasons').textContent).toBe('');
+  });
+
+  it('resumes auto-refresh when the table empties under the cursor', async () => {
+    const ui = (tasks: Task[]) => (
+      <TestRouter>
+        <TaskListProvider>
+          <ReasonsProbe />
+          <TaskTable tasks={tasks} isPending={false} hasFilters onClearFilters={() => {}} />
+        </TaskListProvider>
+      </TestRouter>
+    );
+    const { rerender } = render(ui([CLEAN]));
+    await routerReady();
+    fireEvent.mouseEnter(screen.getByRole('table').parentElement!);
+    expect(screen.getByTestId('reasons').textContent).toBe('hover');
+
+    rerender(ui([]));
+
+    await waitFor(() => expect(screen.queryByRole('table')).toBeNull());
     expect(screen.getByTestId('reasons').textContent).toBe('');
   });
 

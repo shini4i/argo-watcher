@@ -111,21 +111,14 @@ interface TaskTableProps {
  * narrowest scroll the table sideways inside its own box.
  */
 export const TaskTable = ({ tasks, isPending, hasFilters, onClearFilters }: TaskTableProps) => {
-  const { pause, resume } = useTaskListContext();
   const columns = useVisibleColumns();
-  const handleEnter = useCallback(() => pause('hover'), [pause]);
-  const handleLeave = useCallback(() => resume('hover'), [resume]);
-
-  // onMouseLeave is not guaranteed to fire if the component unmounts while the
-  // cursor is still over the table (e.g. filter change or page leave mid-hover).
-  useEffect(() => () => resume('hover'), [resume]);
 
   if (!isPending && (tasks?.length ?? 0) === 0) {
     return <FilteredEmptyState hasFilters={hasFilters} onClearFilters={onClearFilters} />;
   }
 
   return (
-    <Box sx={scrollBoxSx} onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+    <HoverPauseBox>
       <Table size="small" sx={tableSx}>
         <TableHead>
           <TableRow>
@@ -144,6 +137,25 @@ export const TaskTable = ({ tasks, isPending, hasFilters, onClearFilters }: Task
           )}
         </TableBody>
       </Table>
+    </HoverPauseBox>
+  );
+};
+
+/**
+ * @description The table's scroll box, which pauses auto-refresh while hovered.
+ * Unmounting also resumes it, so render this only while there is a table to hover:
+ * a box removed from under the pointer never fires `mouseleave`.
+ */
+const HoverPauseBox = ({ children }: { children: ReactNode }) => {
+  const { pause, resume } = useTaskListContext();
+  const handleEnter = useCallback(() => pause('hover'), [pause]);
+  const handleLeave = useCallback(() => resume('hover'), [resume]);
+
+  useEffect(() => () => resume('hover'), [resume]);
+
+  return (
+    <Box sx={scrollBoxSx} onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+      {children}
     </Box>
   );
 };

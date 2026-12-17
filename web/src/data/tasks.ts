@@ -69,7 +69,8 @@ const selectListWindow = (filter: TaskListQueryFilter) => {
  * 24 hours ago; a status the backend does not accept is dropped.
  * @param query the filter and the page to read
  * @returns the page's rows and the total across all pages
- * @throws HttpError on a failed request, or with status 0 when a 2xx carried no JSON
+ * @throws HttpError with the response status on a failed request or a body
+ * reporting an error, or with status 0 when a 2xx carried no JSON
  */
 export const fetchTasks = async ({ filter = {}, page, perPage }: TaskListQuery): Promise<TaskListResult> => {
   const timeframe = selectListWindow(filter);
@@ -85,7 +86,7 @@ export const fetchTasks = async ({ filter = {}, page, perPage }: TaskListQuery):
     offset: (page - 1) * perPage,
   });
 
-  const { data: response } = await httpClient<TasksResponse>(`${TASKS_ENDPOINT}${query}`);
+  const { data: response, status } = await httpClient<TasksResponse>(`${TASKS_ENDPOINT}${query}`);
   // httpClient throws on a real error status, so an empty body here is a 2xx that
   // carried no JSON — an intermediary answering, not an estate with no tasks.
   // Status 0 says transport, matching fetchTask.
@@ -93,11 +94,10 @@ export const fetchTasks = async ({ filter = {}, page, perPage }: TaskListQuery):
     throw new HttpError('The server returned no task data', 0);
   }
 
-  // Backend returns HTTP 200 with a non-empty `error` field when ArgoCD is unreachable.
-  // Not rejecting lets the empty-state placeholder render instead of leaving the
-  // list in its loading skeleton forever.
+  // The server answers 200 with an `error` field when it cannot read its database,
+  // so that an outage is not mistaken for an estate with no tasks.
   if (response.error) {
-    console.warn(`Tasks endpoint reported a soft error: ${String(response.error).slice(0, 200)}`);
+    throw new HttpError(response.error, status, response);
   }
 
   // Go's `omitempty` drops `total` on an empty result set, hence the coalesce to 0.

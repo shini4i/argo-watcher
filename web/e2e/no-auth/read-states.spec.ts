@@ -48,8 +48,31 @@ for (const { list, path, emptyTitle } of [
       await expect(viewLinks(page)).toHaveCount(2);
       await expect(page.getByText(SERVER_ERROR)).toHaveCount(0);
     });
+
+    // The server answers 200 with an `error` field when its database is unreachable.
+    test('an unreadable database is reported as a failure, not as an empty list', async ({ page }) => {
+      const api = await stubTasksApi(page, []);
+      api.failure = { status: 200, body: { tasks: null, error: 'failed to read tasks' } };
+
+      await page.goto(path);
+
+      await expect(page.getByText('The Argo Watcher server reported an error')).toBeVisible();
+      await expect(page.getByText(emptyTitle)).toHaveCount(0);
+    });
   });
 }
+
+test('auto-refresh resumes when a filter empties the table under the pointer', async ({ page }) => {
+  await stubTasksApi(page, buildTasks(2));
+  await page.goto('/tasks');
+  await viewLinks(page).first().hover();
+  await expect(page.getByText(/^Live · .*\(paused\)$/)).toBeVisible();
+
+  await page.keyboard.press('f');
+
+  await expect(viewLinks(page)).toHaveCount(0);
+  await expect(page.getByText(/^Live · \d+s$/)).toBeVisible();
+});
 
 test('a failed refresh keeps the rows already on screen', async ({ page }) => {
   const api = await stubTasksApi(page, buildTasks(2));

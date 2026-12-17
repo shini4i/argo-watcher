@@ -3,16 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '../../../data/types';
 import { DurationField } from './DurationField';
 
-// getBrowserWindow is redirected so the ticker-lifecycle cases can observe
-// setInterval/clearInterval directly. It defaults to the real window, which the
-// fake timers already patch, so the text-based cases below behave normally.
-let browserWindow: Window | { setInterval: unknown; clearInterval: unknown } | undefined;
-
-vi.mock('../../../shared/utils', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../../shared/utils')>()),
-  getBrowserWindow: () => browserWindow,
-}));
-
 const baseRecord: Task = {
   id: 'task-1',
   app: 'api',
@@ -28,7 +18,6 @@ describe('DurationField', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2025-01-01T00:00:00Z'));
-    browserWindow = globalThis.window;
   });
 
   afterEach(() => {
@@ -149,28 +138,19 @@ describe('DurationField', () => {
   });
 
   describe('ticker lifecycle', () => {
-    const setIntervalMock = vi.fn();
-    const clearIntervalMock = vi.fn();
-
-    beforeEach(() => {
-      setIntervalMock.mockReset().mockReturnValue(7);
-      clearIntervalMock.mockReset();
-      browserWindow = { setInterval: setIntervalMock, clearInterval: clearIntervalMock };
-    });
-
-    it('registers a one-second interval for an in-progress task and clears it on unmount', () => {
+    it('stops ticking once unmounted', () => {
       const { unmount } = render(
         <DurationField record={{ ...baseRecord, status: 'in progress' }} />,
       );
-      expect(setIntervalMock).toHaveBeenCalledWith(expect.any(Function), 1000);
+      expect(vi.getTimerCount()).toBe(1);
 
       unmount();
-      expect(clearIntervalMock).toHaveBeenCalledWith(7);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('never registers an interval for a task in a final status', () => {
+    it('never ticks for a task in a final status', () => {
       render(<DurationField record={{ ...baseRecord, status: 'deployed', updated: 130 }} />);
-      expect(setIntervalMock).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 });

@@ -39,7 +39,6 @@ func (env *Env) purgeRepoCache(w http.ResponseWriter, r *http.Request) {
 	removed, err := env.repoCache.Purge(env.hasDeploymentsInProgress)
 	switch {
 	case errors.Is(err, updater.ErrActiveTasks), errors.Is(err, updater.ErrPurgeInProgress):
-		// The Web UI shows the status field, so it must carry the reason.
 		writeJSON(w, http.StatusConflict, models.TaskStatus{
 			Status: "purge refused: " + err.Error(),
 			Error:  err.Error(),
