@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -347,6 +348,57 @@ func TestGenerateOverrideFileContent(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Nil(t, override)
+	})
+}
+
+// A deploy token may choose a tag, not Helm values: quotes, newlines and braces would
+// let the tag carry other fields into a rendered manifest.
+func TestGenerateOverrideFileContent_TagGrammar(t *testing.T) {
+	digest := "@sha256:" + strings.Repeat("a", 64)
+
+	for _, tag := range []string{"v1.0.0", "v1.0.0" + digest} {
+		t.Run("accepts "+tag, func(t *testing.T) {
+			task := newImageTask()
+			task.Images[0].Tag = tag
+
+			override, err := generateOverrideFileContent(newAppWithImages("app").Metadata.Annotations, task)
+
+			require.NoError(t, err)
+			require.NotNil(t, override)
+			assert.Equal(t, tag, override.Helm.Parameters[0].Value)
+		})
+	}
+
+	for _, tag := range []string{
+		"",
+		"v1\"\nsecurityContext:\n  privileged: true",
+		"{v1,image.repository=evil}",
+		"v1,image.repository=evil",
+		"v1\n",
+		"v1@sha256:abc",
+		digest,
+		"v1" + digest + "\n",
+	} {
+		t.Run(fmt.Sprintf("refuses %q", tag), func(t *testing.T) {
+			task := newImageTask()
+			task.Images[0].Tag = tag
+
+			override, err := generateOverrideFileContent(newAppWithImages("app").Metadata.Annotations, task)
+
+			require.ErrorContains(t, err, "is not a valid image tag")
+			assert.Nil(t, override)
+		})
+	}
+
+	t.Run("ignores the tag of an unmanaged image", func(t *testing.T) {
+		task := newImageTask()
+		task.Images = append(task.Images, models.Image{Image: "unmanaged", Tag: "{x}"})
+
+		override, err := generateOverrideFileContent(newAppWithImages("app").Metadata.Annotations, task)
+
+		require.NoError(t, err)
+		require.NotNil(t, override)
+		assert.Len(t, override.Helm.Parameters, 1)
 	})
 }
 

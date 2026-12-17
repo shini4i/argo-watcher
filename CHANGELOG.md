@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web UI no longer follows redirects on API requests and encodes the task id taken from
   the page address. A crafted task link could otherwise send a signed-in user's access token
   to another host. A proxy that redirects `/api/v1/*` now makes the UI report a network error.
+- Override write-back no longer follows a symlink in the GitOps repository to a file outside
+  the clone.
+- Override write-back refuses an image tag that is not a valid tag, optionally followed by
+  `@sha256:<digest>`. A crafted tag could otherwise set other Helm values or manifest fields.
 
 ## [1.8.1] - 2026-12-16
 

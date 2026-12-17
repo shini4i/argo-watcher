@@ -185,10 +185,8 @@ func (repo *GitRepo) generateCommitMessage(appName string, tmplData any) string 
 // are passed explicitly because in batch write-back many apps share one clone yet
 // each has its own location. tmplData is forwarded to the commit-message template.
 func (repo *GitRepo) CommitAppLocal(appName, path, fileName string, overrideContent *ArgoOverrideFile, tmplData any) (bool, error) {
-	overrideFileName := generateOverrideFileNameForApp(path, fileName, appName)
-	fullPath := filepath.Join(repo.localRepoPath, overrideFileName)
-
-	if err := assertInsideRoot(repo.localRepoPath, fullPath); err != nil {
+	fullPath, err := resolveInsideRoot(repo.localRepoPath, generateOverrideFileNameForApp(path, fileName, appName))
+	if err != nil {
 		return false, err
 	}
 
@@ -211,10 +209,9 @@ func (repo *GitRepo) Push(ctx context.Context) error {
 	return repo.push(ctx)
 }
 
-// assertInsideRoot returns an error when path is not within root. It protects
-// against path-traversal attacks where an operator-supplied annotation value
-// (write-back-path, write-back-filename) contains ".." segments that would
-// escape the cloned repository directory.
+// assertInsideRoot returns an error when path is not within root, so that ".." in an
+// annotation (write-back-path, write-back-filename) cannot escape the clone. The check
+// is lexical: use resolveInsideRoot for a file in the clone, as it also follows symlinks.
 func assertInsideRoot(root, path string) error {
 	rel, err := filepath.Rel(root, path)
 	// rel == "." means path equals root exactly — the override file must live
@@ -233,7 +230,7 @@ func assertInsideRoot(root, path string) error {
 // as a yaml.Node so that sibling keys and comments survive: the target may be
 // Argo CD's own .argocd-source-<app>.yaml, or a file write-back-filename names.
 func (repo *GitRepo) mergeOverrideFileContent(fullPath string, overrideContent *ArgoOverrideFile) ([]byte, error) {
-	existingContent, err := os.ReadFile(fullPath) // #nosec G304 -- path already validated by assertInsideRoot in CommitAppLocal
+	existingContent, err := os.ReadFile(fullPath) // #nosec G304 -- path already validated by resolveInsideRoot in CommitAppLocal
 	if err != nil {
 		if os.IsNotExist(err) {
 			return yaml.Marshal(overrideContent)

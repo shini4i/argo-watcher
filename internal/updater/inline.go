@@ -23,9 +23,14 @@ import (
 // write-back: `tag: 1.0.0 # {"$argo-watcher": "<app>:<alias>"}`.
 const inlineMarkerKey = "$argo-watcher"
 
-// imageTagPattern is the OCI distribution spec's tag grammar. Anything outside it
-// could carry YAML syntax into a hand-maintained file.
-var imageTagPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
+// tagGrammar is the OCI distribution spec's tag grammar. Anything outside it could
+// carry YAML or Helm syntax into the file a tag is written to.
+const tagGrammar = `[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}`
+
+var imageTagPattern = regexp.MustCompile(`^` + tagGrammar + `$`)
+
+// pinnedTagPattern allows a digest after the tag, as in "v1@sha256:<hex>".
+var pinnedTagPattern = regexp.MustCompile(`^` + tagGrammar + `(@sha256:[a-f0-9]{64})?$`)
 
 // yaml11Booleans are the plain words a YAML 1.1 parser reads as booleans, which a
 // YAML 1.2 parser mostly reads as strings.
@@ -56,6 +61,15 @@ func ValidateImageTag(tag string) error {
 	return nil
 }
 
+// ValidatePinnedImageTag is ValidateImageTag that also allows a "@sha256:<hex>" digest
+// after the tag.
+func ValidatePinnedImageTag(tag string) error {
+	if !pinnedTagPattern.MatchString(tag) {
+		return fmt.Errorf("%q is not a valid image tag", tag)
+	}
+	return nil
+}
+
 // CommitAppInline sets the marked fields of an existing file to the new tags and
 // commits it locally WITHOUT pushing, keeping every other byte. It reports whether a
 // commit was made, and fails on a missing file, an invalid tag, an alias with no
@@ -81,8 +95,9 @@ func (repo *GitRepo) CommitAppInline(appName, path, fileName string, updates []I
 }
 
 // resolveInsideRoot follows symlinks in relPath and returns the target as a path
-// under root, so git can stage it. It errors when the file is missing or resolves
-// outside root: the repository's content is not trusted to keep a write inside it.
+// under root, so git can stage it. The file itself may be missing, its directory may
+// not. It errors on a dangling link or a target outside root: the repository's content
+// is not trusted to keep a write inside it.
 func resolveInsideRoot(root, relPath string) (string, error) {
 	fullPath := filepath.Join(root, relPath)
 	if err := assertInsideRoot(root, fullPath); err != nil {
@@ -93,9 +108,21 @@ func resolveInsideRoot(root, relPath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve repository root: %w", err)
 	}
-	realPath, err := filepath.EvalSymlinks(fullPath)
-	if err != nil {
-		return "", fmt.Errorf("failed to read application manifest: %w", err)
+
+	// Lstat sees a dangling link as present, so only a file that is truly absent is
+	// resolved through its directory.
+	var realPath string
+	if _, statErr := os.Lstat(fullPath); errors.Is(statErr, os.ErrNotExist) {
+		realDir, err := filepath.EvalSymlinks(filepath.Dir(fullPath))
+		if err != nil {
+			return "", fmt.Errorf("failed to read the directory of %s: %w", relPath, err)
+		}
+		realPath = filepath.Join(realDir, filepath.Base(fullPath))
+	} else {
+		realPath, err = filepath.EvalSymlinks(fullPath)
+		if err != nil {
+			return "", fmt.Errorf("failed to read %s: %w", relPath, err)
+		}
 	}
 	if err := assertInsideRoot(realRoot, realPath); err != nil {
 		return "", err

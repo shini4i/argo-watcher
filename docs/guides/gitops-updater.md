@@ -68,6 +68,11 @@ sandbox/charts/demo/.argocd-source-demo.yaml
 
 Argo Watcher rewrites only the `helm.parameters` entries it manages, leaving the rest of the file alone. That matters when `argo-watcher/write-back-filename` points at a file you also maintain.
 
+The write-back fails when:
+
+- the tag is not a valid image tag (`[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}`, optionally followed by `@sha256:<digest>`);
+- the file resolves through a symlink to a path outside the repository, or is a symlink to a missing file.
+
 ### Inline write-back
 
 Instead of an override file, Argo Watcher can write the tag straight into the `Application` manifest's `spec.source.helm.valuesObject`. Opt in per application:
@@ -285,7 +290,7 @@ export ARGO_WATCHER_DEPLOY_TOKEN=your_deploy_token
 The [installation guide](install.md#run-the-client-in-ci) has complete pipeline examples.
 
 !!! warning
-    The image tag is used as given, without validation. A tag that does not exist in the registry is committed anyway, and the deployment then fails on the pull.
+    Only the tag's format is checked, not that it exists. A tag that does not exist in the registry is committed anyway, and the deployment then fails on the pull.
 
 ## Batch write-back
 

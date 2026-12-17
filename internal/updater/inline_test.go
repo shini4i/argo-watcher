@@ -166,6 +166,22 @@ func TestValidateImageTag(t *testing.T) {
 	}
 }
 
+func TestValidatePinnedImageTag(t *testing.T) {
+	hex := strings.Repeat("a", 64)
+	longest := strings.Repeat("a", 128)
+
+	for _, tag := range []string{"v1", longest, "v1@sha256:" + hex, longest + "@sha256:" + hex} {
+		assert.NoError(t, ValidatePinnedImageTag(tag), tag)
+	}
+	for _, tag := range []string{
+		"", ".v1", "-v1", longest + "a@sha256:" + hex,
+		"v1@sha256:" + hex[1:], "v1@sha256:" + hex + "a", "v1@sha256:" + strings.ToUpper(hex),
+		"v1@sha512:" + hex, "v1@sha256:" + hex + "@sha256:" + hex,
+	} {
+		assert.Error(t, ValidatePinnedImageTag(tag), tag)
+	}
+}
+
 func TestCommitAppInline(t *testing.T) {
 	_, remoteRepo, localRepo, _, localPath := setupGitForTest(t)
 
@@ -202,10 +218,15 @@ func TestCommitAppInline(t *testing.T) {
 func TestCommitAppInline_MissingFile(t *testing.T) {
 	repo := newTestRepo(t, nil)
 	repo.localRepoPath = t.TempDir()
+	updates := []InlineTagUpdate{{Alias: "app", Tag: "v1"}}
 
-	_, err := repo.CommitAppInline("demo", "apps", "demo.yaml", []InlineTagUpdate{{Alias: "app", Tag: "v1"}}, nil)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to read")
+	_, err := repo.CommitAppInline("demo", "apps", "demo.yaml", updates, nil)
+	require.ErrorContains(t, err, "failed to read the directory of apps/demo.yaml")
+
+	require.NoError(t, os.MkdirAll(filepath.Join(repo.localRepoPath, "apps"), 0755))
+	_, err = repo.CommitAppInline("demo", "apps", "demo.yaml", updates, nil)
+	require.ErrorContains(t, err, "failed to read application manifest")
+	assert.NoFileExists(t, filepath.Join(repo.localRepoPath, "apps", "demo.yaml"))
 }
 
 func TestCommitAppInline_SymlinkOutsideRepoRejected(t *testing.T) {
