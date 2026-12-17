@@ -1,5 +1,7 @@
+import { ThemeProvider } from '@mui/material/styles';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { darkTheme } from '../../../theme';
 import { tokens } from '../../../theme/tokens';
 import { StatusLabel } from './StatusLabel';
 
@@ -48,5 +50,14 @@ describe('StatusLabel', () => {
   it('passes unknown statuses through verbatim', () => {
     render(<StatusLabel status="custom" />);
     expect(screen.getByText('custom')).toBeInTheDocument();
+  });
+
+  it('uses the dark palette in dark mode', () => {
+    render(
+      <ThemeProvider theme={darkTheme}>
+        <StatusLabel status="failed" />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText('Failed')).toHaveStyle({ color: tokens.statusFailedFgDark });
   });
 });

@@ -114,7 +114,7 @@ export const AppTopBar = () => {
                 component="img"
                 src={logoUrl}
                 alt="Argo Watcher Logo"
-                sx={{ width: 28, height: 'auto' }}
+                sx={{ width: 35, height: 'auto' }}
               />
             </IconButton>
             <Typography

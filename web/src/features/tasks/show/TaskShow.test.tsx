@@ -1,8 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TestRouter } from '../../../test/TestRouter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetServerConfigCache } from '../../../data/serverConfig';
 import type { TaskStatus } from '../../../data/types';
+import { darkTheme } from '../../../theme';
+import { tokens } from '../../../theme/tokens';
 import { TaskShow } from './TaskShow';
 
 const mockUseTask = vi.fn();
@@ -783,5 +786,26 @@ describe('TaskShow', () => {
 
     const link = await screen.findByRole('link', { name: /^Argo CD$/ });
     expect(link).toHaveAttribute('href', 'https://argocd.local/platform/applications/demo-app');
+  });
+
+  it('shows a failed task in the dark palette in dark mode', async () => {
+    mockUseTask.mockReturnValue({
+      data: buildTask({ status: 'failed', status_reason: 'Rollout failed' }),
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(
+      <ThemeProvider theme={darkTheme}>
+        <TestRouter initialEntries={['/task/task-1']} pages={{ '/task/$id': TaskShow }} />
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText('Why it failed')).toBeInTheDocument();
+    const panelHeader = screen.getByText('Why it failed').parentElement!;
+    expect(within(panelHeader).getByTestId('status-lamp')).toHaveStyle({
+      backgroundColor: tokens.statusFailedFgDark,
+    });
+    expect(screen.getByText('v1')).toHaveStyle({ backgroundColor: tokens.surface2Dark });
   });
 });

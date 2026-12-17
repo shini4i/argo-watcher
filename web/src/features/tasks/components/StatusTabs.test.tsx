@@ -1,7 +1,10 @@
+import { ThemeProvider } from '@mui/material/styles';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClientWrapper } from '../../../test/queryClientWrapper';
 import type { TaskListQueryFilter } from '../../../data/tasks';
+import { darkTheme } from '../../../theme';
+import { tokens } from '../../../theme/tokens';
 import { StatusTabs } from './StatusTabs';
 
 const fetchTasks = vi.fn();
@@ -140,5 +143,19 @@ describe('StatusTabs', () => {
     renderTabs();
     await waitFor(() => expect(screen.getAllByText('0')).toHaveLength(3));
     expect(screen.queryByText('—')).toBeNull();
+  });
+
+  it('raises the selected tab above a dark track', () => {
+    const { wrapper } = createQueryClientWrapper();
+    render(
+      <ThemeProvider theme={darkTheme}>
+        <StatusTabs value="failed" onChange={() => {}} filter={{ app: 'demo' }} />
+      </ThemeProvider>,
+      { wrapper },
+    );
+    expect(screen.getByRole('tablist')).toHaveStyle({ backgroundColor: tokens.canvasDark });
+    expect(screen.getByRole('tab', { name: /Failed/ })).toHaveStyle({
+      backgroundColor: tokens.surface2Dark,
+    });
   });
 });

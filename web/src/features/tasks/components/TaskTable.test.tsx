@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { TestRouter, routerReady } from '../../../test/TestRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTheme } from '@mui/material/styles';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
 import type { Task } from '../../../data/types';
+import { darkTheme } from '../../../theme';
 import { tokens } from '../../../theme/tokens';
 import { AUTHOR_MAX_WIDTH, TaskTable, __testing } from './TaskTable';
 import { TaskListProvider, useTaskListContext } from './TaskListContext';
@@ -401,5 +402,18 @@ describe('TaskTable', () => {
       await renderInRouter(<ViewButton id="a/b?c" />);
       expect(screen.getByRole('link', { name: /view/i })).toHaveAttribute('href', '/task/a%2Fb%3Fc');
     });
+  });
+
+  it('lifts the reason panel and the tag badge off a dark row', async () => {
+    await renderInRouter(
+      <ThemeProvider theme={darkTheme}>
+        <TaskTable tasks={[FAILED]} isPending={false} hasFilters={false} onClearFilters={() => {}} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText('v1')).toHaveStyle({ backgroundColor: tokens.surface2Dark });
+    for (const lamp of screen.getAllByTestId('status-lamp')) {
+      expect(lamp).toHaveStyle({ backgroundColor: tokens.statusFailedFgDark });
+    }
   });
 });

@@ -1,8 +1,10 @@
+import { ThemeProvider } from '@mui/material/styles';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TestRouter, routerReady } from '../../test/TestRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewPage } from './OverviewPage';
 import type { AppSummary } from './types';
+import { darkTheme } from '../../theme';
 import { tokens } from '../../theme/tokens';
 import { createQueryClientWrapper } from '../../test/queryClientWrapper';
 
@@ -371,5 +373,29 @@ describe('OverviewPage', () => {
     respondWith([summary()]);
     await renderPage();
     await waitFor(() => expect(document.title).toBe('Overview — Argo Watcher'));
+  });
+
+  it('lights its lamps in the dark palette in dark mode', async () => {
+    localStorage.setItem('argo-watcher.pinnedApps', JSON.stringify(['checkout']));
+    respondWith([summary({ total: 1, deployed: 1, recent_statuses: ['deployed'], median_duration_seconds: 0 })]);
+    render(
+      <ThemeProvider theme={darkTheme}>
+        <TestRouter initialEntries={['/overview']}>
+          <OverviewPage />
+        </TestRouter>
+      </ThemeProvider>,
+      { wrapper: createQueryClientWrapper().wrapper },
+    );
+    await routerReady();
+
+    const row = (await screen.findByText(/1 run · 0 failed/)).closest('a')!;
+    expect(within(row).getByTestId('status-lamp')).toHaveStyle({
+      backgroundColor: tokens.statusDeployedFgDark,
+    });
+    const slots = within(row).getByRole('img').children;
+    expect(slots[0]).toHaveStyle({ backgroundColor: tokens.lampUnlitDark });
+    expect(slots[slots.length - 1]).toHaveStyle({ backgroundColor: tokens.statusDeployedFgDark });
+    // No finished deployment to take a median of.
+    expect(within(row).getByText('—')).toBeInTheDocument();
   });
 });

@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { HttpResponse } from '../../data/httpClient';
 import { ThemeModeProvider } from '../../theme/ThemeModeProvider';
 import { tokens } from '../../theme/tokens';
+import { TimezoneProvider } from '../../shared/providers/TimezoneProvider';
 import { AppTopBar } from './AppTopBar';
 import { DeployLockProvider } from '../../features/deployLock/DeployLockProvider';
 import { deployLockService } from '../../features/deployLock/deployLockService';
@@ -141,5 +142,29 @@ describe('AppTopBar', () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/Workspace configuration drawer/i)).toBeInTheDocument();
     });
+  });
+
+  it('names the viewer zone on a dark bar when times are local and the theme is dark', async () => {
+    localStorage.setItem('argo-watcher.theme-mode', 'dark');
+    localStorage.setItem('argo-watcher:timezone', 'local');
+    try {
+      render(
+        <ThemeModeProvider>
+          <TimezoneProvider>
+            <DeployLockProvider>
+              <TestRouter initialEntries={['/tasks']}>
+                <AppTopBar />
+              </TestRouter>
+            </DeployLockProvider>
+          </TimezoneProvider>
+        </ThemeModeProvider>,
+      );
+      await routerReady();
+
+      expect(screen.getByText(/^Local \(.+\)$/)).toBeInTheDocument();
+      expect(screen.getByRole('banner')).toHaveStyle({ backgroundColor: tokens.appBarDark });
+    } finally {
+      localStorage.clear();
+    }
   });
 });
