@@ -21,8 +21,8 @@ test('the overview summarises the window and links each app to its history', asy
 
   // The strip shows skeletons until the summary resolves, so a real number here
   // is what proves the endpoint answered with usable data.
-  const deployed = page.locator('div', { has: page.getByText('DEPLOYED', { exact: true }) }).last();
-  await expect(deployed).toContainText(/\b[1-9]\d*\b/);
+  const deployed = page.getByText('Deployed', { exact: true }).locator('xpath=following-sibling::*[1]');
+  await expect(deployed).toHaveText(/^[1-9]\d*$/);
 
   const row = page.getByRole('link', { name: new RegExp(`^${MOCK_APP}\\b`) });
   await expect(row).toBeVisible();
@@ -41,4 +41,18 @@ test('the overview summarises the window and links each app to its history', asy
   expect(params.get('app')).toBe(MOCK_APP);
   expect(Number(params.get('endDate')) - Number(params.get('startDate'))).toBe(24 * 60 * 60);
   await expect(page.getByText('overview', { exact: true }).first()).toBeVisible();
+});
+
+test('a phone-width window scrolls the application list, not the page', async ({ page, request }) => {
+  const id = await seedTask(request, 'overview-narrow');
+  await waitForDeployed(request, id);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/overview');
+  await expect(page.getByRole('link', { name: new RegExp(`^${MOCK_APP}\\b`) })).toBeVisible();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(0);
 });

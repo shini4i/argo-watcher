@@ -126,8 +126,8 @@ describe('TaskShow', () => {
     expect(screen.getByRole('heading', { name: 'demo-app' })).toBeInTheDocument();
     expect(screen.queryByText(/^Task task-1/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /copy task id/i })).toHaveTextContent('task-1');
-    expect(screen.getByText('IMAGES')).toBeInTheDocument();
-    expect(screen.getByText('DEPLOYMENT')).toBeInTheDocument();
+    expect(screen.getByText('Images')).toBeInTheDocument();
+    expect(screen.getByText('Deployment')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Refresh/i })).toBeInTheDocument();
   });
 
@@ -156,7 +156,7 @@ describe('TaskShow', () => {
 
     await renderWithRouter('/task/task-1');
 
-    expect(screen.getByText('WHY IT FAILED')).toBeInTheDocument();
+    expect(screen.getByText('Why it failed')).toBeInTheDocument();
     expect(
       screen.getByText('Application deployment failed. Rollout status is not available'),
     ).toBeInTheDocument();
@@ -193,8 +193,8 @@ describe('TaskShow', () => {
 
     await renderWithRouter('/task/task-1');
 
-    expect(screen.getByText('STATUS REASON')).toBeInTheDocument();
-    expect(screen.queryByText('WHY IT FAILED')).not.toBeInTheDocument();
+    expect(screen.getByText('Status reason')).toBeInTheDocument();
+    expect(screen.queryByText('Why it failed')).not.toBeInTheDocument();
   });
 
   it('omits the reason panel entirely when the task carries no reason', async () => {
@@ -207,8 +207,8 @@ describe('TaskShow', () => {
 
     await renderWithRouter('/task/task-1');
 
-    expect(screen.queryByText('WHY IT FAILED')).not.toBeInTheDocument();
-    expect(screen.queryByText('STATUS REASON')).not.toBeInTheDocument();
+    expect(screen.queryByText('Why it failed')).not.toBeInTheDocument();
+    expect(screen.queryByText('Status reason')).not.toBeInTheDocument();
   });
 
   // Back and Refresh lead the page. Back is the only exit, including from a CI
@@ -646,12 +646,12 @@ describe('TaskShow', () => {
       });
 
       await renderWithRouter('/task/task-1');
-      expect(screen.getByText(/running for < 1 minute/)).toBeInTheDocument();
+      expect(screen.getByText(/running for 50s/)).toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(75_000);
       });
-      expect(screen.getByText(/running for 2 minutes/)).toBeInTheDocument();
+      expect(screen.getByText(/running for 2m 05s/)).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -669,7 +669,7 @@ describe('TaskShow', () => {
     await renderWithRouter('/task/task-1');
 
     fireEvent.click(screen.getByRole('button', { name: /Deploy this version again/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Yes$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Roll back$/ }));
 
     await waitFor(() => {
       expect(mockHttpClient).toHaveBeenCalledWith('/api/v1/tasks', expect.any(Object));

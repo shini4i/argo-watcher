@@ -1,13 +1,11 @@
-import RestoreIcon from '@mui/icons-material/Restore';
-import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
-import DashboardIcon from '@mui/icons-material/Dashboard';
-import QuizRoundedIcon from '@mui/icons-material/QuizRounded';
+import ScheduleIcon from '@mui/icons-material/ScheduleOutlined';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonthOutlined';
+import DashboardIcon from '@mui/icons-material/DashboardOutlined';
+import MenuBookIcon from '@mui/icons-material/MenuBookOutlined';
 import GitHubIcon from '@mui/icons-material/GitHub';
-import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import {
   AppBar,
   Box,
-  Chip,
   IconButton,
   Link,
   Stack,
@@ -15,9 +13,8 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import type { SxProps, Theme } from '@mui/material/styles';
 import { useNotify } from '../../shared/providers/NotificationProvider';
-import { IconButtonLink } from '../../shared/components/links';
+import { ButtonLink } from '../../shared/components/links';
 import { useLocation } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { httpClient } from '../../data/httpClient';
@@ -30,30 +27,22 @@ const DOCS_BASE_URL = 'https://argo-watcher.readthedocs.io';
 const GITHUB_REPO_URL = 'https://github.com/shini4i/argo-watcher';
 
 const navigationButtons = [
-  { to: '/tasks', icon: <RestoreIcon fontSize="small" />, label: 'Recent' },
+  { to: '/tasks', icon: <ScheduleIcon fontSize="small" />, label: 'Recent' },
   { to: '/overview', icon: <DashboardIcon fontSize="small" />, label: 'Overview' },
   { to: '/history', icon: <CalendarMonthIcon fontSize="small" />, label: 'History' },
 ] as const;
 
-const appBarStyles: SxProps<Theme> = theme => {
-  if (theme.palette.mode === 'dark') {
-    return {
-      backgroundColor: 'transparent',
-      backgroundImage: tokens.appBarGradientDark,
-      boxShadow: '0px 2px 6px rgba(4, 8, 15, 0.45)',
-      color: '#f8fafc',
-      transition: 'background-color 0.3s ease, background-image 0.3s ease, box-shadow 0.3s ease, color 0.3s ease',
-    };
-  }
-
-  return {
-    backgroundColor: '#2E3B55',
-    backgroundImage: 'none',
-    boxShadow: '0px 2px 4px rgba(18, 26, 44, 0.18)',
-    color: '#f9fbff',
-    transition: 'background-color 0.3s ease, background-image 0.3s ease, box-shadow 0.3s ease, color 0.3s ease',
-  };
-};
+const barLinkSx = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 1,
+  height: 32,
+  px: 1,
+  borderRadius: `${tokens.radiusMd}px`,
+  fontSize: 13,
+  color: tokens.appBarTextSecondary,
+  '&:hover': { color: tokens.appBarText, backgroundColor: tokens.appBarActive },
+} as const;
 
 export const AppTopBar = () => {
   const [version, setVersion] = useState<string>('—');
@@ -95,9 +84,14 @@ export const AppTopBar = () => {
         enableColorOnDark
         position="sticky"
         elevation={0}
-        sx={appBarStyles}
+        sx={theme => ({
+          backgroundColor: theme.palette.mode === 'dark' ? tokens.appBarDark : tokens.appBar,
+          color: tokens.appBarText,
+          borderRadius: 0,
+          borderBottom: `1px solid ${theme.palette.divider}`,
+        })}
       >
-        <Toolbar sx={{ minHeight: { xs: 56, md: 64 }, px: { xs: 1, md: 2 } }}>
+        <Toolbar sx={{ minHeight: { xs: 56, sm: 56 }, px: { xs: 1, sm: 1, lg: 3 } }}>
           <Stack
             direction="row"
             spacing={1}
@@ -120,7 +114,7 @@ export const AppTopBar = () => {
                 component="img"
                 src={logoUrl}
                 alt="Argo Watcher Logo"
-                sx={{ width: 35, height: 'auto' }}
+                sx={{ width: 28, height: 'auto' }}
               />
             </IconButton>
             <Typography
@@ -136,7 +130,7 @@ export const AppTopBar = () => {
 
             <Stack
               direction="row"
-              spacing={2}
+              spacing={0.5}
               sx={{
                 alignItems: 'center',
                 ml: { xs: 0, md: 2 },
@@ -146,95 +140,76 @@ export const AppTopBar = () => {
               {navigationButtons.map(button => {
                 const active = pathname === button.to;
                 return (
-                  <Tooltip key={button.to} title={button.label}>
-                    <IconButtonLink
-                      to={button.to}
-                      size="small"
-                      color={active ? 'secondary' : 'inherit'}
-                      aria-label={button.label}
-                    >
-                      {button.icon}
-                    </IconButtonLink>
-                  </Tooltip>
+                  <ButtonLink
+                    key={button.to}
+                    to={button.to}
+                    color="inherit"
+                    aria-label={button.label}
+                    aria-current={active ? 'page' : undefined}
+                    sx={{
+                      ...barLinkSx,
+                      minWidth: 0,
+                      px: 1.5,
+                      fontWeight: 500,
+                      ...(active && {
+                        color: tokens.appBarText,
+                        backgroundColor: tokens.appBarActive,
+                      }),
+                    }}
+                  >
+                    {button.icon}
+                    <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                      {button.label}
+                    </Box>
+                  </ButtonLink>
                 );
               })}
             </Stack>
 
             <Stack
               direction="row"
-              spacing={2}
+              spacing={0.5}
               sx={{
                 alignItems: 'center',
                 flexWrap: 'wrap',
                 rowGap: 0.5
               }}>
-              <Chip
-                size="small"
-                color="secondary"
-                label={timezone === 'utc' ? 'Timezone: UTC' : `Timezone: Local (${browserZone})`}
-                sx={{ fontWeight: 500, letterSpacing: 0.3 }}
-              />
+              <Tooltip
+                describeChild
+                title={timezone === 'utc' ? 'Times are in UTC' : 'Times are in your local timezone'}
+              >
+                <Typography
+                  component="span"
+                  sx={{ fontSize: 13, px: 1, color: tokens.appBarTextSecondary }}
+                >
+                  {timezone === 'utc' ? 'UTC' : `Local (${browserZone})`}
+                </Typography>
+              </Tooltip>
               <Tooltip title="Documentation">
                 <Link
-                  component="a"
                   href={docsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   underline="none"
-                  color="inherit"
-                  sx={theme => ({
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: theme.spacing(0.5),
-                    transition: theme.transitions.create('opacity', {
-                      duration: theme.transitions.duration.shortest,
-                    }),
-                    '&:hover': {
-                      opacity: 0.8,
-                    },
-                  })}
                   aria-label={`Open documentation for version ${version}`}
+                  sx={barLinkSx}
                 >
-                  <QuizRoundedIcon fontSize="small" />
+                  <MenuBookIcon fontSize="small" />
                 </Link>
               </Tooltip>
               <Tooltip title="GitHub repository">
                 <Link
-                  component="a"
                   href={githubVersionUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   underline="none"
-                  color="inherit"
-                  sx={theme => ({
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: theme.spacing(1),
-                    transition: theme.transitions.create('opacity', {
-                      duration: theme.transitions.duration.shortest,
-                    }),
-                    '&:hover': {
-                      opacity: 0.8,
-                    },
-                  })}
                   aria-label={`Open GitHub tag ${version}`}
+                  sx={barLinkSx}
                 >
-                  <GitHubIcon sx={{ fontSize: '1.7em' }} />
-                  <Stack spacing={0.5} sx={{
-                    alignItems: 'flex-start'
-                  }}>
-                    <Typography sx={{ fontSize: 14, lineHeight: 1 }}>
-                      GitHub
-                    </Typography>
-                    <Stack direction="row" spacing={0.5} sx={{
-                      alignItems: 'center'
-                    }}>
-                      <LocalOfferIcon sx={{ fontSize: 12 }} />
-                      <Typography sx={{ fontSize: 11, lineHeight: 1 }}>
-                        {version}
-                      </Typography>
-                    </Stack>
-                  </Stack>
+                  <GitHubIcon fontSize="small" />
+                  <Box component="span" sx={{ fontFamily: tokens.fontMono, fontSize: 12 }}>
+                    {version}
+                  </Box>
                 </Link>
               </Tooltip>
             </Stack>

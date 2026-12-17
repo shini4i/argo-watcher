@@ -55,7 +55,7 @@ test.describe('deploy lock', () => {
     await signInPrivileged(page);
 
     await page.getByRole('button', { name: 'Open configuration drawer' }).click();
-    await expect(page.getByRole('heading', { name: 'Workspace Controls' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Workspace controls' })).toBeVisible();
     await expect(page.getByText('Lock released')).toBeVisible();
 
     await page.getByLabel(LOCK_SWITCH).click();

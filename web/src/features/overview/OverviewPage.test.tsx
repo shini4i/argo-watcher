@@ -81,10 +81,21 @@ describe('OverviewPage', () => {
 
     await renderPage();
 
-    await waitFor(() => expect(screen.getByText('RUNNING NOW')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Running now')).toBeInTheDocument());
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('7')).toBeInTheDocument();
+  });
+
+  it('lights a KPI lamp only while its count is above zero', async () => {
+    respondWith([summary({ running: 0, failed: 2, deployed: 5 })]);
+    await renderPage();
+
+    await waitFor(() => expect(screen.getByText('Running now')).toBeInTheDocument());
+    const lamp = (label: string) => within(screen.getByText(label)).getByTestId('status-lamp');
+    expect(lamp('Running now')).toHaveStyle({ backgroundColor: tokens.lampUnlit });
+    expect(lamp('Failed')).toHaveStyle({ backgroundColor: tokens.statusFailedFg });
+    expect(lamp('Deployed')).toHaveStyle({ backgroundColor: tokens.statusDeployedFg });
   });
 
   // The counters come from the backend's own GROUP BY, so no sampling note is
@@ -93,7 +104,7 @@ describe('OverviewPage', () => {
     respondWith([summary()]);
     await renderPage();
 
-    await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('All applications')).toBeInTheDocument());
     expect(screen.queryByText(/last 1 ?000/i)).toBeNull();
   });
 
@@ -114,7 +125,7 @@ describe('OverviewPage', () => {
     respondWith([flaky]);
     await renderPage();
 
-    await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('My apps')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Pin an app/ }));
     fireEvent.click(await screen.findByRole('option', { name: 'flaky' }));
 
@@ -124,6 +135,20 @@ describe('OverviewPage', () => {
     const label = within(tile).getByText('Failing');
     expect(label).toHaveStyle({ color: tokens.statusFailedFg });
     expect(label).not.toHaveStyle({ color: tokens.statusDeployedFg });
+  });
+
+  it('lights a list row by its last outcome, and leaves an idle one unlit', async () => {
+    respondWith([
+      flaky,
+      summary({ app: 'quiet', deployed: 0, last_status: 'app not found', recent_statuses: ['app not found'] }),
+    ]);
+    await renderPage();
+
+    await waitFor(() => expect(screen.getByText('quiet')).toBeInTheDocument());
+    const rowLamp = (app: string) =>
+      within(screen.getAllByText(app).at(-1)!.closest('a')!).getByTestId('status-lamp');
+    expect(rowLamp('flaky')).toHaveStyle({ backgroundColor: tokens.statusDeployedFg });
+    expect(rowLamp('quiet')).toHaveStyle({ backgroundColor: tokens.lampUnlit });
   });
 
   it('cards only the applications needing attention', async () => {
@@ -136,7 +161,7 @@ describe('OverviewPage', () => {
 
     // The heading also stands over the loading skeletons, so wait on a card.
     await waitFor(() => expect(screen.getByText('Failing')).toBeInTheDocument());
-    expect(screen.getByText('NEEDS ATTENTION')).toBeInTheDocument();
+    expect(screen.getByText('Needs attention')).toBeInTheDocument();
     // The clean app is in the list below, not carded.
     expect(screen.getAllByText('clean')).toHaveLength(1);
   });
@@ -195,7 +220,7 @@ describe('OverviewPage', () => {
       respondWith([summary({ app: 'broken', failed: 1, last_status: 'failed' })]);
       await renderPage();
 
-      await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText('All applications')).toBeInTheDocument());
       const expected = historyHref('broken', 24 * 60 * 60);
       // One from the card, one from the all-applications row.
       expect(hrefs().filter(href => href === expected)).toHaveLength(2);
@@ -206,7 +231,7 @@ describe('OverviewPage', () => {
       respondWith([summary({ app: 'checkout' })]);
       await renderPage();
 
-      await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText('My apps')).toBeInTheDocument());
       fireEvent.click(screen.getByRole('button', { name: /Pin an app/ }));
       fireEvent.click(await screen.findByRole('option', { name: 'checkout' }));
 
@@ -222,7 +247,7 @@ describe('OverviewPage', () => {
       respondWith([summary({ app: 'checkout' })]);
       await renderPage();
 
-      await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText('All applications')).toBeInTheDocument());
       fireEvent.click(screen.getByRole('tab', { name: '30 d' }));
 
       await waitFor(() =>
@@ -234,7 +259,7 @@ describe('OverviewPage', () => {
       respondWith([summary({ app: 'team/app one' })]);
       await renderPage();
 
-      await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText('All applications')).toBeInTheDocument());
       expect(hrefs()).toContain(historyHref('team%2Fapp+one', 24 * 60 * 60));
     });
   });
@@ -255,7 +280,7 @@ describe('OverviewPage', () => {
     respondWith([summary({ app: 'checkout', running: 2 })]);
     await renderPage();
 
-    await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('All applications')).toBeInTheDocument());
 
     let release: (value: unknown) => void = () => {};
     httpClient.mockImplementation(() => new Promise(resolve => { release = resolve; }));
@@ -263,8 +288,8 @@ describe('OverviewPage', () => {
 
     // Marked busy, but nothing unmounts and no skeleton replaces the numbers.
     await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeTruthy());
-    expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument();
-    expect(screen.getByText('RUNNING NOW')).toBeInTheDocument();
+    expect(screen.getByText('All applications')).toBeInTheDocument();
+    expect(screen.getByText('Running now')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
 
     await act(async () => {
@@ -283,7 +308,7 @@ describe('OverviewPage', () => {
     respondWith([summary({ app: 'checkout' })]);
     await renderPage();
 
-    await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('My apps')).toBeInTheDocument());
     expect(screen.getByText(/0 pinned/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Pin an app/ }));
@@ -299,7 +324,7 @@ describe('OverviewPage', () => {
     respondWith([summary()]);
     await renderPage();
 
-    await waitFor(() => expect(screen.getByText('MY APPS')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('My apps')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: /Copy view link/ })).toBeDisabled();
   });
 
@@ -307,7 +332,7 @@ describe('OverviewPage', () => {
     respondWith([summary({ app: 'checkout' }), summary({ app: 'payments' })]);
     await renderPage();
 
-    await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('All applications')).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText('Filter applications'), { target: { value: 'pay' } });
 
     expect(screen.getByText(/1 of 2 in this window/)).toBeInTheDocument();
@@ -328,7 +353,7 @@ describe('OverviewPage', () => {
     await renderPage();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument());
-    expect(screen.queryByText('RUNNING NOW')).toBeNull();
+    expect(screen.queryByText('Running now')).toBeNull();
   });
 
   it('retries the fetch from the error state', async () => {
@@ -339,7 +364,7 @@ describe('OverviewPage', () => {
     respondWith([summary()]);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    await waitFor(() => expect(screen.getByText('ALL APPLICATIONS')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('All applications')).toBeInTheDocument());
   });
 
   it('titles the document', async () => {

@@ -157,12 +157,12 @@ test.describe('overview', () => {
 
     await page.goto('/overview');
     await expect(page.getByText(SERVER_ERROR)).toBeVisible();
-    await expect(page.getByText('DEPLOYED', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Deployed', { exact: true })).toHaveCount(0);
 
     failing = false;
     await page.getByRole('button', { name: 'Retry' }).click();
 
-    await expect(page.getByText('DEPLOYED', { exact: true })).toBeVisible();
+    await expect(page.getByText('Deployed', { exact: true })).toBeVisible();
     await expect(page.getByText(SERVER_ERROR)).toHaveCount(0);
   });
 });

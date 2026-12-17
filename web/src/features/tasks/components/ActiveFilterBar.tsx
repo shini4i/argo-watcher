@@ -18,10 +18,7 @@ interface ActiveFilterBarProps {
 const FilterChip = ({ chip }: { chip: FilterChipDescriptor }) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
-  const bg = isDark ? tokens.accentSoftDark : tokens.accentSoft;
-  // The light-mode chip uses primary text on accent-soft. In dark mode, the
-  // tinted bg is dark, so primary (light) text on it reads correctly without
-  // any extra adjustments.
+  const bg = isDark ? tokens.surface2Dark : tokens.surface2;
   return (
     <Stack
       direction="row"
@@ -30,8 +27,7 @@ const FilterChip = ({ chip }: { chip: FilterChipDescriptor }) => {
         alignItems: 'center',
         height: 28,
         px: 1.25,
-        borderRadius: tokens.radiusPill,
-        border: `1px solid ${theme.palette.divider}`,
+        borderRadius: `${tokens.radiusSm}px`,
         backgroundColor: bg,
         color: theme.palette.text.primary,
         fontSize: 12
@@ -87,7 +83,7 @@ export const ActiveFilterBar = ({ chips, onClearAll }: ActiveFilterBarProps) => 
           onClick={onClearAll}
           sx={{
             ml: 'auto',
-            fontSize: 12.5,
+            fontSize: 13,
             color: 'primary.main',
             textDecoration: 'underline',
             '&:hover': { color: 'primary.dark' },

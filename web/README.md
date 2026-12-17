@@ -88,4 +88,4 @@ The Keycloak client in `test/keycloak/argo-watcher-e2e-realm.json` has the autho
 - **Dev server cannot reach the API** — check `VITE_API_PROXY_TARGET`. Pointing `VITE_API_BASE_URL` at another origin needs that server to admit this one, which only `DEV_ENVIRONMENT=true` does.
 - **Endless OIDC redirects** — the provider must list this app's origin (including any base path) as a valid redirect URI. If the loop only appears *after* a successful login, the callback query was stripped before `oidc-client-ts` read it; see the `bootstrapAuth()` note above.
 - **WebSocket errors** — confirm `/ws` is exposed and upgraded end to end; set `VITE_WS_BASE_URL` when a TLS terminator gets in the way.
-- **Timezones look wrong** — the preference lives under `argo-watcher:timezone` and is toggled from the user menu.
+- **Timezones look wrong** — the preference lives under `argo-watcher:timezone`. Change it in the Workspace controls drawer, which the logo opens.

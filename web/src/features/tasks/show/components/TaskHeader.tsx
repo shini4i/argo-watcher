@@ -1,12 +1,8 @@
 import { Box, Button, CircularProgress, Stack, Tooltip, Typography } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
 import LaunchIcon from '@mui/icons-material/Launch';
 import RestoreIcon from '@mui/icons-material/Restore';
 import type { TaskStatus } from '../../../../data/types';
-import { tokens } from '../../../../theme/tokens';
-import { monogramSwatch } from '../../../../theme/monogram';
-import { deriveMonogram } from '../../components/AppCell';
-import { StatusPill } from '../../components/StatusPill';
+import { StatusLabel } from '../../components/StatusLabel';
 import { RollbackIndicator } from '../../components/RollbackIndicator';
 import { CopyChip } from './CopyChip';
 
@@ -36,9 +32,7 @@ export const TaskHeader = ({
   redeployLoading,
   onRedeploy,
 }: TaskHeaderProps) => {
-  const theme = useTheme();
   const app = task.app ?? 'Unknown';
-  const swatch = monogramSwatch(app, theme.palette.mode === 'dark');
 
   return (
     <Stack
@@ -46,36 +40,17 @@ export const TaskHeader = ({
       spacing={2}
       sx={{ alignItems: { xs: 'flex-start', md: 'center' } }}
     >
-      <Box
-        aria-hidden
-        sx={{
-          width: 32,
-          height: 32,
-          flexShrink: 0,
-          borderRadius: `${tokens.radiusSm}px`,
-          backgroundColor: swatch.bg,
-          color: swatch.fg,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: 13,
-          fontWeight: 600,
-        }}
-      >
-        {deriveMonogram(app)}
-      </Box>
-
       <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography component="h1" sx={{ fontSize: 24, fontWeight: 600, minWidth: 0 }}>
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Typography component="h1" sx={{ fontSize: 24, fontWeight: 500, minWidth: 0 }}>
             {app}
           </Typography>
-          <StatusPill status={task.status} />
+          <StatusLabel status={task.status} />
           <RollbackIndicator isRollback={task.is_rollback} size="medium" />
         </Stack>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 0.5 }}>
           {task.id && <CopyChip value={task.id} label="Task id" />}
-          <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{subLine}</Typography>
+          <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{subLine}</Typography>
         </Stack>
       </Box>
 

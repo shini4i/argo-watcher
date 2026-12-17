@@ -89,8 +89,8 @@ describe('ImagesCell', () => {
       overflow: 'hidden',
       textOverflow: 'ellipsis',
       // With inline-block the line-height, not flex alignment, centers the text.
-      height: '18px',
-      lineHeight: '18px',
+      height: '20px',
+      lineHeight: '20px',
     });
     expect(badge).toHaveAttribute('title', tag);
   });

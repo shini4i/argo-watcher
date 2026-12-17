@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { Typography } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
 import { useQuery } from '@tanstack/react-query';
 import { useAccessCheckedRead } from '../../../auth/useAccessCheckedRead';
 import { fetchTasks, type TaskListQueryFilter } from '../../../data/tasks';
@@ -111,7 +110,6 @@ const formatCount = (n: number, truncated: boolean) => (truncated ? `${n}+` : St
  * filter and would read 0 on a tab whose status has no tasks.
  */
 export const StatusTabs = ({ value, onChange, filter }: StatusTabsProps) => {
-  const theme = useTheme();
   const { total, counts: statusCounts, truncated, unavailable } = useTaskStatusCounts(filter);
 
   const counts: Record<string, number> = {
@@ -120,15 +118,11 @@ export const StatusTabs = ({ value, onChange, filter }: StatusTabsProps) => {
     failed: statusCounts.get('failed') ?? 0,
   };
 
-  const isDark = theme.palette.mode === 'dark';
   const pillTabs: PillTabSpec[] = TABS.map(tab => {
-    const isActive = (value ?? null) === (tab.id ?? null);
     // The "All" pill is the query's own total, which is exact regardless of
     // perPage; only the status-grouped pills are counted from the fetched rows
     // and thus subject to truncation, so only they get the "+".
     const showTruncation = tab.id !== null && truncated;
-    const activeCountBg = isDark ? tokens.accentSoftDark : tokens.accentSoft;
-    const idleCountBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.04)';
 
     return {
       id: tab.id,
@@ -141,12 +135,9 @@ export const StatusTabs = ({ value, onChange, filter }: StatusTabsProps) => {
           aria-label={unavailable ? 'count unavailable' : undefined}
           sx={{
             fontFamily: tokens.fontMono,
-            fontSize: 11,
+            fontSize: 12,
             lineHeight: 1,
-            padding: '1px 6px',
-            borderRadius: tokens.radiusPill,
-            backgroundColor: isActive ? activeCountBg : idleCountBg,
-            color: isActive ? tokens.accent : 'inherit',
+            color: 'text.secondary',
           }}
         >
           {unavailable ? COUNT_UNAVAILABLE : formatCount(counts[tab.id ?? 'all'] ?? 0, showTruncation)}

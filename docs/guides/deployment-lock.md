@@ -36,7 +36,7 @@ A window that starts and ends on the same day must end later than it starts. An 
 
 ### From the Web UI
 
-Click the **Argo Watcher** logo to open the configuration drawer, then use the switch in its **Deploy Lock** section — it reads *Lock engaged* or *Lock released*. Users outside `OIDC_PRIVILEGED_GROUPS` see the switch disabled, with "Deploy lock requires privileged access."
+Click the **Argo Watcher** logo to open the configuration drawer, then use the switch in its **Deploy lock** section — it reads *Lock engaged* or *Lock released*. Users outside `OIDC_PRIVILEGED_GROUPS` see the switch disabled, with "Deploy lock requires privileged access."
 
 ![Deployment lock toggle in the Web UI](https://raw.githubusercontent.com/shini4i/assets/main/src/argo-watcher/deployment-lock.png)
 

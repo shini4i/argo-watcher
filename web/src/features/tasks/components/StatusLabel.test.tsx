@@ -1,37 +1,52 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { StatusPill } from './StatusPill';
+import { tokens } from '../../../theme/tokens';
+import { StatusLabel } from './StatusLabel';
 
-describe('StatusPill', () => {
+describe('StatusLabel', () => {
   it('renders the deployed status with its display label', () => {
-    render(<StatusPill status="deployed" />);
+    render(<StatusLabel status="deployed" />);
     expect(screen.getByRole('status')).toHaveAttribute('aria-label', 'Deployed');
     expect(screen.getByText('Deployed')).toBeInTheDocument();
   });
 
   it('shortens the in-progress label to "Running"', () => {
-    render(<StatusPill status="in progress" />);
+    render(<StatusLabel status="in progress" />);
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveAttribute('aria-label', 'In Progress');
   });
 
   it('renders failed status with its label', () => {
-    render(<StatusPill status="failed" />);
+    render(<StatusLabel status="failed" />);
     expect(screen.getByText('Failed')).toBeInTheDocument();
   });
 
   it('shortens the app-not-found label to "Not found"', () => {
-    render(<StatusPill status="app not found" />);
+    render(<StatusLabel status="app not found" />);
     expect(screen.getByText('Not found')).toBeInTheDocument();
   });
 
   it('falls back to "Unknown" when no status is provided', () => {
-    render(<StatusPill status={null} />);
+    render(<StatusLabel status={null} />);
     expect(screen.getByText('Unknown')).toBeInTheDocument();
   });
 
+  it('colours the text of every failed status, and of no other', () => {
+    const { rerender } = render(<StatusLabel status="aborted" />);
+    expect(screen.getByText('aborted')).toHaveStyle({ color: tokens.statusFailedFg });
+
+    rerender(<StatusLabel status="failed" />);
+    expect(screen.getByText('Failed')).toHaveStyle({ color: tokens.statusFailedFg });
+
+    rerender(<StatusLabel status="deployed" />);
+    expect(screen.getByText('Deployed')).not.toHaveStyle({ color: tokens.statusDeployedFg });
+    expect(screen.getByTestId('status-lamp')).toHaveStyle({
+      backgroundColor: tokens.statusDeployedFg,
+    });
+  });
+
   it('passes unknown statuses through verbatim', () => {
-    render(<StatusPill status="custom" />);
+    render(<StatusLabel status="custom" />);
     expect(screen.getByText('custom')).toBeInTheDocument();
   });
 });

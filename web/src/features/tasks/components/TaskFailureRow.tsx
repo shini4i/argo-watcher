@@ -1,11 +1,11 @@
 import { Box, Button, Stack, TableCell, TableRow, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 import { ButtonLink } from '../../../shared/components/links';
+import { StatusLamp } from '../../../shared/components/StatusLamp';
 import { tokens } from '../../../theme/tokens';
 import { useCopyToClipboard } from '../../../shared/hooks/useCopyToClipboard';
 import type { FailureSummary } from '../utils/failureReason';
-import { failureTonePalette, type FailureTone } from '../utils/failureTone';
+import { failureToneColor, type FailureTone } from '../utils/failureTone';
 
 interface TaskFailureRowProps {
   readonly taskId: string;
@@ -23,8 +23,7 @@ interface TaskFailureRowProps {
 export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: TaskFailureRowProps) => {
   const theme = useTheme();
   const copy = useCopyToClipboard();
-  const isError = tone === 'error';
-  const palette = failureTonePalette(tone, theme.palette.mode === 'dark');
+  const isDark = theme.palette.mode === 'dark';
 
   return (
     <TableRow>
@@ -32,13 +31,10 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
         colSpan={colSpan}
         sx={{
           // The next task's own top border closes this block off, so the row
-          // and its panel read as one unit. The left edge has to match the
-          // owner row's, which only an attention-worthy status colours.
+          // and its panel read as one unit.
           borderTop: 'none',
           borderBottom: 'none',
-          borderLeft: `4px solid ${isError ? palette.accent : 'transparent'}`,
-          padding: '0 12px 10px',
-          backgroundColor: palette.rowBg,
+          padding: '0 16px 12px',
         }}
       >
         <Stack
@@ -46,18 +42,17 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
           spacing={1.5}
           sx={{
             alignItems: 'center',
-            backgroundColor: palette.panelBg,
+            backgroundColor: isDark ? tokens.surface2Dark : tokens.surface2,
             borderRadius: `${tokens.radiusMd}px`,
             padding: '8px 12px',
           }}
         >
-          <ErrorOutlineIcon aria-hidden sx={{ fontSize: 16, color: palette.accent, flexShrink: 0 }} />
+          <StatusLamp color={failureToneColor(tone, isDark)} />
           <Box sx={{ minWidth: 0, flexGrow: 1 }}>
             <Typography
               sx={{
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: palette.ink,
+                fontSize: 13,
+                fontWeight: 500,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
@@ -69,8 +64,8 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
               <Typography
                 sx={{
                   fontFamily: tokens.fontMono,
-                  fontSize: 11,
-                  color: palette.detailInk,
+                  fontSize: 12,
+                  color: 'text.secondary',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -83,20 +78,9 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
           <Stack direction="row" spacing={0.75} sx={{ flexShrink: 0 }}>
             <Button
               size="small"
-              variant="outlined"
               onClick={event => {
                 event.stopPropagation();
                 void copy(summary.raw, 'Reason');
-              }}
-              sx={{
-                color: palette.accent,
-                borderColor: palette.accent,
-                minWidth: 0,
-                // MUI shouts button labels by default; the panel is dense and
-                // sits inside a table row, where uppercase reads as an alarm.
-                textTransform: 'none',
-                fontSize: 12,
-                paddingY: 0.15,
               }}
             >
               Copy
@@ -105,17 +89,9 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
               to="/task/$id"
               params={{ id: taskId }}
               size="small"
-              variant="contained"
+              variant="outlined"
               onClick={event => event.stopPropagation()}
-              sx={{
-                backgroundColor: palette.accent,
-                minWidth: 0,
-                whiteSpace: 'nowrap',
-                textTransform: 'none',
-                fontSize: 12,
-                paddingY: 0.15,
-                boxShadow: 'none',
-              }}
+              sx={{ whiteSpace: 'nowrap' }}
             >
               Full reason
             </ButtonLink>

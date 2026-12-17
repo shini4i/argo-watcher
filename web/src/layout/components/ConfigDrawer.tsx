@@ -135,7 +135,7 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
               alignItems: 'center',
               justifyContent: 'space-between'
             }}>
-            <Typography variant="h6">Workspace Controls</Typography>
+            <Typography variant="h6">Workspace controls</Typography>
             <Typography variant="body2" sx={{
               color: 'text.secondary'
             }}>
@@ -197,7 +197,7 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
             <Typography variant="subtitle2" sx={{
               color: 'text.secondary'
             }}>
-              <span id="drawer-lock">Deploy Lock</span>
+              <span id="drawer-lock">Deploy lock</span>
             </Typography>
             <Stack
               direction="row"
@@ -239,7 +239,7 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
                 <Typography variant="subtitle2" sx={{
                   color: 'text.secondary'
                 }}>
-                  <span id="drawer-tokens">Deploy Tokens</span>
+                  <span id="drawer-tokens">Deploy tokens</span>
                 </Typography>
                 <Stack
                   direction="row"
@@ -269,7 +269,7 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
                 <Typography variant="subtitle2" sx={{
                   color: 'text.secondary'
                 }}>
-                  <span id="drawer-repo-cache">Repository Cache</span>
+                  <span id="drawer-repo-cache">Repository cache</span>
                 </Typography>
                 <Stack
                   direction="row"

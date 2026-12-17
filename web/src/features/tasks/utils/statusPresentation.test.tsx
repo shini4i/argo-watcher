@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tokens } from '../../../theme/tokens';
 import {
   describeTaskStatus,
   statusExplainsItself,
@@ -99,20 +100,30 @@ describe('describeTaskStatus', () => {
       expect(presentation.chipColor).toBe(expected.chipColor);
       expect(presentation.timelineDotColor).toBe(expected.timelineDotColor);
       expect(presentation.reasonSeverity).toBe(expected.reasonSeverity);
-      expect(presentation.icon).toBeTruthy();
-      expect(presentation.pillBg).toMatch(/^(rgba?\(|#)/);
-      expect(presentation.pillFg).toMatch(/^(rgba?\(|#)/);
-      expect(presentation.pillBgDark).toMatch(/^(rgba?\(|#)/);
-      expect(presentation.pillFgDark).toMatch(/^(rgba?\(|#)/);
+      expect(presentation.lamp).toMatch(/^(rgba?\(|#)/);
+      expect(presentation.lampDark).toMatch(/^(rgba?\(|#)/);
     });
   }
+
+  it.each(['aborted', 'argocd is unavailable', 'cannot connect to database', 'failed to login to argocd'])(
+    'lights %j as a failure although it has no entry of its own',
+    status => {
+      const { lamp, lampDark } = describeTaskStatus(status);
+      expect([lamp, lampDark]).toEqual([tokens.statusFailedFg, tokens.statusFailedFgDark]);
+    },
+  );
+
+  it('keeps an unrecognised status neutral', () => {
+    const { lamp, lampDark } = describeTaskStatus('custom');
+    expect([lamp, lampDark]).toEqual([tokens.statusInfoFg, tokens.statusInfoFgDark]);
+  });
 });
 
 /**
  * @description internal/models/constants.go `failedTaskStatuses` is the source
  * of truth for this set. It is duplicated here because the browser cannot read
  * Go; pinning the members means a divergence fails a test instead of silently
- * losing a row's red edge and its place in the overview's failure count.
+ * losing a row's red status and its place in the overview's failure count.
  */
 describe('isFailedStatus / isRunningStatus', () => {
   const FAILED = [
@@ -161,7 +172,7 @@ describe('isFailedStatus / isRunningStatus', () => {
 });
 
 describe('statusExplainsItself', () => {
-  it('claims cancelled, whose pill names its only cause', () => {
+  it('claims cancelled, whose label names its only cause', () => {
     expect(statusExplainsItself('cancelled')).toBe(true);
   });
 

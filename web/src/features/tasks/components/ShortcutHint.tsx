@@ -14,7 +14,7 @@ const Key = ({ children }: { children: string }) => {
       component="kbd"
       sx={{
         fontFamily: tokens.fontMono,
-        fontSize: 11,
+        fontSize: 12,
         padding: '1px 5px',
         borderRadius: '4px',
         backgroundColor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
@@ -30,22 +30,22 @@ export const ShortcutHint = ({ showScope }: ShortcutHintProps) => (
   <Stack
     direction="row"
     spacing={1}
-    sx={{ alignItems: 'center', flexWrap: 'wrap', color: 'text.secondary', fontSize: 12.5 }}
+    sx={{ alignItems: 'center', flexWrap: 'wrap', color: 'text.secondary', fontSize: 13 }}
   >
-    <Typography component="span" sx={{ fontSize: 12.5 }}>
+    <Typography component="span" sx={{ fontSize: 13 }}>
       <Key>/</Key> search
     </Typography>
-    <Typography component="span" sx={{ fontSize: 12.5 }}>
+    <Typography component="span" sx={{ fontSize: 13 }}>
       <Key>a</Key> all
     </Typography>
-    <Typography component="span" sx={{ fontSize: 12.5 }}>
+    <Typography component="span" sx={{ fontSize: 13 }}>
       <Key>i</Key> in progress
     </Typography>
-    <Typography component="span" sx={{ fontSize: 12.5 }}>
+    <Typography component="span" sx={{ fontSize: 13 }}>
       <Key>f</Key> failed
     </Typography>
     {showScope && (
-      <Typography component="span" sx={{ fontSize: 12.5 }}>
+      <Typography component="span" sx={{ fontSize: 13 }}>
         <Key>m</Key> mine
       </Typography>
     )}

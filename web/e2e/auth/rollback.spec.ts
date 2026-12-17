@@ -15,7 +15,7 @@ test('a privileged user can roll a task back, and the new task carries their ide
   await signIn(page);
 
   await page.getByRole('button', { name: 'Deploy this version again' }).click();
-  await expect(page.getByRole('heading', { name: 'Rollback Confirmation' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Roll back to this version?' })).toBeVisible();
 
   // Scope the check below to tasks created from here on. The servers keep their
   // in-memory state across CI retries, so an unscoped search would find the task
@@ -23,7 +23,7 @@ test('a privileged user can roll a task back, and the new task carries their ide
   // Minus one second because task timestamps are whole seconds and the filter's
   // lower bound is exclusive, which would otherwise drop a same-second task.
   const since = Math.floor(Date.now() / 1000) - 1;
-  await page.getByRole('button', { name: 'Yes' }).click();
+  await page.getByRole('button', { name: 'Roll back' }).click();
 
   await expectAppLoaded(page);
   await expect(page).toHaveURL(/\/tasks(\?|$)/);

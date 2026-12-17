@@ -42,7 +42,7 @@ export const CopyChip = ({ value, label, display }: CopyChipProps) => {
           backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.04)',
           color: 'text.secondary',
           fontFamily: tokens.fontMono,
-          fontSize: 11.5,
+          fontSize: 12,
         }}
       >
         {display ?? value}

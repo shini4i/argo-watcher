@@ -188,4 +188,4 @@ Two other Keycloak-era surfaces went with them. `GET /api/v1/config` no longer m
 
 ## Privileged groups
 
-Members of `OIDC_PRIVILEGED_GROUPS` get four things: the **Deploy this version again** button on a task page, which is hidden from everyone else, the [deployment lock](deployment-lock.md) switch, which others see disabled, the **Purge** button in the side panel's **Repository Cache** section, which others do not see, and a crown on their account card in the side panel. Restricting rollback per application is not implemented yet.
+Members of `OIDC_PRIVILEGED_GROUPS` get four things: the **Deploy this version again** button on a task page, which is hidden from everyone else, the [deployment lock](deployment-lock.md) switch, which others see disabled, the **Purge** button in the side panel's **Repository cache** section, which others do not see, and a crown on their account card in the side panel. Restricting rollback per application is not implemented yet.

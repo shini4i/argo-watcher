@@ -17,13 +17,15 @@ const Card = ({ title, children }: { title: string; children: ReactNode }) => {
     <Box
       sx={{
         border: `1px solid ${theme.palette.divider}`,
-        borderRadius: `${tokens.radiusMd}px`,
+        borderRadius: `${tokens.radiusLg}px`,
+        backgroundColor: 'background.paper',
         padding: 2,
         minWidth: 0,
       }}
     >
       <Typography
-        sx={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', color: 'text.secondary', mb: 1.5 }}
+        component="h2"
+        sx={{ fontSize: 16, fontWeight: 500, mb: 1.5 }}
       >
         {title}
       </Typography>
@@ -34,7 +36,7 @@ const Card = ({ title, children }: { title: string; children: ReactNode }) => {
 
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', minWidth: 0 }}>
-    <Typography sx={{ fontSize: 12, color: 'text.secondary', width: 110, flexShrink: 0 }}>
+    <Typography sx={{ fontSize: 13, color: 'text.secondary', width: 120, flexShrink: 0 }}>
       {label}
     </Typography>
     <Box sx={{ fontSize: 13, minWidth: 0, overflowWrap: 'anywhere' }}>{children}</Box>
@@ -48,7 +50,13 @@ const ProjectValue = ({ project }: { project?: string | null }) => {
   const info = describeProject(project);
   if (info.isUrl && info.href) {
     return (
-      <Link href={info.href} target="_blank" rel="noopener noreferrer" underline="hover">
+      <Link
+        href={info.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        underline="hover"
+        color="secondary"
+      >
         {info.label}
       </Link>
     );
@@ -63,7 +71,7 @@ interface DeploymentCardProps {
 
 /** @description Who deployed what, and what this deployment replaced. */
 export const TaskDeploymentCard = ({ task, previousDeploy }: DeploymentCardProps) => (
-  <Card title="DEPLOYMENT">
+  <Card title="Deployment">
     <Stack spacing={1}>
       <Field label="Application">{task.app ?? '—'}</Field>
       <Field label="Project">
@@ -77,7 +85,7 @@ export const TaskDeploymentCard = ({ task, previousDeploy }: DeploymentCardProps
       {task.is_rollback && (
         <Field label="Rollback of">
           {task.rollback_target_id ? (
-            <TextLink to="/task/$id" params={{ id: task.rollback_target_id }} underline="hover">
+            <TextLink to="/task/$id" params={{ id: task.rollback_target_id }} underline="hover" color="secondary">
               {task.rollback_target_id.slice(0, 8)}
             </TextLink>
           ) : (
@@ -87,7 +95,7 @@ export const TaskDeploymentCard = ({ task, previousDeploy }: DeploymentCardProps
       )}
       <Field label="Previous deploy">
         {previousDeploy ? (
-          <TextLink to="/task/$id" params={{ id: previousDeploy.id }} underline="hover">
+          <TextLink to="/task/$id" params={{ id: previousDeploy.id }} underline="hover" color="secondary">
             {previousDeploy.id.slice(0, 8)} · {formatRelativeTime(previousDeploy.created)}
           </TextLink>
         ) : (
@@ -105,14 +113,14 @@ const TagBadge = ({ tag }: { tag: string }) => (
     sx={{
       display: 'inline-block',
       flexShrink: 0,
-      height: 18,
-      lineHeight: '18px',
+      height: 20,
+      lineHeight: '20px',
       padding: '0 6px',
-      borderRadius: tokens.radiusPill,
-      backgroundColor: theme => (theme.palette.mode === 'dark' ? tokens.accentSoftDark : tokens.accentSoft),
-      color: tokens.accent,
+      borderRadius: '4px',
+      backgroundColor: theme => (theme.palette.mode === 'dark' ? tokens.surface2Dark : tokens.surface2),
+      color: 'text.primary',
       fontFamily: tokens.fontMono,
-      fontSize: 11,
+      fontSize: 12,
       fontWeight: 500,
     }}
   >
@@ -134,7 +142,7 @@ export const TaskImagesCard = ({ images }: { images?: readonly Image[] }) => {
   const rendered = list.slice(0, MAX_IMAGES_RENDERED);
 
   return (
-    <Card title="IMAGES">
+    <Card title="Images">
       {list.length === 0 ? (
         <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
           No container images were reported for this task.
@@ -174,7 +182,7 @@ export const TaskImagesCard = ({ images }: { images?: readonly Image[] }) => {
             </Stack>
           ))}
           {list.length > rendered.length && (
-            <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
+            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
               Showing the first {MAX_IMAGES_RENDERED} images.
             </Typography>
           )}

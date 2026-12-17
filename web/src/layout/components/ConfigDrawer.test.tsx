@@ -235,7 +235,7 @@ describe('ConfigDrawer deploy tokens section', () => {
 
     await renderDrawer();
 
-    expect(await screen.findByText('Deploy Tokens')).toBeInTheDocument();
+    expect(await screen.findByText('Deploy tokens')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();
   });
 
@@ -256,8 +256,8 @@ describe('ConfigDrawer deploy tokens section', () => {
 
     await renderDrawer();
 
-    expect(await screen.findByText('Workspace Controls')).toBeInTheDocument();
-    expect(screen.queryByText('Deploy Tokens')).not.toBeInTheDocument();
+    expect(await screen.findByText('Workspace controls')).toBeInTheDocument();
+    expect(screen.queryByText('Deploy tokens')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
   });
 });
@@ -401,8 +401,8 @@ describe('ConfigDrawer repository cache section', () => {
     permissionsMock.mockReturnValue(permissions);
     await renderDrawer();
 
-    expect(await screen.findByText('Workspace Controls')).toBeInTheDocument();
-    expect(screen.queryByText('Repository Cache')).not.toBeInTheDocument();
+    expect(await screen.findByText('Workspace controls')).toBeInTheDocument();
+    expect(screen.queryByText('Repository cache')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Purge' })).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appStateColors } from './appStateColors';
+import { appStateColor } from './appStateColors';
 import { deriveAppState } from './deriveOverview';
 import { tokens } from '../../theme/tokens';
 import type { AppSummary } from './types';
@@ -19,14 +19,14 @@ const summary = (over: Partial<AppSummary>): AppSummary => ({
   ...over,
 });
 
-describe('appStateColors', () => {
+describe('appStateColor', () => {
   it('paints a failing app in the failed palette', () => {
-    expect(appStateColors('failing', false).fg).toBe(tokens.statusFailedFg);
-    expect(appStateColors('failing', true).fg).toBe(tokens.statusFailedFgDark);
+    expect(appStateColor('failing', false)).toBe(tokens.statusFailedFg);
+    expect(appStateColor('failing', true)).toBe(tokens.statusFailedFgDark);
   });
 
   it('paints a deployed app in the deployed palette', () => {
-    expect(appStateColors('deployed', false).fg).toBe(tokens.statusDeployedFg);
+    expect(appStateColor('deployed', false)).toBe(tokens.statusDeployedFg);
   });
 
   // The badge said "Failing" while wearing the success green, because its colour
@@ -40,18 +40,17 @@ describe('appStateColors', () => {
 
     expect(deriveAppState(recovered)).toBe('failing');
     for (const isDark of [false, true]) {
-      const colors = appStateColors(deriveAppState(recovered), isDark);
-      expect(colors.fg).not.toBe(isDark ? tokens.statusDeployedFgDark : tokens.statusDeployedFg);
-      expect(colors.fg).toBe(isDark ? tokens.statusFailedFgDark : tokens.statusFailedFg);
+      const color = appStateColor(deriveAppState(recovered), isDark);
+      expect(color).not.toBe(isDark ? tokens.statusDeployedFgDark : tokens.statusDeployedFg);
+      expect(color).toBe(isDark ? tokens.statusFailedFgDark : tokens.statusFailedFg);
     }
   });
 
-  it('gives every state a defined pair in both modes', () => {
+  it('gives every state a colour in both modes', () => {
     for (const state of ['failing', 'running', 'deployed', 'idle'] as const) {
       for (const isDark of [false, true]) {
-        const colors = appStateColors(state, isDark);
-        expect(colors.fg).toBeTruthy();
-        expect(colors.bg).toBeTruthy();
+        const color = appStateColor(state, isDark);
+        expect(color).toBeTruthy();
       }
     }
   });

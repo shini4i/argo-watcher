@@ -39,13 +39,13 @@ describe('RollbackIndicator', () => {
 
   it('defaults to the compact badge a table row needs', () => {
     render(<RollbackIndicator isRollback />);
-    expect(screen.getByText('Rollback')).toHaveStyle({ height: '18px', fontSize: '10.5px' });
+    expect(screen.getByText('Rollback')).toHaveStyle({ height: '20px' });
   });
 
-  it('matches StatusPill at medium, so the detail header reads as one row', () => {
+  it('matches StatusLabel at medium, so the detail header reads as one row', () => {
     render(<RollbackIndicator isRollback size="medium" />);
-    // StatusPill is a 24px pill with 12px text; a shorter badge beside it reads
+    // StatusLabel is 24px high; a shorter badge beside it reads
     // as a rendering fault rather than a second label.
-    expect(screen.getByText('Rollback')).toHaveStyle({ height: '24px', fontSize: '12px' });
+    expect(screen.getByText('Rollback')).toHaveStyle({ height: '24px' });
   });
 });

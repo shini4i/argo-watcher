@@ -81,7 +81,7 @@ describe('AppSplash', () => {
     expect(screen.getByTestId('app-splash-panel')).toHaveStyle({ color: tokens.textPrimaryDark });
   });
 
-  it('covers the whole viewport with the app bar gradient', () => {
+  it('covers the whole viewport', () => {
     render(<AppSplash message="Loading…" />);
 
     // Without the full-bleed geometry the light body shows around the panel —
@@ -89,7 +89,7 @@ describe('AppSplash', () => {
     expect(screen.getByTestId('app-splash')).toHaveStyle({
       position: 'fixed',
       inset: '0px',
-      backgroundImage: tokens.appBarGradientDark,
+      backgroundColor: tokens.canvasDark,
     });
   });
 

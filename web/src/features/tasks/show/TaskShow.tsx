@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useIdentity, usePermissions } from '../../../auth/useSession';
 import { useNotify } from '../../../shared/providers/NotificationProvider';
 import { useCanGoBack, useNavigate, useParams, useRouter } from '@tanstack/react-router';
-import { formatDuration } from '../../../shared/utils/time';
+import { formatDurationCompact } from '../../../shared/utils/time';
 import { describeTaskStatus, isFailedStatus } from '../utils/statusPresentation';
 import { summariseFailure } from '../utils/failureReason';
 import { TaskHeader } from './components/TaskHeader';
@@ -28,6 +28,7 @@ import { FailureReasonPanel } from './components/FailureReasonPanel';
 import { TaskLifecycle } from './components/TaskLifecycle';
 import { TaskDeploymentCard, TaskImagesCard } from './components/TaskInfoCards';
 import { usePreviousDeploy } from './usePreviousDeploy';
+import { tokens } from '../../../theme/tokens';
 import { useTask } from './useTask';
 import { useDeployLockState } from '../../deployLock/useDeployLockState';
 import { useNowTicker } from '../../../shared/hooks/useNowTicker';
@@ -147,7 +148,7 @@ const describeElapsed = (
   durationSeconds: number,
 ): string => {
   const verb = status === 'in progress' ? 'running for' : `${terminalLabel.toLowerCase()} after`;
-  return `${verb} ${formatDuration(durationSeconds)}`;
+  return `${verb} ${formatDurationCompact(durationSeconds)}`;
 };
 
 
@@ -207,7 +208,7 @@ export const TaskShow = () => {
   const failureSummary = summariseFailure(data?.status_reason);
   const previousDeploy = usePreviousDeploy(data?.app, data?.id, createdTimestamp);
   const terminalColor =
-    theme.palette.mode === 'dark' ? descriptor.pillFgDark : descriptor.pillFg;
+    theme.palette.mode === 'dark' ? descriptor.lampDark : descriptor.lamp;
   const subLine = [
     data?.author,
     createdTimestamp === null ? null : `started ${formatDate(createdTimestamp, CLOCK_FORMAT)}`,
@@ -379,7 +380,10 @@ export const TaskShow = () => {
   }
 
   return (
-    <Stack spacing={2.5} sx={{ mt: { xs: 1.5, sm: 2 }, px: { xs: 1, md: 0 } }}>
+    <Stack
+      spacing={3}
+      sx={{ my: 3, mx: 'auto', width: '100%', maxWidth: tokens.pageMaxWidth, px: { xs: 1, md: 0 } }}
+    >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <Button onClick={handleBack} startIcon={<ArrowBackIcon />} variant="text" size="small">
           Back
@@ -428,7 +432,7 @@ export const TaskShow = () => {
       <Box
         sx={{
           display: 'grid',
-          gap: 2.5,
+          gap: 3,
           gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
         }}
       >
@@ -445,18 +449,23 @@ export const TaskShow = () => {
       )}
 
       <Dialog open={confirmOpen} onClose={handleCloseConfirm} aria-labelledby="rollback-dialog-title">
-        <DialogTitle id="rollback-dialog-title">Rollback Confirmation</DialogTitle>
+        <DialogTitle id="rollback-dialog-title">Roll back to this version?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to rollback to this version? This will trigger a new deployment task.
+            This starts a new deployment task with the images of this one.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button onClick={handleCloseConfirm} disabled={rollbackLoading}>
             Cancel
           </Button>
-          <Button onClick={handleConfirmRollback} autoFocus disabled={rollbackLoading}>
-            Yes
+          <Button
+            onClick={handleConfirmRollback}
+            variant="contained"
+            autoFocus
+            disabled={rollbackLoading}
+          >
+            Roll back
           </Button>
         </DialogActions>
       </Dialog>

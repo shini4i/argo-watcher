@@ -1,10 +1,5 @@
-import type { ReactNode } from 'react';
 import type { AlertColor } from '@mui/material/Alert';
 import type { ChipProps } from '@mui/material/Chip';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
-import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
-import CircularProgress from '@mui/material/CircularProgress';
 import { tokens } from '../../../theme/tokens';
 
 export interface TaskStatusPresentation {
@@ -13,11 +8,9 @@ export interface TaskStatusPresentation {
   readonly chipColor: ChipProps['color'];
   readonly timelineDotColor: 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
   readonly reasonSeverity: AlertColor;
-  readonly icon: ReactNode;
-  readonly pillBg: string;
-  readonly pillFg: string;
-  readonly pillBgDark: string;
-  readonly pillFgDark: string;
+  /** Colour of the status lamp, in the light and the dark theme. */
+  readonly lamp: string;
+  readonly lampDark: string;
 }
 
 const DEFAULT_PRESENTATION: TaskStatusPresentation = {
@@ -26,14 +19,14 @@ const DEFAULT_PRESENTATION: TaskStatusPresentation = {
   chipColor: 'default',
   timelineDotColor: 'default',
   reasonSeverity: 'info',
-  icon: <ErrorOutlineIcon fontSize="small" />,
-  pillBg: tokens.statusInfoBg,
-  pillFg: tokens.statusInfoFg,
-  pillBgDark: tokens.statusInfoBgDark,
-  pillFgDark: tokens.statusInfoFgDark,
+  lamp: tokens.statusInfoFg,
+  lampDark: tokens.statusInfoFgDark,
 };
 
-/** An unrecognised status is echoed as its own label with neutral styling. */
+/**
+ * A status without its own entry is echoed as its label. Its lamp is neutral
+ * unless the status counts as a failure.
+ */
 export const describeTaskStatus = (status?: string | null): TaskStatusPresentation => {
   if (!status) {
     return DEFAULT_PRESENTATION;
@@ -47,11 +40,8 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
         chipColor: 'success',
         timelineDotColor: 'success',
         reasonSeverity: 'success',
-        icon: <CheckCircleOutlineIcon fontSize="small" />,
-        pillBg: tokens.statusDeployedBg,
-        pillFg: tokens.statusDeployedFg,
-        pillBgDark: tokens.statusDeployedBgDark,
-        pillFgDark: tokens.statusDeployedFgDark,
+        lamp: tokens.statusDeployedFg,
+        lampDark: tokens.statusDeployedFgDark,
       };
     case 'failed':
       return {
@@ -60,11 +50,8 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
         chipColor: 'error',
         timelineDotColor: 'error',
         reasonSeverity: 'error',
-        icon: <CancelOutlinedIcon fontSize="small" />,
-        pillBg: tokens.statusFailedBg,
-        pillFg: tokens.statusFailedFg,
-        pillBgDark: tokens.statusFailedBgDark,
-        pillFgDark: tokens.statusFailedFgDark,
+        lamp: tokens.statusFailedFg,
+        lampDark: tokens.statusFailedFgDark,
       };
     case 'in progress':
       return {
@@ -73,11 +60,8 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
         chipColor: 'warning',
         timelineDotColor: 'warning',
         reasonSeverity: 'warning',
-        icon: <CircularProgress size={12} thickness={6} color="inherit" />,
-        pillBg: tokens.statusRunningBg,
-        pillFg: tokens.statusRunningFg,
-        pillBgDark: tokens.statusRunningBgDark,
-        pillFgDark: tokens.statusRunningFgDark,
+        lamp: tokens.statusRunningFg,
+        lampDark: tokens.statusRunningFgDark,
       };
     case 'cancelled':
       return {
@@ -86,11 +70,8 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
         chipColor: 'default',
         timelineDotColor: 'default',
         reasonSeverity: 'info',
-        icon: <CancelOutlinedIcon fontSize="small" />,
-        pillBg: tokens.statusInfoBg,
-        pillFg: tokens.statusInfoFg,
-        pillBgDark: tokens.statusInfoBgDark,
-        pillFgDark: tokens.statusInfoFgDark,
+        lamp: tokens.statusInfoFg,
+        lampDark: tokens.statusInfoFgDark,
       };
     case 'app not found':
       return {
@@ -99,11 +80,8 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
         chipColor: 'default',
         timelineDotColor: 'info',
         reasonSeverity: 'info',
-        icon: <ErrorOutlineIcon fontSize="small" />,
-        pillBg: tokens.statusInfoBg,
-        pillFg: tokens.statusInfoFg,
-        pillBgDark: tokens.statusInfoBgDark,
-        pillFgDark: tokens.statusInfoFgDark,
+        lamp: tokens.statusInfoFg,
+        lampDark: tokens.statusInfoFgDark,
       };
     default:
       return {
@@ -112,11 +90,8 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
         chipColor: 'default',
         timelineDotColor: 'default',
         reasonSeverity: 'info',
-        icon: <ErrorOutlineIcon fontSize="small" />,
-        pillBg: tokens.statusInfoBg,
-        pillFg: tokens.statusInfoFg,
-        pillBgDark: tokens.statusInfoBgDark,
-        pillFgDark: tokens.statusInfoFgDark,
+        lamp: isFailedStatus(status) ? tokens.statusFailedFg : tokens.statusInfoFg,
+        lampDark: isFailedStatus(status) ? tokens.statusFailedFgDark : tokens.statusInfoFgDark,
       };
   }
 };
@@ -135,14 +110,14 @@ export const isFailedStatus = (status?: string | null): boolean =>
 
 export const isRunningStatus = (status?: string | null): boolean => status === 'in progress';
 
-/** Statuses with exactly one cause, which the pill already names in full. */
+/** Statuses with exactly one cause, which the label already names in full. */
 const SELF_EXPLANATORY_STATUSES: ReadonlySet<string> = new Set(['cancelled']);
 
 /**
- * @description Whether the status pill already conveys the task's single cause,
+ * @description Whether the status label already conveys the task's single cause,
  * so the list can withhold a reason panel that would only repeat it.
  * @param status the task's status
- * @returns true for a status the pill fully explains on its own
+ * @returns true for a status the label fully explains on its own
  */
 export const statusExplainsItself = (status?: string | null): boolean =>
   SELF_EXPLANATORY_STATUSES.has(status ?? '');

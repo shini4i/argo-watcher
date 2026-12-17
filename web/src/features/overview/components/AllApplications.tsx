@@ -3,11 +3,14 @@ import { Box, InputAdornment, Stack, TextField, Typography } from '@mui/material
 import { useTheme } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
 import { BlockLink } from '../../../shared/components/links';
+import { StatusLamp } from '../../../shared/components/StatusLamp';
 import { tokens } from '../../../theme/tokens';
-import { formatDuration, formatRelativeTime } from '../../../shared/utils/time';
-import { describeTaskStatus } from '../../tasks/utils/statusPresentation';
+import { formatDurationCompact, formatRelativeTime } from '../../../shared/utils/time';
+import { describeTaskStatus, isRunningStatus } from '../../tasks/utils/statusPresentation';
 import { deriveAppState } from '../deriveOverview';
 import { historySearch } from '../historySearch';
+import { RecentOutcomeStrip } from './RecentOutcomeStrip';
+import { SectionHeading } from './SectionHeading';
 import type { AppSummary, TimeRange } from '../types';
 
 interface AllApplicationsProps {
@@ -16,56 +19,67 @@ interface AllApplicationsProps {
   readonly range: TimeRange;
 }
 
-const ROW_HEIGHT = 33;
+const ROW_HEIGHT = 40;
+
+/** Lamp, application, project, recent outcomes, run counts, last event, median duration. */
+const ROW_COLUMNS = '8px minmax(160px, 1.2fr) minmax(160px, 1.2fr) 148px 136px minmax(168px, 1fr) 120px';
+
+/** Narrowest a row may get, in px, before the list scrolls sideways. */
+const ROW_MIN_WIDTH = 1028;
 
 const Row = ({ summary, range }: { summary: AppSummary; range: TimeRange }) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
   const descriptor = describeTaskStatus(summary.last_status);
   const state = deriveAppState(summary);
-  const statusColor = isDark ? descriptor.pillFgDark : descriptor.pillFg;
-  const dotColor = state === 'idle' ? theme.palette.text.disabled : statusColor;
+  const lampColor = isDark ? descriptor.lampDark : descriptor.lamp;
 
   return (
     <BlockLink
       to="/history"
       search={historySearch(summary.app, range)}
       sx={{
-        display: 'flex',
-        gap: 1.5,
+        display: 'grid',
+        gridTemplateColumns: ROW_COLUMNS,
+        minWidth: ROW_MIN_WIDTH,
+        gap: 2,
         alignItems: 'center',
         height: ROW_HEIGHT,
-        px: 1.5,
+        px: 2,
         textDecoration: 'none',
         color: 'inherit',
         borderTop: `1px solid ${theme.palette.divider}`,
         '&:hover': { backgroundColor: isDark ? tokens.rowHoverDark : tokens.rowHoverLight },
       }}
     >
-      <Box
-        aria-hidden
-        sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: dotColor, flexShrink: 0 }}
+      <StatusLamp
+        color={state === 'idle' ? undefined : lampColor}
+        live={isRunningStatus(summary.last_status)}
       />
-      <Typography noWrap sx={{ fontSize: 12.5, width: 200, flexShrink: 0 }} title={summary.app}>
+      <Typography noWrap sx={{ fontSize: 14 }} title={summary.app}>
         {summary.app}
       </Typography>
       <Typography
         noWrap
-        sx={{ fontFamily: tokens.fontMono, fontSize: 11, color: 'text.secondary', width: 90, flexShrink: 0 }}
+        sx={{ fontFamily: tokens.fontMono, fontSize: 12, color: 'text.secondary' }}
         title={summary.project}
       >
         {summary.project}
       </Typography>
-      <Typography sx={{ fontSize: 11.5, color: 'text.secondary', width: 130, flexShrink: 0 }}>
-        {summary.total} runs · {summary.failed} failed
+      <RecentOutcomeStrip statuses={summary.recent_statuses} height={12} />
+      <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+        {summary.total} {summary.total === 1 ? 'run' : 'runs'} · {summary.failed} failed
       </Typography>
-      <Typography noWrap sx={{ fontSize: 11.5, color: 'text.secondary', flexGrow: 1, minWidth: 0 }}>
+      <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
         {descriptor.displayLabel} {formatRelativeTime(summary.last_created)}
       </Typography>
       <Typography
-        sx={{ fontFamily: tokens.fontMono, fontSize: 11.5, color: 'text.secondary', flexShrink: 0 }}
+        noWrap
+        sx={{ fontSize: 13, color: 'text.secondary', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
       >
-        {summary.median_duration_seconds > 0 ? formatDuration(summary.median_duration_seconds) : '—'}
+        {summary.median_duration_seconds > 0
+          ? `median ${formatDurationCompact(summary.median_duration_seconds)}`
+          : '—'}
       </Typography>
     </BlockLink>
   );
@@ -100,28 +114,25 @@ export const AllApplications = ({ summaries, range }: AllApplicationsProps) => {
     <Box
       sx={{
         border: `1px solid ${theme.palette.divider}`,
-        borderRadius: `${tokens.radiusMd}px`,
+        borderRadius: `${tokens.radiusLg}px`,
+        backgroundColor: 'background.paper',
         overflow: 'hidden',
       }}
     >
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
-        spacing={1}
-        sx={{ alignItems: { sm: 'center' }, px: 1.5, py: 1.25 }}
+        spacing={1.5}
+        sx={{ alignItems: { sm: 'center' }, px: 2, py: 1.5 }}
       >
-        <Typography
-          sx={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', color: 'text.secondary' }}
-        >
-          ALL APPLICATIONS
-        </Typography>
-        <Typography sx={{ fontSize: 12, color: 'text.secondary', flexGrow: 1 }}>
+        <SectionHeading>All applications</SectionHeading>
+        <Typography sx={{ fontSize: 13, color: 'text.secondary', flexGrow: 1 }}>
           {sorted.length} of {summaries.length} in this window
         </Typography>
         <TextField
           size="small"
           value={query}
           onChange={event => setQuery(event.target.value)}
-          placeholder="Filter applications…"
+          placeholder="Filter applications"
           slotProps={{
             htmlInput: { 'aria-label': 'Filter applications' },
             input: {
@@ -130,25 +141,26 @@ export const AllApplications = ({ summaries, range }: AllApplicationsProps) => {
                   <SearchIcon sx={{ fontSize: 16, color: theme.palette.text.secondary }} />
                 </InputAdornment>
               ),
-              sx: { height: 30, borderRadius: `${tokens.radiusMd}px`, fontSize: 12.5 },
+              sx: { height: 32, borderRadius: `${tokens.radiusMd}px`, fontSize: 13 },
             },
           }}
           sx={{ minWidth: 200 }}
         />
       </Stack>
 
-      <Box sx={{ overflowX: 'auto' }}>
+      {/* Contained, so the rows' minimum width does not widen the page. */}
+      <Box sx={{ overflowX: 'auto', contain: 'inline-size' }}>
         {sorted.length === 0 ? (
           <Typography
             sx={{
-              fontSize: 12.5,
+              fontSize: 13,
               color: 'text.secondary',
-              px: 1.5,
+              px: 2,
               py: 2,
               borderTop: `1px solid ${theme.palette.divider}`,
             }}
           >
-            No application matches “{query}”.
+            No application matches “{query}”
           </Typography>
         ) : (
           sorted.map(summary => <Row key={summary.app} summary={summary} range={range} />)

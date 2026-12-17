@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DB_DSN` is now used as written. A `$` in it was treated as a variable reference, so a
   password such as `pa$word` was cut short. A `DB_DSN` that refers to other variables, such
   as `${DB_HOST}`, must now contain the values themselves.
+- The web UI has a new visual design in both themes. Surfaces are neutral, and colour is used
+  only for status and links. Navigation entries have text labels, and application initials
+  are gone.
+- Overview shows the recent outcomes of every application, and its time window selector is at
+  the top of the page. Durations read as `1m 04s` instead of `1 minute`.
 
 ### Fixed
 

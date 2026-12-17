@@ -24,7 +24,7 @@ export const TAG_MAX_WIDTH = 120;
 
 /**
  * The tag badge never wraps or shrinks — a hyphenated tag would otherwise break
- * after the hyphen and spill out of the fixed-height pill.
+ * after the hyphen and spill out of the fixed-height badge.
  */
 const ImageRow = ({ image }: ImageRowProps) => (
   <Stack
@@ -38,7 +38,7 @@ const ImageRow = ({ image }: ImageRowProps) => (
       component="span"
       sx={{
         fontFamily: tokens.fontMono,
-        fontSize: 11.5,
+        fontSize: 12,
         color: 'text.primary',
         minWidth: 0,
         overflow: 'hidden',
@@ -61,15 +61,15 @@ const ImageRow = ({ image }: ImageRowProps) => (
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
-        height: 18,
-        lineHeight: '18px',
+        height: 20,
+        lineHeight: '20px',
         padding: '0 6px',
-        borderRadius: tokens.radiusPill,
+        borderRadius: '4px',
         backgroundColor: theme =>
-          theme.palette.mode === 'dark' ? tokens.accentSoftDark : tokens.accentSoft,
-        color: tokens.accent,
+          theme.palette.mode === 'dark' ? tokens.surface2Dark : tokens.surface2,
+        color: 'text.primary',
         fontFamily: tokens.fontMono,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 500,
       }}
     >
@@ -99,7 +99,7 @@ export const ImagesCell = ({ images }: ImagesCellProps) => {
           sx={{
             justifyContent: 'flex-start',
             fontFamily: tokens.fontMono,
-            fontSize: 11,
+            fontSize: 12,
             color: 'text.secondary',
             '&:hover': { color: 'text.primary' },
           }}
@@ -117,7 +117,7 @@ export const ImagesCell = ({ images }: ImagesCellProps) => {
             sx={{
               justifyContent: 'flex-start',
               fontFamily: tokens.fontMono,
-              fontSize: 11,
+              fontSize: 12,
               color: 'text.secondary',
               '&:hover': { color: 'text.primary' },
             }}

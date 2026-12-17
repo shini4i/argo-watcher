@@ -27,7 +27,7 @@ export const DurationField = ({ record }: DurationFieldProps) => {
   return (
     <Typography
       variant="body2"
-      sx={{ fontFamily: tokens.fontMono, fontSize: 11.5, fontVariantNumeric: 'tabular-nums' }}
+      sx={{ fontFamily: tokens.fontMono, fontSize: 12, fontVariantNumeric: 'tabular-nums' }}
     >
       {seconds === null ? '—' : formatDurationCompact(seconds)}
     </Typography>

@@ -9,8 +9,6 @@ export interface PillTabSpec {
   readonly label: ReactNode;
   /** Rendered after the label, e.g. a count badge. */
   readonly badge?: ReactNode;
-  /** Rendered before the label, e.g. an avatar or icon. */
-  readonly adornment?: ReactNode;
 }
 
 interface PillTabsProps {
@@ -38,16 +36,16 @@ export const PillTabs = ({ tabs, value, onChange, ariaLabel, height = 36 }: Pill
       spacing={0.5}
       sx={{
         height,
-        padding: '3px',
+        padding: '4px',
         borderRadius: `${tokens.radiusMd}px`,
         border: `1px solid ${theme.palette.divider}`,
-        backgroundColor: isDark ? tokens.surface2Dark : tokens.surface2,
+        backgroundColor: isDark ? tokens.canvasDark : tokens.surface2,
         flexShrink: 0,
       }}
     >
       {tabs.map(tab => {
         const isActive = (value ?? null) === (tab.id ?? null);
-        const activeBg = isDark ? theme.palette.background.paper : tokens.surface;
+        const activeBg = isDark ? tokens.surface2Dark : tokens.surface;
         return (
           <button
             type="button"
@@ -60,20 +58,19 @@ export const PillTabs = ({ tabs, value, onChange, ariaLabel, height = 36 }: Pill
               alignItems: 'center',
               gap: 6,
               border: 'none',
-              padding: '4px 12px',
-              borderRadius: tokens.radiusSm,
-              fontSize: 12.5,
+              padding: '0 12px',
+              borderRadius: 4,
+              fontSize: 13,
               fontFamily: tokens.fontSans,
-              fontWeight: isActive ? 600 : 500,
+              fontWeight: 500,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
               backgroundColor: isActive ? activeBg : 'transparent',
               color: isActive ? theme.palette.text.primary : theme.palette.text.secondary,
-              boxShadow: isActive ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
+              boxShadow: isActive ? `0 0 0 1px ${theme.palette.divider}` : 'none',
               transition: 'background-color 150ms ease, color 150ms ease',
             }}
           >
-            {tab.adornment}
             {/* Whitespace-only text nodes generate no flex item, so this
                 separates label from badge in the accessible name only. */}
             {tab.label}{tab.badge ? ' ' : null}

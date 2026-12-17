@@ -74,7 +74,7 @@ export const UserBadge = ({ privileged }: UserBadgeProps) => {
             width: 36,
             height: 36,
             fontSize: 15,
-            fontWeight: 700,
+            fontWeight: 500,
             backgroundColor: theme.palette.primary.main,
             color: theme.palette.primary.contrastText,
           })}
@@ -83,7 +83,7 @@ export const UserBadge = ({ privileged }: UserBadgeProps) => {
         </Avatar>
         <Stack sx={{ minWidth: 0, flexGrow: 1, alignItems: 'flex-start' }}>
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', maxWidth: '100%' }}>
-            <Typography variant="body2" sx={{ fontWeight: 600, minWidth: 0 }} noWrap title={name}>
+            <Typography variant="body2" sx={{ fontWeight: 500, minWidth: 0 }} noWrap title={name}>
               {name}
             </Typography>
             {privileged && (

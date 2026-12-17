@@ -141,12 +141,12 @@ describe('TaskTable', () => {
     expect(screen.queryByText('Cancelled by lee@example.com')).toBeNull();
   });
 
-  it('tints the panel only when the task failed', async () => {
+  it('lights the panel lamp in the failed colour only when the task failed', async () => {
     await renderTable([FAILED, task({ id: 'done', status: 'deployed', status_reason: 'Synced late' })]);
 
-    const [failed, settled] = panelRows().map(row => row.querySelector('td')!);
-    expect(failed).toHaveStyle({ backgroundColor: tokens.rowFailedBg });
-    expect(settled).not.toHaveStyle({ backgroundColor: tokens.rowFailedBg });
+    const [failed, settled] = panelRows().map(row => within(row).getByTestId('status-lamp'));
+    expect(failed).toHaveStyle({ backgroundColor: tokens.statusFailedFg });
+    expect(settled).toHaveStyle({ backgroundColor: tokens.statusInfoFg });
   });
 
   it('renders no panel for a task without a status_reason', async () => {
@@ -337,46 +337,6 @@ describe('TaskTable', () => {
           .backgroundColor;
       expect(hover('light')).toBe(tokens.rowHoverLight);
       expect(hover('dark')).toBe(tokens.rowHoverDark);
-    });
-  });
-
-  describe('taskRowSx', () => {
-    const { taskRowSx } = __testing;
-    const resolve = (record: Task, mode: 'light' | 'dark' = 'light') => {
-      const factory = taskRowSx(record) as (theme: unknown) => Record<string, string>;
-      return factory(createTheme({ palette: { mode } }));
-    };
-
-    it('marks a failed row with the failed edge and tint', () => {
-      const style = resolve({ ...CLEAN, status: 'failed' });
-      expect(style.borderLeft).toBe(`4px solid ${tokens.statusFailedFg}`);
-      expect(style.backgroundColor).toBe(tokens.rowFailedBg);
-    });
-
-    it('treats an aborted task as failed — the deployment did not land', () => {
-      expect(resolve({ ...CLEAN, status: 'aborted' }).borderLeft).toBe(
-        `4px solid ${tokens.statusFailedFg}`,
-      );
-    });
-
-    it('marks a running row with the running edge and tint', () => {
-      const style = resolve({ ...CLEAN, status: 'in progress' });
-      expect(style.borderLeft).toBe(`4px solid ${tokens.statusRunningFg}`);
-      expect(style.backgroundColor).toBe(tokens.rowRunningBg);
-    });
-
-    it('uses the dark edge and tint under the dark theme', () => {
-      const failed = resolve({ ...CLEAN, status: 'failed' }, 'dark');
-      expect(failed.borderLeft).toBe(`4px solid ${tokens.statusFailedFgDark}`);
-      expect(failed.backgroundColor).toBe(tokens.rowFailedBgDark);
-
-      const running = resolve({ ...CLEAN, status: 'in progress' }, 'dark');
-      expect(running.borderLeft).toBe(`4px solid ${tokens.statusRunningFgDark}`);
-      expect(running.backgroundColor).toBe(tokens.rowRunningBgDark);
-    });
-
-    it('keeps a transparent edge on a settled row so widths never shift', () => {
-      expect(resolve({ ...CLEAN, status: 'deployed' }).borderLeft).toBe('4px solid transparent');
     });
   });
 

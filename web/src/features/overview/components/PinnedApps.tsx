@@ -5,11 +5,13 @@ import PushPinIcon from '@mui/icons-material/PushPin';
 import AddIcon from '@mui/icons-material/Add';
 import LinkIcon from '@mui/icons-material/Link';
 import { BlockLink } from '../../../shared/components/links';
+import { StatusLamp } from '../../../shared/components/StatusLamp';
 import { tokens } from '../../../theme/tokens';
 import { useCopyToClipboard } from '../../../shared/hooks/useCopyToClipboard';
 import { deriveAppState, type AppState } from '../deriveOverview';
-import { appStateColors } from '../appStateColors';
+import { appStateColor } from '../appStateColors';
 import { historySearch } from '../historySearch';
+import { SectionHeading } from './SectionHeading';
 import type { AppSummary, TimeRange } from '../types';
 
 interface PinnedAppsProps {
@@ -24,7 +26,7 @@ interface PinnedAppsProps {
   readonly onUnpin: (app: string) => void;
 }
 
-const TILE_HEIGHT = 62;
+const TILE_HEIGHT = 64;
 
 const STATE_TEXT: Readonly<Record<AppState, string>> = {
   failing: 'Failing',
@@ -53,18 +55,16 @@ const Tile = ({
   onUnpin: (app: string) => void;
 }) => {
   const theme = useTheme();
-  const isDark = theme.palette.mode === 'dark';
   const state: AppState = summary ? deriveAppState(summary) : 'idle';
-  const stateColor =
-    state === 'idle' ? theme.palette.text.disabled : appStateColors(state, isDark).fg;
+  const stateColor = appStateColor(state, theme.palette.mode === 'dark');
 
   return (
     <Box
       sx={{
         border: `1px solid ${theme.palette.divider}`,
         borderRadius: `${tokens.radiusMd}px`,
-        backgroundColor: isDark ? tokens.surfaceDark : tokens.surface,
-        padding: 1.25,
+        backgroundColor: 'background.paper',
+        padding: 1.5,
         height: TILE_HEIGHT,
         display: 'flex',
         alignItems: 'flex-start',
@@ -72,18 +72,17 @@ const Tile = ({
         minWidth: 0,
       }}
     >
-      <Box
-        aria-hidden
-        sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: stateColor, mt: 0.75, flexShrink: 0 }}
-      />
+      <Box sx={{ display: 'flex', alignItems: 'center', height: 20, flexShrink: 0 }}>
+        <StatusLamp color={state === 'idle' ? undefined : stateColor} live={state === 'running'} />
+      </Box>
       <Box sx={{ minWidth: 0, flexGrow: 1 }}>
         <BlockLink
           to="/history"
           search={historySearch(app, range)}
           sx={{
             display: 'block',
-            fontSize: 12.5,
-            fontWeight: 600,
+            fontSize: 13,
+            fontWeight: 500,
             color: 'text.primary',
             textDecoration: 'none',
             overflow: 'hidden',
@@ -94,7 +93,7 @@ const Tile = ({
         >
           {app}
         </BlockLink>
-        <Typography sx={{ fontSize: 11, color: stateColor }}>{stateText(state, summary)}</Typography>
+        <Typography sx={{ fontSize: 12, color: stateColor }}>{stateText(state, summary)}</Typography>
       </Box>
       <IconButton
         aria-label={`Unpin ${app}`}
@@ -102,7 +101,7 @@ const Tile = ({
         onClick={() => onUnpin(app)}
         sx={{ padding: 0.25, flexShrink: 0 }}
       >
-        <PushPinIcon sx={{ fontSize: 14 }} />
+        <PushPinIcon sx={{ fontSize: 16 }} />
       </IconButton>
     </Box>
   );
@@ -117,34 +116,19 @@ const PinPicker = ({
   pinned: readonly string[];
   onPin: (app: string) => void;
 }) => {
-  const theme = useTheme();
   const [open, setOpen] = useState(false);
   const options = allAppNames.filter(name => !pinned.includes(name));
 
   if (!open) {
     return (
-      <Box
-        component="button"
-        type="button"
+      <Button
+        size="small"
+        variant="outlined"
+        startIcon={<AddIcon />}
         onClick={() => setOpen(true)}
-        sx={{
-          border: `1px dashed ${theme.palette.divider}`,
-          borderRadius: `${tokens.radiusMd}px`,
-          backgroundColor: 'transparent',
-          cursor: 'pointer',
-          height: TILE_HEIGHT,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 0.5,
-          color: 'text.secondary',
-          fontSize: 12.5,
-          fontFamily: tokens.fontSans,
-        }}
       >
-        <AddIcon sx={{ fontSize: 16 }} />
         Pin an app
-      </Box>
+      </Button>
     );
   }
 
@@ -166,7 +150,7 @@ const PinPicker = ({
       renderInput={params => (
         <TextField {...params} autoFocus label="Pin an application" />
       )}
-      sx={{ height: TILE_HEIGHT }}
+      sx={{ width: 260 }}
     />
   );
 };
@@ -186,58 +170,49 @@ export const PinnedApps = ({
   onPin,
   onUnpin,
 }: PinnedAppsProps) => {
-  const theme = useTheme();
   const copy = useCopyToClipboard();
-  const isDark = theme.palette.mode === 'dark';
   const byApp = new Map(summaries.map(summary => [summary.app, summary]));
 
   return (
-    <Box
-      sx={{
-        border: `1px solid ${isDark ? tokens.pinnedBorderDark : tokens.pinnedBorder}`,
-        backgroundColor: isDark ? tokens.pinnedBgDark : tokens.pinnedBg,
-        borderRadius: `${tokens.radiusMd}px`,
-        padding: 2,
-      }}
-    >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', mb: 1.5 }}>
-        <PushPinIcon aria-hidden sx={{ fontSize: 16, color: tokens.accent }} />
-        <Typography sx={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', color: tokens.accent }}>
-          MY APPS
-        </Typography>
-        <Typography sx={{ fontSize: 12, color: 'text.secondary', flexGrow: 1 }}>
-          {pinned.length} pinned · always shown first, whatever the window
+    <Box component="section">
+      <Stack
+        direction="row"
+        spacing={1.5}
+        useFlexGap
+        sx={{ alignItems: 'center', flexWrap: 'wrap', minHeight: 40 }}
+      >
+        <SectionHeading>My apps</SectionHeading>
+        <Typography sx={{ fontSize: 13, color: 'text.secondary', flexGrow: 1 }}>
+          {pinned.length} pinned
+          {pinned.length === 0 ? ' · pin the applications you own to keep them here' : ''}
         </Typography>
         <Button
           size="small"
-          startIcon={<LinkIcon sx={{ fontSize: 14 }} />}
+          startIcon={<LinkIcon />}
           onClick={() => void copy(shareLink, 'View link')}
           disabled={pinned.length === 0}
         >
           Copy view link
         </Button>
+        <PinPicker allAppNames={allAppNames} pinned={pinned} onPin={onPin} />
       </Stack>
 
-      {pinned.length === 0 && (
-        <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mb: 1.5 }}>
-          Pin the applications you own and they will stay at the top of this page.
-        </Typography>
+      {pinned.length > 0 && (
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 2,
+            mt: 1.5,
+            gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' },
+          }}
+        >
+          {isPending
+            ? pinned.map(app => <Skeleton key={app} variant="rounded" height={TILE_HEIGHT} />)
+            : pinned.map(app => (
+                <Tile key={app} app={app} summary={byApp.get(app)} range={range} onUnpin={onUnpin} />
+              ))}
+        </Box>
       )}
-
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 1.5,
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(4, 1fr)' },
-        }}
-      >
-        {isPending
-          ? pinned.map(app => <Skeleton key={app} variant="rounded" height={TILE_HEIGHT} />)
-          : pinned.map(app => (
-              <Tile key={app} app={app} summary={byApp.get(app)} range={range} onUnpin={onUnpin} />
-            ))}
-        <PinPicker allAppNames={allAppNames} pinned={pinned} onPin={onPin} />
-      </Box>
     </Box>
   );
 };

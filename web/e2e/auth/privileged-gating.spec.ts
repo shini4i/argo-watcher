@@ -17,7 +17,7 @@ const openConfigDrawer = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Open configuration drawer' }).click();
   // MUI's temporary Drawer is a presentation modal, not a dialog, so wait on its
   // heading rather than a role.
-  await expect(page.getByRole('heading', { name: 'Workspace Controls' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Workspace controls' })).toBeVisible();
 };
 
 /**
@@ -89,7 +89,7 @@ test.describe('privileged control gating', () => {
     await expect(page.getByRole('img', { name: 'Privileged access' })).toHaveCount(0);
     await expect(page.getByLabel(LOCK_SWITCH)).toBeDisabled();
     await expect(page.getByText('Deploy lock requires privileged access.')).toBeVisible();
-    await expect(page.getByText('Repository Cache')).toHaveCount(0);
+    await expect(page.getByText('Repository cache')).toHaveCount(0);
 
     // 401, not 403: the deploy-lock endpoints answer a valid-but-unprivileged
     // token the same way as no token at all. TestKeycloakDeployLockAuthz owns the
