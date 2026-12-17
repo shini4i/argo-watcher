@@ -4,13 +4,54 @@ hide:
   - toc
 ---
 
-# Argo Watcher
+<div class="aw-hero" markdown>
+<div class="aw-hero__text" markdown>
 
-**Wait for an Argo CD deployment from your CI pipeline, and learn whether the image you just built rolled out.**
+# Wait for an Argo CD deployment from your CI pipeline
 
-Argo Watcher tracks Argo CD deployments for CI/CD pipelines. After a pipeline builds and pushes an image, the Argo Watcher client waits for that exact image to be deployed and exits with success or failure, so the pipeline can act on it. A feedback loop for your GitOps workflow, with an optional built-in GitOps updater. Coming from `argocd app wait`? Start with [Wait for an Argo CD Deployment from CI](guides/ci-pipeline-wait.md).
+Learn whether the image you just built rolled out. The Argo Watcher client waits for that exact image to be deployed and exits with success or failure, so the pipeline can act on it.
 
-If a page looks wrong, [open an issue](https://github.com/shini4i/argo-watcher/issues) or use the pencil icon at the top right to suggest a fix.
+[Run the demo](getting-started/quick-start.md){ .md-button .md-button--primary }
+[Compare with `argocd app wait`](guides/ci-pipeline-wait.md){ .md-button }
+
+</div>
+<div markdown>
+
+=== "<span class='aw-lamp aw-deployed'>Deployed, exit 0</span>"
+
+    ```text
+    $ /client
+    2026/12/17 14:02:11 Waiting for example app to be running on 4f9c2ab version.
+    2026/12/17 14:02:16 Application deployment is in progress...
+    2026/12/17 14:02:31 Application deployment is in progress...
+    2026/12/17 14:02:46 Application deployment is in progress...
+    2026/12/17 14:03:01 The deployment of 4f9c2ab version is done.
+    ```
+
+=== "<span class='aw-lamp aw-failed'>Failed, exit 1</span>"
+
+    ```text
+    $ /client
+    2026/12/17 14:02:11 Waiting for example app to be running on 4f9c2ab version.
+    2026/12/17 14:02:16 Application deployment is in progress...
+    [...]
+    2026/12/17 14:04:46 The deployment has failed. See the reason below.
+    Application deployment failed. Rollout status is degraded
+
+    App sync status "Synced"
+    App health status "Degraded"
+    Resources:
+        Job(example-migrations) Degraded with message Job has reached the specified backoff limit
+    [...]
+    2026/12/17 14:04:46 To get more information about the problem, please check ArgoCD UI: https://argocd.example.com/applications/example
+    ```
+
+</div>
+</div>
+
+## How It Works
+
+The client creates a task, and the server polls Argo CD until it can report the outcome. The optional GitOps updater commits the new image tag for you.
 
 ```mermaid
 graph LR
@@ -44,7 +85,7 @@ graph LR
 
 ## Get Started
 
-<div class="grid cards" markdown>
+<div class="grid cards aw-cards" markdown>
 
 - :material-lightning-bolt: **Quick Start**
 
@@ -68,6 +109,8 @@ graph LR
 
     Monitor, troubleshoot, and maintain your Argo Watcher deployment.
 
-    [View guides →](operations/troubleshooting.md)
+    [View operations guides →](operations/index.md)
 
 </div>
+
+If a page looks wrong, [open an issue](https://github.com/shini4i/argo-watcher/issues) or use the pencil icon at the top right to suggest a fix.

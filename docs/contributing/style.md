@@ -24,6 +24,7 @@ Conventions for the pages under `docs/`. The goal is a page a reader can act on,
 - **Dashes** in prose are em dashes (`—`), never `--`.
 - **Headings**: `#` for the page title, `##` for sections, `###` below that. Short and descriptive — headings are anchors other pages link to, so renaming one means updating those links.
 - **Tables**: left-align text, right-align numbers (`|---:|`), skip centre alignment.
+- **Status lamp**: in a table that defines deployment statuses, wrap the name as `` <span class="aw-lamp aw-failed">`failed`</span> ``. Use `aw-deployed` for `deployed`, `aw-running` for `in progress`, `aw-failed` for `failed` and `aborted`, and `aw-info` for `app not found` and `cancelled`.
 - **Code**: always tag the language on a fenced block. Backtick variables, paths, headers and commands inline.
 
 ## Admonitions
