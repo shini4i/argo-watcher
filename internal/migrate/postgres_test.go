@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database"
 	"github.com/golang-migrate/migrate/v4/source"
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,16 +64,10 @@ func newTestDatabase(t *testing.T) string {
 	return parsed.String()
 }
 
-// migrateDSN converts a postgres:// URL into the pgx5:// form the migration config
-// builds, so the tests exercise the scheme production actually passes.
-func migrateDSN(dsn string) string {
-	return strings.Replace(dsn, "postgres://", "pgx5://", 1)
-}
-
 func applyRepositoryMigrations(t *testing.T, dsn string) *migrate.Migrate {
 	t.Helper()
 
-	m, err := migrate.New("file://../../db/migrations", migrateDSN(dsn))
+	m, err := migrate.New("file://../../db/migrations", strings.Replace(dsn, "postgres://", "pgx5://", 1))
 	require.NoError(t, err)
 	require.NoError(t, m.Up())
 	return m
@@ -81,7 +78,7 @@ func TestSchemaCompatibilityMigration(t *testing.T) {
 	m := applyRepositoryMigrations(t, dsn)
 	defer func() { _, _ = m.Close() }()
 
-	floor, err := postgresCompat{dsn: migrateDSN(dsn)}.MinBundledVersion()
+	floor, err := postgresCompat{dsn: dsn}.MinBundledVersion()
 
 	require.NoError(t, err)
 	assert.Equal(t, uint(0), floor, "a schema with no destructive migration records no floor")
@@ -98,7 +95,7 @@ func TestMinBundledVersion_ReadsRecordedFloor(t *testing.T) {
 	_, err = db.Exec("UPDATE schema_compatibility SET min_bundled_version = 11 WHERE id = 1")
 	require.NoError(t, err)
 
-	floor, err := postgresCompat{dsn: migrateDSN(dsn)}.MinBundledVersion()
+	floor, err := postgresCompat{dsn: dsn}.MinBundledVersion()
 
 	require.NoError(t, err)
 	assert.Equal(t, uint(11), floor)
@@ -107,7 +104,7 @@ func TestMinBundledVersion_ReadsRecordedFloor(t *testing.T) {
 func TestMinBundledVersion_TableAbsent(t *testing.T) {
 	dsn := newTestDatabase(t)
 
-	floor, err := postgresCompat{dsn: migrateDSN(dsn)}.MinBundledVersion()
+	floor, err := postgresCompat{dsn: dsn}.MinBundledVersion()
 
 	require.NoError(t, err, "a database predating the table must not be an error")
 	assert.Equal(t, uint(0), floor)
@@ -126,40 +123,84 @@ func TestMinBundledVersion_TablePresentButEmpty(t *testing.T) {
 	_, err = db.Exec("DELETE FROM schema_compatibility")
 	require.NoError(t, err)
 
-	floor, err := postgresCompat{dsn: migrateDSN(dsn)}.MinBundledVersion()
+	floor, err := postgresCompat{dsn: dsn}.MinBundledVersion()
 
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "holds no row")
 	assert.Equal(t, uint(0), floor)
 }
 
-// The forward path against a real database, which the mocked tests and the
-// in-memory sqlite construction cannot cover: a pgx5 driver or DSN-scheme
-// regression would surface here, at the point migrations are actually applied.
+// The forward path from the settings to a migrated database, which the mocked tests cannot
+// cover. A driver or connection-string regression surfaces here.
 func TestMigratorRun_AppliesMigrationsToAFreshDatabase(t *testing.T) {
-	dsn := newTestDatabase(t)
-
 	src, err := source.Open("file://../../db/migrations")
 	require.NoError(t, err)
 	head, err := highestVersion(src)
 	require.NoError(t, err)
 	require.NoError(t, src.Close())
 
-	cfg := &MigrationConfig{DSN: migrateDSN(dsn), MigrationsPath: "../../db/migrations"}
-	migrator, err := NewMigrator(cfg)
+	for name, setEnv := range map[string]func(t *testing.T, dsn string){
+		"DB_DSN": func(t *testing.T, dsn string) {
+			t.Setenv("DB_DSN", dsn)
+		},
+		"individual settings": func(t *testing.T, dsn string) {
+			parsed, err := pgconn.ParseConfig(dsn)
+			require.NoError(t, err)
+			t.Setenv("DB_DSN", "")
+			t.Setenv("DB_HOST", parsed.Host)
+			t.Setenv("DB_PORT", strconv.Itoa(int(parsed.Port)))
+			t.Setenv("DB_USER", parsed.User)
+			t.Setenv("DB_PASSWORD", parsed.Password)
+			t.Setenv("DB_NAME", parsed.Database)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dsn := newTestDatabase(t)
+			setEnv(t, dsn)
+			t.Setenv("DB_MIGRATIONS_PATH", "../../db/migrations")
+
+			cfg, err := NewMigrationConfig()
+			require.NoError(t, err)
+			migrator, err := NewMigrator(cfg)
+			require.NoError(t, err)
+			assert.Equal(t, head, migrator.bundledVersion)
+
+			require.NoError(t, migrator.Run())
+
+			db, err := sql.Open("pgx", dsn)
+			require.NoError(t, err)
+			defer func() { _ = db.Close() }()
+
+			var version uint
+			var dirty bool
+			require.NoError(t, db.QueryRow("SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty))
+			assert.Equal(t, head, version, "the schema must end at the repository head")
+			assert.False(t, dirty)
+		})
+	}
+}
+
+// The migrate CLI locks on a key derived from its URL path, leading slash included. A
+// different key here would let the two migrate one database at the same time.
+func TestOpenDriver_SharesTheMigrateCLILock(t *testing.T) {
+	dsn := newTestDatabase(t)
+	parsed, err := url.Parse(dsn)
 	require.NoError(t, err)
 
-	require.NoError(t, migrator.Run())
+	driver, err := openDriver(dsn)
+	require.NoError(t, err)
+	defer func() { _ = driver.Close() }()
+	require.NoError(t, driver.Lock())
 
+	key, err := database.GenerateAdvisoryLockId(parsed.Path, "public", "schema_migrations")
+	require.NoError(t, err)
 	db, err := sql.Open("pgx", dsn)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
 
-	var version uint
-	var dirty bool
-	require.NoError(t, db.QueryRow("SELECT version, dirty FROM schema_migrations").Scan(&version, &dirty))
-	assert.Equal(t, head, version, "the schema must end at the repository head")
-	assert.False(t, dirty)
+	var acquired bool
+	require.NoError(t, db.QueryRow("SELECT pg_try_advisory_lock($1)", key).Scan(&acquired))
+	assert.False(t, acquired, "the migrate CLI's key must already be held")
 }
 
 func TestMigratorRun_RefusesADirtyDatabase(t *testing.T) {
@@ -173,7 +214,7 @@ func TestMigratorRun_RefusesADirtyDatabase(t *testing.T) {
 	_, err = db.Exec("UPDATE schema_migrations SET dirty = true")
 	require.NoError(t, err)
 
-	err = NewMigratorWithDriver(m, postgresCompat{dsn: migrateDSN(dsn)}, 99).Run()
+	err = NewMigratorWithDriver(m, postgresCompat{dsn: dsn}, 99).Run()
 
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "marked dirty")
@@ -256,7 +297,7 @@ func TestMigratorRun_AgainstRealSchema(t *testing.T) {
 			_, err = db.Exec("UPDATE schema_compatibility SET min_bundled_version = $1 WHERE id = 1", tt.floor)
 			require.NoError(t, err)
 
-			migrator := NewMigratorWithDriver(m, postgresCompat{dsn: migrateDSN(dsn)}, tt.bundled)
+			migrator := NewMigratorWithDriver(m, postgresCompat{dsn: dsn}, tt.bundled)
 
 			err = migrator.Run()
 

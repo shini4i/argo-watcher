@@ -6,17 +6,20 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"strings"
 
 	"github.com/golang-migrate/migrate/v4"
-	// Registers the "pgx5" database driver with golang-migrate. It is preferred over
-	// the "postgres" driver because it reuses the pgx stack the state layer already
-	// links, instead of pulling a second PostgreSQL driver (lib/pq) into the binary.
-	_ "github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	"github.com/golang-migrate/migrate/v4/database"
+
+	// Preferred over golang-migrate's "postgres" driver because it reuses the pgx stack the
+	// state layer already links, instead of adding lib/pq to the binary.
+	migratepgx "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	"github.com/golang-migrate/migrate/v4/source"
+
 	// Registers the "file" source driver, which backs the file:// URL both
 	// source.Open and highestVersion read the bundled migrations through.
 	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
@@ -58,15 +61,40 @@ func NewMigrator(cfg *MigrationConfig) (*Migrator, error) {
 		return nil, errors.Join(err, src.Close())
 	}
 
-	// NewWithSourceInstance pings the database eagerly, so signal the attempt first;
-	// the DSN's connect_timeout bounds a stalled connection.
+	// Opening the driver pings the database, so signal the attempt first; the DSN's
+	// connect_timeout bounds a stalled connection.
 	slog.Info("Connecting to database for migrations...")
-	m, err := migrate.NewWithSourceInstance("file", src, cfg.DSN)
+	driver, err := openDriver(cfg.DSN)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("migration initialization failed: %w", err), src.Close())
 	}
 
+	m, err := migrate.NewWithInstance("file", src, "pgx5", driver)
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("migration initialization failed: %w", err), src.Close(), driver.Close())
+	}
+
 	return NewMigratorWithDriver(m, postgresCompat{dsn: cfg.DSN}, bundledVersion), nil
+}
+
+// openDriver connects golang-migrate to the database. It hands over an open connection
+// because golang-migrate's own DSN parsing accepts only URLs, not the keyword/value form.
+func openDriver(dsn string) (database.Driver, error) {
+	connConfig, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	db := stdlib.OpenDB(*connConfig)
+	driver, err := migratepgx.WithInstance(db, &migratepgx.Config{
+		// The leading slash keeps the advisory lock key equal to the one the migrate CLI
+		// derives from a URL path, so the two exclude each other.
+		DatabaseName: "/" + connConfig.Database,
+	})
+	if err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	return driver, nil
 }
 
 // NewMigratorWithDriver wraps an already-constructed migrate driver. compat reports
@@ -162,12 +190,7 @@ type postgresCompat struct {
 // It is 0 when none has recorded one, and on a database predating the
 // schema_compatibility table, leaving minCompatibleBundledVersion to apply.
 func (p postgresCompat) MinBundledVersion() (uint, error) {
-	// pgx parses a connection string as a URL only when it starts with postgres:// or
-	// postgresql://. The DSN carries golang-migrate's pgx5 scheme, which that driver
-	// rewrites the same way before connecting.
-	dsn := strings.Replace(p.dsn, "pgx5://", "postgres://", 1)
-
-	db, err := gorm.Open(postgres.Open(dsn))
+	db, err := gorm.Open(postgres.Open(p.dsn))
 	if err != nil {
 		return 0, fmt.Errorf("failed to connect while reading the compatibility floor: %w", err)
 	}

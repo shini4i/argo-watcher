@@ -102,35 +102,87 @@ type DatabaseConfig struct {
 	SSLMode string `env:"DB_SSL_MODE"`
 	// ConnectTimeout bounds the initial connection attempt (in seconds) so an
 	// unreachable Postgres fails fast instead of blocking on the OS TCP timeout.
-	// It is honored by both the pgx driver (server path) and libpq (migrations).
+	// It applies to the server and to the migrator.
 	ConnectTimeout int    `env:"DB_CONNECT_TIMEOUT" envDefault:"10"`
 	TimeZone       string `env:"DB_TIMEZONE" envDefault:"UTC"`
 	// DSN is assembled from the fields above unless the operator supplies one, in
 	// which case it is used verbatim — they own its encoding.
-	DSN string `env:"DB_DSN,expand"`
+	DSN string `env:"DB_DSN"`
 }
 
-// NewDatabaseConfig reads the DB_* settings and assembles the connection string. Prefer
-// it to parsing DatabaseConfig directly: the DSN is built here rather than by a struct
-// tag, so a bare parse leaves it empty and the driver silently falls back to the OS user
-// on a local socket.
+// NewDatabaseConfig reads and validates the DB_* settings for callers that need only the
+// database, such as the migrator. Without DB_DSN every connection setting is required: the
+// driver replaces a blank one with its own default, so it would connect somewhere else.
 func NewDatabaseConfig() (DatabaseConfig, error) {
+	const leadIn = "invalid argo-watcher database configuration:"
+
 	db, err := envConfig.ParseAs[DatabaseConfig]()
 	if err != nil {
-		return DatabaseConfig{}, err
+		return DatabaseConfig{}, helpers.PrettifyEnvError(err, leadIn)
 	}
 
-	db.ensureDSN()
+	if problems := append(db.missingSettings(), db.problems()...); len(problems) > 0 {
+		return DatabaseConfig{}, errors.New(leadIn + "\n" + strings.Join(problems, "\n"))
+	}
+
+	db.resolveDSN()
 
 	return db, nil
 }
 
-// ensureDSN assembles the connection string unless the operator supplied one, which is
-// then used as given — its encoding is theirs to own.
-func (db *DatabaseConfig) ensureDSN() {
+// missingSettings reports each blank connection setting. None is needed behind DB_DSN.
+func (db DatabaseConfig) missingSettings() []string {
+	if db.DSN != "" {
+		return nil
+	}
+
+	var problems []string
+	for _, setting := range []struct{ name, value string }{
+		{"DB_HOST", db.Host},
+		{"DB_PORT", db.Port},
+		{"DB_USER", db.User},
+		{"DB_PASSWORD", db.Password},
+		{"DB_NAME", db.Name},
+	} {
+		if setting.value == "" {
+			problems = append(problems, fmt.Sprintf("  - %s: must be set unless DB_DSN is", setting.name))
+		}
+	}
+	return problems
+}
+
+// problems reports the settings whose value cannot work.
+func (db DatabaseConfig) problems() []string {
+	var problems []string
+
+	// A non-positive connect timeout means "wait indefinitely", silently defeating the
+	// fail-fast guard against an unreachable database.
+	if db.ConnectTimeout < 1 {
+		problems = append(problems, fmt.Sprintf("  - ConnectTimeout: DB_CONNECT_TIMEOUT must be at least 1 second, got %d", db.ConnectTimeout))
+	}
+
+	// Checked here so a typo names the variable, rather than surfacing later as a driver
+	// parse error. Empty leaves the transport to pgx and PGSSLMODE. Skipped behind DB_DSN,
+	// where the value is inert and refusing to start would fail a working deployment.
+	if db.DSN == "" && db.SSLMode != "" && !slices.Contains(postgresSSLModes, db.SSLMode) {
+		problems = append(problems, fmt.Sprintf("  - SSLMode: DB_SSL_MODE must be one of %v, got %q", postgresSSLModes, db.SSLMode))
+	}
+
+	return problems
+}
+
+// resolveDSN settles the connection string: the operator's own, or one assembled from the
+// DB_* settings. Either way it carries a connect timeout.
+func (db *DatabaseConfig) resolveDSN() {
 	if db.DSN == "" {
 		db.DSN = db.buildDSN()
+	} else if db.SSLMode != "" {
+		// Silence would leave the operator believing the hop is verified while the
+		// connection follows whatever their DSN says.
+		slog.Warn("DB_SSL_MODE has no effect when DB_DSN is set; put sslmode in the DSN itself.")
 	}
+
+	db.DSN = ensureConnectTimeout(db.DSN, db.ConnectTimeout)
 }
 
 // buildDSN assembles the keyword/value connection string from the DB_* settings. The
@@ -155,10 +207,9 @@ func (db DatabaseConfig) buildDSN() string {
 	return dsn + " TimeZone=" + db.TimeZone
 }
 
-// PostgresSSLModes are the modes libpq defines, and exactly the set pgx accepts. An unset
-// value is valid too: it leaves pgx on its own default and lets PGSSLMODE apply. Exported
-// because the migrator validates the same variable and two copies would drift.
-var PostgresSSLModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+// postgresSSLModes are the modes libpq defines, and exactly the set pgx accepts. An unset
+// value is valid too: it leaves pgx on its own default and lets PGSSLMODE apply.
+var postgresSSLModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
 
 // quoteDSNValue renders one keyword/value parameter. pgx ends an unquoted value at the
 // first space, so a password carrying one would reach Postgres truncated; quoting every
@@ -255,18 +306,6 @@ var removedKeycloakVars = []struct{ legacy, replacement string }{
 	{"KEYCLOAK_PRIVILEGED_GROUPS", "OIDC_PRIVILEGED_GROUPS"},
 }
 
-// trimEntries strips surrounding whitespace from each entry and drops the blanks a
-// trailing or doubled separator leaves behind.
-func trimEntries(values []string) []string {
-	var trimmed []string
-	for _, v := range values {
-		if entry := strings.TrimSpace(v); entry != "" {
-			trimmed = append(trimmed, entry)
-		}
-	}
-	return trimmed
-}
-
 // rejectRemovedKeycloakVars fails startup when any KEYCLOAK_* variable is still set,
 // naming each one and its OIDC_* replacement. Ignoring them would be fail-open: a
 // deployment carrying only KEYCLOAK_ENABLED=true would boot with authentication off,
@@ -307,7 +346,7 @@ func NewServerConfig() (*ServerConfig, error) {
 	// Group membership is matched exactly against the provider's claim, so a spaced
 	// list entry would silently deny every privileged action to that group. The client
 	// id is matched the same way, against the claim naming the token's client.
-	config.OIDC.PrivilegedGroups = trimEntries(config.OIDC.PrivilegedGroups)
+	config.OIDC.PrivilegedGroups = helpers.TrimEntries(config.OIDC.PrivilegedGroups)
 	config.OIDC.IssuerURL = strings.TrimSpace(config.OIDC.IssuerURL)
 	config.OIDC.ClientId = strings.TrimSpace(config.OIDC.ClientId)
 
@@ -331,19 +370,8 @@ func NewServerConfig() (*ServerConfig, error) {
 		slog.Warn("TASK_RETENTION_ENABLED has no effect with STATE_TYPE=in-memory; task history is only persisted by the postgres state.")
 	}
 
-	// An operator-supplied DSN is used verbatim, so DB_SSL_MODE never reaches the driver.
-	// Silence would be the same downgrade this setting exists to prevent: they would
-	// believe the hop is verified and get whatever their DSN says.
-	if config.Db.DSN != "" && config.Db.SSLMode != "" {
-		slog.Warn("DB_SSL_MODE has no effect when DB_DSN is set; put sslmode in the DSN itself.")
-	}
-
-	// Enforce the connect timeout even when DB_DSN is supplied explicitly (which
-	// bypasses the default template), so an unreachable Postgres always fails fast
-	// instead of blocking on the OS TCP timeout.
-	config.Db.ensureDSN()
 	if config.StateType == "postgres" {
-		config.Db.DSN = ensureConnectTimeout(config.Db.DSN, config.Db.ConnectTimeout)
+		config.Db.resolveDSN()
 	}
 
 	return &config, nil
@@ -463,17 +491,8 @@ func validateServerConfig(config *ServerConfig) error {
 	if config.StateType != "postgres" && config.StateType != "in-memory" {
 		problems = append(problems, fmt.Sprintf("  - StateType: must be one of [postgres in-memory], got %q", config.StateType))
 	}
-	// A non-positive connect timeout means "wait indefinitely" for both pgx and
-	// libpq, silently defeating the fail-fast guard; only relevant for postgres.
-	if config.StateType == "postgres" && config.Db.ConnectTimeout < 1 {
-		problems = append(problems, fmt.Sprintf("  - ConnectTimeout: must be at least 1 second, got %d", config.Db.ConnectTimeout))
-	}
-	// Checked here so a typo names the variable, rather than surfacing later as a driver
-	// parse error. Empty is valid: it leaves the transport to pgx and PGSSLMODE. Skipped
-	// behind DB_DSN, where the value is inert and only warned about — refusing to start
-	// over a setting that cannot reach the driver would fail a working deployment.
-	if config.StateType == "postgres" && config.Db.DSN == "" && config.Db.SSLMode != "" && !slices.Contains(PostgresSSLModes, config.Db.SSLMode) {
-		problems = append(problems, fmt.Sprintf("  - SSLMode: must be one of %v, got %q", PostgresSSLModes, config.Db.SSLMode))
+	if config.StateType == "postgres" {
+		problems = append(problems, config.Db.problems()...)
 	}
 	problems = append(problems, argoApiProblems(config)...)
 	problems = append(problems, oidcProblems(config)...)

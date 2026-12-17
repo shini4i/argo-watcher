@@ -79,7 +79,7 @@ Retention deletes deployment history permanently and only applies to `STATE_TYPE
 
 ## Database
 
-Required when `STATE_TYPE=postgres`. The server builds its DSN from these; `DB_DSN` overrides the result if you need connection parameters the individual variables do not cover.
+Required when `STATE_TYPE=postgres`. The server and `argo-watcher --migrate` both build their DSN from these; `DB_DSN` overrides the result if you need connection parameters the individual variables do not cover.
 
 | Variable | Description | Default |
 |---|---|---|
@@ -91,14 +91,14 @@ Required when `STATE_TYPE=postgres`. The server builds its DSN from these; `DB_D
 | `DB_SSL_MODE` | PostgreSQL SSL mode: `disable`, `allow`, `prefer`, `require`, `verify-ca` or `verify-full` | unset (pgx's own `prefer`) |
 | `DB_TIMEZONE` | Session timezone | `UTC` |
 | `DB_CONNECT_TIMEOUT` | Seconds to wait for the initial connection (at least 1) | `10` |
-| `DB_DSN` | Full DSN, replacing the one built from the variables above | built from `DB_*` |
+| `DB_DSN` | Full DSN, as a `postgres://` URL or `key=value` pairs, replacing the one built from the variables above. `$` is literal: variable references are not expanded | built from `DB_*` |
 | `DB_MIGRATIONS_PATH` | Migrations directory used by `argo-watcher --migrate` | `/app/db/migrations` |
 
 `DB_CONNECT_TIMEOUT` is enforced even when `DB_DSN` is set explicitly, so an unreachable database fails fast instead of hanging on the OS TCP timeout.
 
 Left unset, `DB_SSL_MODE` emits no `sslmode` term at all, so the driver negotiates TLS first and falls back to cleartext only if the server refuses, and `PGSSLMODE`/`PGSSLROOTCERT` apply as libpq documents them. Setting it pins the mode and overrides those variables. For a database on another host use `verify-full` together with `PGSSLROOTCERT`; `disable` is for a loopback or Unix-socket database only. Note that `prefer` and `require` encrypt but accept any certificate — only `verify-ca` and `verify-full` authenticate the server.
 
-Setting `DB_SSL_MODE` together with `DB_DSN` has no effect — the DSN is used exactly as given, so the mode belongs inside it — and the server logs a warning at startup rather than staying silent about it.
+Setting `DB_SSL_MODE` together with `DB_DSN` has no effect — the DSN is used exactly as given, so the mode belongs inside it — and a warning is logged at startup rather than staying silent about it.
 
 ## GitOps updater
 
@@ -124,7 +124,7 @@ Host key verification is on: a remote whose key is not listed fails the push. `S
 
 `GIT_OP_TIMEOUT` bounds a single attempt, the SSH connection and handshake included, not the whole loop — worst case is `GIT_OP_TIMEOUT × GIT_MAX_ATTEMPTS` plus jittered backoff between attempts (capped-exponential, from roughly 250ms to at most 2s, deliberately tight so a retry can win a push race).
 
-Retries exist for contention on a shared repository: each attempt re-fetches, re-applies and re-pushes, and the final attempt discards the on-disk cache and clones fresh, so a poisoned cache heals itself. Raising `GIT_MAX_ATTEMPTS` cannot let an older deployment overwrite a newer one — a superseded task aborts its write-back before every attempt.
+Retries exist for contention on a shared repository: each attempt re-fetches, re-applies and re-pushes, and the final attempt discards the on-disk cache and clones fresh, so a poisoned cache heals itself. With `GIT_MAX_ATTEMPTS=1` the only attempt is the final one, so every write-back clones fresh. Raising `GIT_MAX_ATTEMPTS` cannot let an older deployment overwrite a newer one — a superseded task aborts its write-back before every attempt.
 
 ### During shutdown
 

@@ -101,16 +101,19 @@ func TestInvalidateCache(t *testing.T) {
 		assert.NoError(t, repo.InvalidateCache())
 	})
 
-	t.Run("No-op when localRepoPath is empty", func(t *testing.T) {
+	// With GIT_MAX_ATTEMPTS=1 the only attempt is also the final one, so the cache is
+	// invalidated before any Clone has run.
+	t.Run("Removes a cache left by an earlier run before the first Clone", func(t *testing.T) {
 		t.Setenv("SSH_KEY_PATH", "/dev/null")
 
 		repo, err := NewGitRepo("url", "branch", "path", "file", t.TempDir(), &GitClient{})
 		require.NoError(t, err)
 
-		// localRepoPath is only set after the first Clone(); InvalidateCache before
-		// the first Clone must be a safe no-op.
-		repo.localRepoPath = ""
-		assert.NoError(t, repo.InvalidateCache())
+		cached := repo.getRepoCachePath()
+		require.NoError(t, os.MkdirAll(cached, 0755))
+
+		require.NoError(t, repo.InvalidateCache())
+		assert.NoDirExists(t, cached)
 	})
 
 	t.Run("Trailing separator on repoCachePath does not break removal", func(t *testing.T) {
