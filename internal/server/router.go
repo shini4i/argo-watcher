@@ -183,40 +183,42 @@ func registerSwagger(router *chi.Mux, fs safeFileSystem, fallback http.HandlerFu
 
 // redirectTrailingSlash redirects "/path/" to "/path" when the latter is a served route,
 // and delegates to next otherwise. Blanket middleware would also rewrite /swagger/, which
-// redirects the other way. Only a clean path is redirected: http.Redirect cleans its target,
-// so dot segments would otherwise produce a Location that was never checked.
+// redirects the other way.
 func redirectTrailingSlash(router *chi.Mux, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		requested := r.URL.Path
-		// A leading "//" would make the Location header a protocol-relative URL
-		// pointing at whatever host follows it, so only a single-slash-rooted path is
-		// ever a redirect candidate.
-		if len(requested) > 1 && strings.HasSuffix(requested, "/") && !strings.HasPrefix(requested, "//") {
-			trimmed := strings.TrimRight(requested, "/")
-			// Browsers read a backslash as a slash, so it is refused along with dot segments.
-			safe := trimmed != "" && path.Clean(trimmed) == trimmed && !strings.Contains(trimmed, `\`)
-			if safe && router.Match(chi.NewRouteContext(), r.Method, trimmed) {
-				code := http.StatusMovedPermanently
-				if r.Method != http.MethodGet {
-					code = http.StatusTemporaryRedirect
-				}
-
-				// Only the path and query are echoed back. A request line may carry an
-				// absolute URI, whose host would otherwise reach the Location header and
-				// turn this into an open redirect.
-				target := trimmed
-				if r.URL.RawQuery != "" {
-					target += "?" + r.URL.RawQuery
-				}
-				// #nosec G710 -- the target is a path this router matched, carries no
-				// host, is already clean, and cannot start with "//"; see the guards above.
-				http.Redirect(w, r, target, code)
-				return
-			}
+		target, ok := trimTrailingSlash(r.URL.Path)
+		if !ok || !router.Match(chi.NewRouteContext(), r.Method, target) {
+			next(w, r)
+			return
 		}
 
-		next(w, r)
+		code := http.StatusMovedPermanently
+		if r.Method != http.MethodGet {
+			code = http.StatusTemporaryRedirect
+		}
+
+		// Only the path and query are echoed back. A request line may carry an
+		// absolute URI, whose host would otherwise reach the Location header and
+		// turn this into an open redirect.
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		// #nosec G710 -- the target is a path this router matched, carries no host,
+		// and cannot resolve to one; see trimTrailingSlash.
+		http.Redirect(w, r, target, code)
 	}
+}
+
+// trimTrailingSlash returns requested without its trailing slashes, and false when there is
+// nothing to trim or a browser could resolve the result to another host. Requiring a clean
+// path refuses a leading "//", and dot segments that http.Redirect would collapse into a
+// target nobody checked. Browsers read a backslash as a slash, so it is refused too.
+func trimTrailingSlash(requested string) (string, bool) {
+	trimmed := strings.TrimRight(requested, "/")
+	if trimmed == requested || path.Clean(trimmed) != trimmed || strings.Contains(trimmed, `\`) {
+		return "", false
+	}
+	return trimmed, true
 }
 
 // StartRouter creates and returns an HTTP server configured with the given router.
