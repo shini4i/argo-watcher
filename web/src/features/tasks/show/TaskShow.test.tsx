@@ -634,6 +634,29 @@ describe('TaskShow', () => {
     }
   });
 
+  it('keeps the elapsed time moving while polls return unchanged data', async () => {
+    vi.useFakeTimers();
+    try {
+      const created = Math.floor(Date.now() / 1000) - 50;
+      mockUseTask.mockReturnValue({
+        data: buildTask({ status: 'in progress', created, updated: created }),
+        isLoading: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+
+      await renderWithRouter('/task/task-1');
+      expect(screen.getByText(/running for < 1 minute/)).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(75_000);
+      });
+      expect(screen.getByText(/running for 2 minutes/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('triggers rollback request when confirmed', async () => {
     const refetch = vi.fn();
     mockUseTask.mockReturnValue({

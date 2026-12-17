@@ -221,6 +221,21 @@ describe('httpClient', () => {
 
     await expect(httpClient('/status')).rejects.toThrow('custom-error');
   });
+
+  it.each([
+    ['joins both fields', { status: 'rejected', error: 'lockdown is active' }, 'rejected: lockdown is active'],
+    ['does not repeat a reason the status carries', { status: 'refused: busy', error: 'busy' }, 'refused: busy'],
+    ['ignores an empty error', { status: 'down', error: '' }, 'down'],
+  ])('%s when a refusal has a status and an error', async (_name, body, message) => {
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify(body), {
+        status: 406,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(httpClient('/status')).rejects.toMatchObject({ message, status: 406, body });
+  });
 });
 
 describe('buildQueryString', () => {

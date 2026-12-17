@@ -96,21 +96,25 @@ const parseJson = async <T>(response: Response): Promise<T | undefined> => {
   }
 };
 
-const buildHttpError = (status: number, body: unknown, fallbackMessage: string): HttpError => {
-  if (body && typeof body === 'object' && 'status' in body && typeof body.status === 'string') {
-    return new HttpError(body.status, status, body);
+/**
+ * Reads the server's explanation from an error body of unvalidated shape: `status`
+ * says what was refused and `error` why, unless `status` already carries the reason.
+ */
+const describeErrorBody = (body: unknown): string | undefined => {
+  if (typeof body !== 'object' || body === null) {
+    return undefined;
   }
 
-  if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
-    return new HttpError(body.error, status, body);
+  const status = 'status' in body && typeof body.status === 'string' ? body.status : '';
+  const error = 'error' in body && typeof body.error === 'string' ? body.error : '';
+  if (status && error && !status.includes(error)) {
+    return `${status}: ${error}`;
   }
-
-  if (fallbackMessage) {
-    return new HttpError(fallbackMessage, status, body);
-  }
-
-  return new HttpError('Request failed', status, body);
+  return status || error || undefined;
 };
+
+const buildHttpError = (status: number, body: unknown, fallbackMessage: string): HttpError =>
+  new HttpError(describeErrorBody(body) ?? (fallbackMessage || 'Request failed'), status, body);
 
 /**
  * Wrapper around fetch that injects auth headers and normalizes error handling.

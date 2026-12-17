@@ -1,28 +1,12 @@
-import { useEffect, useState } from 'react';
 import { Typography } from '@mui/material';
 import type { Task } from '../../../data/types';
-import { formatDurationCompact, getBrowserWindow } from '../../../shared/utils';
+import { useNowTicker } from '../../../shared/hooks/useNowTicker';
+import { formatDurationCompact } from '../../../shared/utils';
 import { tokens } from '../../../theme/tokens';
 
 interface DurationFieldProps {
   readonly record: Task;
 }
-
-const useNowTicker = (enabled: boolean, intervalMs: number = 1000) => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!enabled) {
-      return undefined;
-    }
-    const browserWindow = getBrowserWindow();
-    if (!browserWindow) {
-      return undefined;
-    }
-    const id = browserWindow.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => browserWindow.clearInterval(id);
-  }, [enabled, intervalMs]);
-  return now;
-};
 
 /**
  * Live-updating duration in compact monospace form ("1m 04s").

@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Recent and History tables no longer make the whole page scroll sideways on windows
   narrower than about 1670px. Columns shrink to fit, Updated is hidden below 1536px and
   Project below 1366px. Below about 1100px the table scrolls inside its own box.
+- The Recent and History pages report an error when the server cannot read its database,
+  instead of showing an empty list.
+- Auto-refresh no longer stays paused when the task list becomes empty under the pointer.
+- The "running for" time on a task's page keeps advancing while the task is in progress.
+- Error messages include the server's reason, so a refused rollback no longer says only
+  "rejected" or "down".
 
 ### Security
 

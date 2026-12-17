@@ -78,6 +78,14 @@ describe('fetchTasks', () => {
     });
   });
 
+  it('rejects a body that reports an error rather than reporting no tasks', async () => {
+    httpClient.mockReturnValue(answer({ tasks: null, error: 'failed to read tasks' }, 200));
+
+    const failure = fetchTasks({ page: 1, perPage: 5, filter: {} });
+    await expect(failure).rejects.toBeInstanceOf(HttpError);
+    await expect(failure).rejects.toMatchObject({ message: 'failed to read tasks', status: 200 });
+  });
+
   it('rejects an empty body rather than reporting no tasks', async () => {
     httpClient.mockReturnValue(answer(undefined));
 
