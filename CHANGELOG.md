@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "running for" time on a task's page keeps advancing while the task is in progress.
 - Error messages include the server's reason, so a refused rollback no longer says only
   "rejected" or "down".
+- A short database outage as a deployment ends no longer causes it to be counted and
+  announced twice, or to end up `aborted` after it had finished. Saving the status is now
+  retried for about 15 seconds.
 
 ### Security
 

@@ -34,7 +34,7 @@ func (updater *ArgoStatusUpdater) ResumeRollout(task models.Task, draining func(
 		slog.Info("Not resuming a deployment whose window already elapsed", "id", task.Id, "app", task.App)
 		// The replica that accepted this deployment announced it as started, and this
 		// is where it ends, so the terminal notification is owed here as much as on
-		// any other final status — unless the claim moved on and the abort was refused.
+		// any other final status — unless the abort was refused or could not be stored.
 		if updater.monitor.abortStaleTask(&task) {
 			sendNotification(task, updater.notifier)
 		}
@@ -70,13 +70,17 @@ func (monitor *DeploymentMonitor) remainingWindow(task models.Task, now time.Tim
 	return remaining, remaining >= time.Second
 }
 
+// claimNeverLost stands in for a lease check where the claim is too fresh to lapse: a sweep has
+// just taken the task, and the status retries end well within its lease.
+func claimNeverLost() bool { return false }
+
 // abortStaleTask records the terminal status for a task that outlived its
 // rollout window while unattended. The outcome is counted without an app label:
 // this replica never asked ArgoCD about the application, and whether the replica
 // that accepted the deployment got that far cannot be known here, so the name is
 // only as trustworthy as the submission that supplied it (issue #552).
 func (monitor *DeploymentMonitor) abortStaleTask(task *models.Task) bool {
-	recorded := monitor.recordStatus(task, models.StatusAborted, StaleResumedTaskReason)
+	recorded := monitor.recordStatus(task, models.StatusAborted, StaleResumedTaskReason, claimNeverLost)
 	task.Status = models.StatusAborted
 	if recorded {
 		monitor.argo.metrics.AddUnconfirmedFailure()

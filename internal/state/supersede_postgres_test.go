@@ -187,3 +187,35 @@ func TestPostgresState_WaitingSubmissionsLeaveConnectionsForTheLockHolder(t *tes
 func TestAppLockIDIsStableAcrossVersions(t *testing.T) {
 	assert.Equal(t, lock.GenerateLockID("app:demo"), appLockID("demo"))
 }
+
+// A locked table stands in for a stalled connection: both queries must give up by
+// themselves, or the monitor recording an outcome would never get to retry.
+func TestPostgresState_SingleTaskQueriesGiveUpWhenStalled(t *testing.T) {
+	env := newPostgresTestEnv(t)
+	task := env.addTask(t, sampleTask("app-stalled"))
+
+	db, err := env.state.orm.DB()
+	require.NoError(t, err)
+	tx, err := db.BeginTx(context.Background(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	_, err = tx.Exec("LOCK TABLE tasks IN ACCESS EXCLUSIVE MODE")
+	require.NoError(t, err)
+
+	started := time.Now()
+	readErr := make(chan error, 1)
+	go func() {
+		_, err := env.state.GetTask(task.Id)
+		readErr <- err
+	}()
+	writeErr := env.state.SetTaskStatus(task.Id, models.StatusDeployedMessage, "")
+
+	require.Error(t, writeErr)
+	err = <-readErr
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrTaskNotFound, "an unreadable task is not a missing one")
+	assert.Less(t, time.Since(started), 2*taskQueryTimeout)
+
+	require.NoError(t, tx.Rollback())
+	assertStatus(t, env.state, task.Id, models.StatusInProgressMessage)
+}

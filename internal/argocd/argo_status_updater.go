@@ -191,7 +191,7 @@ func (updater *ArgoStatusUpdater) WaitForRollout(task models.Task, resumed bool,
 		slog.Info("Stopped monitoring a deployment taken over by another replica.", "id", task.Id)
 		return
 	case errors.As(err, &imageErr):
-		recorded = updater.monitor.HandleImageNotPartOfApp(&task, imageErr)
+		recorded = updater.monitor.HandleImageNotPartOfApp(&task, imageErr, lease.Lost)
 	case errors.Is(err, errTaskSuperseded):
 		// A newer deployment for the same app already marked this task "cancelled"
 		// in the shared state (possibly on another replica). Stop without writing a
@@ -205,23 +205,24 @@ func (updater *ArgoStatusUpdater) WaitForRollout(task models.Task, resumed bool,
 		slog.Info("Deployment already given up on by the staleness sweep; stopping.", "id", task.Id)
 		task.Status = models.StatusAborted
 	case errors.As(err, &writeBackErr):
-		recorded = updater.monitor.HandleWriteBackFailure(&task, writeBackErr)
+		recorded = updater.monitor.HandleWriteBackFailure(&task, writeBackErr, lease.Lost)
 	case err != nil:
-		recorded = updater.monitor.HandleArgoAPIFailure(&task, err, confirmed)
+		recorded = updater.monitor.HandleArgoAPIFailure(&task, err, confirmed, lease.Lost)
 	default:
-		recorded = updater.monitor.ProcessDeploymentResult(&task, application, waited)
+		recorded = updater.monitor.ProcessDeploymentResult(&task, application, waited, lease.Lost)
 	}
 
-	// The write was refused. A handover has a successor that reports the outcome; a cancelled
-	// or aborted task has none, since a sweep only re-claims one still in progress, so its
-	// outcome is reported here or nowhere. A status that cannot be read stays silent as well:
-	// the stored outcome is right either way, and announcing a guess would not be.
+	// The write was refused or never landed. A task still in progress is resumed by a sweep,
+	// whose replica reports it. A cancelled one never is, and the staleness sweep aborts a
+	// task without telling anyone, so both are reported here.
+	// An unreadable status stays silent: announcing a guess would be worse.
 	if !recorded {
-		ended := updater.monitor.storedTaskStatus(task.Id)
-		if ended != models.StatusCancelledMessage && ended != models.StatusAborted {
+		stored := updater.monitor.storedTask(task.Id)
+		abortedBySweep := stored.Status == models.StatusAborted && stored.StatusReason == state.StaleTaskAbortReason
+		if stored.Status != models.StatusCancelledMessage && !abortedBySweep {
 			return
 		}
-		task.Status = ended
+		task.Status = stored.Status
 	}
 
 	// Counted once: the branches that return early leave the outcome to the replica that
