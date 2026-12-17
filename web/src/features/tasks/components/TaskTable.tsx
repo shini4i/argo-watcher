@@ -9,8 +9,9 @@ import {
   TableHead,
   TableRow,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
-import { type SxProps, type Theme } from '@mui/material/styles';
+import { useTheme, type SxProps, type Theme } from '@mui/material/styles';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { ButtonLink } from '../../../shared/components/links';
 import type { Task } from '../../../data/types';
@@ -29,6 +30,18 @@ import { isFailedStatus, isRunningStatus, statusExplainsItself } from '../utils/
 
 /** Widest the author text may grow, in px, before the address is ellipsised. */
 export const AUTHOR_MAX_WIDTH = 200;
+
+/** Window width, in px, from which every column has its full width. */
+const FULL_WIDTH_FROM = 1672;
+
+/** Window width, in px, below which the Project column is dropped. */
+const PROJECT_FROM = 1366;
+
+/** Narrowest the table may get, in px, before it scrolls inside its own box. */
+const TABLE_MIN_WIDTH = 1072;
+
+/** Window width, in px, that fits the narrowest table, the page gutters and a scrollbar. */
+const TABLE_FITS_FROM = 1106;
 
 /** Placeholder rows shown until the first page lands. */
 const SKELETON_ROWS = 5;
@@ -60,6 +73,25 @@ const COLUMNS: readonly Column[] = [
   { label: 'Details', className: 'cell-view', render: task => <ViewButton id={task.id} /> },
 ];
 
+/**
+ * @description Picks the columns the window has room for. Updated goes first,
+ * since Created and Duration already imply it, then Project. They are left out
+ * of the markup, not hidden by CSS: the reason panel's colSpan would otherwise
+ * keep their width reserved.
+ * @returns the columns to render, in order
+ */
+const useVisibleColumns = (): readonly Column[] => {
+  const { breakpoints } = useTheme();
+  const hideUpdated = useMediaQuery(breakpoints.down('xl'));
+  const hideProject = useMediaQuery(breakpoints.down(PROJECT_FROM));
+
+  return COLUMNS.filter(
+    ({ className }) =>
+      !(hideUpdated && className === 'cell-updated') &&
+      !(hideProject && className === 'cell-project'),
+  );
+};
+
 interface TaskTableProps {
   /** Rows to show; ignored while `isPending`. */
   readonly tasks: readonly Task[] | undefined;
@@ -75,10 +107,12 @@ interface TaskTableProps {
  * @description The task table, shared by the recent and history views. The View
  * button is the only way into a task, and a row carrying a status reason is
  * followed by an always-open panel showing it. Hovering the table pauses the
- * toolbar's auto-refresh countdown.
+ * toolbar's auto-refresh countdown. Narrow windows get fewer columns, and the
+ * narrowest scroll the table sideways inside its own box.
  */
 export const TaskTable = ({ tasks, isPending, hasFilters, onClearFilters }: TaskTableProps) => {
   const { pause, resume } = useTaskListContext();
+  const columns = useVisibleColumns();
   const handleEnter = useCallback(() => pause('hover'), [pause]);
   const handleLeave = useCallback(() => resume('hover'), [resume]);
 
@@ -91,11 +125,11 @@ export const TaskTable = ({ tasks, isPending, hasFilters, onClearFilters }: Task
   }
 
   return (
-    <Box onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+    <Box sx={scrollBoxSx} onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
       <Table size="small" sx={tableSx}>
         <TableHead>
           <TableRow>
-            {COLUMNS.map(column => (
+            {columns.map(column => (
               <TableCell key={column.className} className={column.className}>
                 {column.label}
               </TableCell>
@@ -103,18 +137,22 @@ export const TaskTable = ({ tasks, isPending, hasFilters, onClearFilters }: Task
           </TableRow>
         </TableHead>
         <TableBody>
-          {isPending ? <SkeletonRows /> : tasks?.map(task => <TaskRow key={task.id} task={task} />)}
+          {isPending ? (
+            <SkeletonRows columns={columns} />
+          ) : (
+            tasks?.map(task => <TaskRow key={task.id} task={task} columns={columns} />)
+          )}
         </TableBody>
       </Table>
     </Box>
   );
 };
 
-const SkeletonRows = () => (
+const SkeletonRows = ({ columns }: { columns: readonly Column[] }) => (
   <>
     {Array.from({ length: SKELETON_ROWS }, (_, row) => (
       <TableRow key={row} className="task-row" sx={{ opacity: 1 / (row + 1) }}>
-        {COLUMNS.map(column => (
+        {columns.map(column => (
           <TableCell key={column.className} className={column.className}>
             <Skeleton variant="text" />
           </TableCell>
@@ -128,14 +166,14 @@ const SkeletonRows = () => (
  * @description One task row plus, when the task carries a status reason, the
  * panel row beneath it.
  */
-const TaskRow = ({ task }: { task: Task }) => {
+const TaskRow = ({ task, columns }: { task: Task; columns: readonly Column[] }) => {
   // A cancelled task's pill already names its only cause, so it earns no panel.
   const summary = statusExplainsItself(task.status) ? null : summariseFailure(task.status_reason);
 
   return (
     <>
       <TableRow className="task-row" sx={taskRowSx(task)}>
-        {COLUMNS.map(column => (
+        {columns.map(column => (
           <TableCell key={column.className} className={column.className}>
             {column.render(task)}
           </TableCell>
@@ -145,7 +183,7 @@ const TaskRow = ({ task }: { task: Task }) => {
         <TaskFailureRow
           taskId={task.id}
           summary={summary}
-          colSpan={COLUMNS.length}
+          colSpan={columns.length}
           tone={isFailedStatus(task.status) ? 'error' : 'neutral'}
         />
       )}
@@ -177,6 +215,18 @@ const taskRowSx = (task: Task): SxProps<Theme> => theme => {
   return { ...flushCells, borderLeft: '4px solid transparent' };
 };
 
+/**
+ * Scrolls the table sideways only where it cannot fit: a scroll container also
+ * captures the sticky header, which then no longer sticks to the page.
+ */
+const scrollBoxSx: SxProps<Theme> = theme => ({
+  [theme.breakpoints.down(TABLE_FITS_FROM)]: {
+    overflowX: 'auto',
+    // Keeps the table's width out of the page's own, which grows to fit its content.
+    contain: 'inline-size',
+  },
+});
+
 const tableSx: SxProps<Theme> = theme => {
   const headerBg = theme.palette.mode === 'dark' ? tokens.surface2Dark : tokens.surface2;
   const rowHover = theme.palette.mode === 'dark' ? tokens.rowHoverDark : tokens.rowHoverLight;
@@ -186,6 +236,7 @@ const tableSx: SxProps<Theme> = theme => {
     // nowrap headline would otherwise set the table's width under auto layout.
     tableLayout: 'fixed',
     width: '100%',
+    minWidth: TABLE_MIN_WIDTH,
     '& thead .MuiTableCell-root': {
       position: 'sticky',
       top: 0,
@@ -220,10 +271,15 @@ const tableSx: SxProps<Theme> = theme => {
         borderTop: 'none',
       },
     },
-    // Definite widths, not min/max: a fixed layout ignores both.
-    '& .cell-app': { width: 240 },
-    '& .cell-project': { width: 220 },
-    '& .cell-author': { width: AUTHOR_MAX_WIDTH },
+    // Definite widths, not min/max: a fixed layout ignores both. On a narrower window
+    // Application, Project and Author have none, and share what is left.
+    '& .cell-images': { width: 220 },
+    [theme.breakpoints.up(FULL_WIDTH_FROM)]: {
+      '& .cell-app': { width: 240 },
+      '& .cell-project': { width: 220 },
+      '& .cell-author': { width: AUTHOR_MAX_WIDTH },
+      '& .cell-images': { width: 280 },
+    },
     '& .cell-status': { width: 156 },
     '& .cell-created': {
       width: 200,
@@ -234,7 +290,6 @@ const tableSx: SxProps<Theme> = theme => {
       fontVariantNumeric: 'tabular-nums',
     },
     '& .cell-duration': { width: 110, fontVariantNumeric: 'tabular-nums' },
-    '& .cell-images': { width: 280 },
     '& .cell-view': {
       width: 96,
       textAlign: 'right',
