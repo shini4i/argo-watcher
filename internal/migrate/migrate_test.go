@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/golang-migrate/migrate/v4"
-	_ "github.com/golang-migrate/migrate/v4/database/sqlite3"
 	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -161,31 +160,13 @@ func TestMigrator_Run(t *testing.T) {
 // A floor that cannot be read must not read as "no floor recorded": that would let
 // a transient database error wave through a build the schema does not tolerate.
 func TestMinBundledVersion_UnreachableDatabaseIsAnError(t *testing.T) {
-	compat := postgresCompat{dsn: "pgx5://u:p@127.0.0.1:1/none?sslmode=disable&connect_timeout=1"}
+	compat := postgresCompat{dsn: "postgres://u:p@127.0.0.1:1/none?sslmode=disable&connect_timeout=1"}
 
 	floor, err := compat.MinBundledVersion()
 
 	require.Error(t, err)
 	assert.Equal(t, uint(0), floor)
 	assert.NotContains(t, err.Error(), "p@", "the DSN password must not reach the error text")
-}
-
-func TestNewMigrator_Success(t *testing.T) {
-	migrationsDir := t.TempDir()
-	writeMigration(t, migrationsDir, "1_init.up.sql", "CREATE TABLE users (id int);")
-	writeMigration(t, migrationsDir, "7_later.up.sql", "CREATE TABLE more (id int);")
-
-	cfg := &MigrationConfig{
-		DSN:            "sqlite3://file::memory:?cache=shared",
-		MigrationsPath: migrationsDir,
-	}
-
-	migrator, err := NewMigrator(cfg)
-
-	require.NoError(t, err)
-	require.NotNil(t, migrator)
-	assert.Equal(t, uint(7), migrator.bundledVersion, "the newest migration file sets the bundled version")
-	assert.NotNil(t, migrator.compat, "the compatibility floor must have a reader wired in")
 }
 
 // The guard turns on the bundled version, which in production comes from the
@@ -221,7 +202,6 @@ func TestHighestVersion_RepositoryMigrations(t *testing.T) {
 
 func TestNewMigrator_NoMigrations(t *testing.T) {
 	cfg := &MigrationConfig{
-		DSN:            "sqlite3://file::memory:?cache=shared",
 		MigrationsPath: t.TempDir(),
 	}
 
@@ -236,15 +216,18 @@ func TestNewMigrator_Failure(t *testing.T) {
 	migrationsDir := t.TempDir()
 	writeMigration(t, migrationsDir, "1_init.up.sql", "CREATE TABLE users (id int);")
 
-	cfg := &MigrationConfig{
-		DSN:            "this-is-not-a-valid-uri",
-		MigrationsPath: migrationsDir,
+	for name, dsn := range map[string]string{
+		"malformed DSN":        "host=localhost port=not-a-port password=hunter2",
+		"unreachable database": "postgres://u:hunter2@127.0.0.1:1/none?sslmode=disable&connect_timeout=1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			migrator, err := NewMigrator(&MigrationConfig{DSN: dsn, MigrationsPath: migrationsDir})
+
+			require.Error(t, err)
+			assert.Nil(t, migrator)
+			assert.NotContains(t, err.Error(), "hunter2", "the DSN password must not reach the error text")
+		})
 	}
-
-	migrator, err := NewMigrator(cfg)
-
-	require.Error(t, err)
-	assert.Nil(t, migrator)
 }
 
 func writeMigration(t *testing.T, dir, name, body string) {

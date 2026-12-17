@@ -76,8 +76,6 @@ func (repo *GitRepo) getRepoCachePath() string {
 func (repo *GitRepo) Clone(ctx context.Context) error {
 	var err error
 
-	repo.localRepoPath = repo.getRepoCachePath()
-
 	// Only load the SSH key once per GitRepo lifetime; the key does not change
 	// between calls and re-reading it on the race-recovery Clone() wastes budget.
 	if repo.sshAuth == nil {
@@ -487,7 +485,7 @@ func NewGitRepo(repoURL, branchName, path, fileName, repoCachePath string, gitHa
 		return nil, fmt.Errorf("failed to load git config: %w", err)
 	}
 
-	return &GitRepo{
+	repo := &GitRepo{
 		RepoURL:       repoURL,
 		BranchName:    branchName,
 		Path:          path,
@@ -495,7 +493,10 @@ func NewGitRepo(repoURL, branchName, path, fileName, repoCachePath string, gitHa
 		gitConfig:     gitConfig,
 		GitHandler:    gitHandler,
 		repoCachePath: repoCachePath,
-	}, nil
+	}
+	repo.localRepoPath = repo.getRepoCachePath()
+
+	return repo, nil
 }
 
 // GitOpTimeout returns the per-attempt wall-clock budget for one clone+update
@@ -519,19 +520,16 @@ func (repo *GitRepo) GitMaxAttempts() uint {
 //
 // Intended use: called by the retry loop before its final attempt so a
 // poisoned cache (a partial commit left from a prior failure, a stale ref,
-// a mid-write filesystem state) cannot keep failing forever. Calling this
-// when localRepoPath is empty (i.e. before the first Clone) is a safe no-op.
+// a mid-write filesystem state) cannot keep failing forever. It also works before
+// the first Clone, which is when a single-attempt loop calls it.
 //
 // Note: sshAuth is NOT cleared because the SSH key file is not expected to
 // change during the lifetime of a GitRepo. A key rotation requires a restart.
 func (repo *GitRepo) InvalidateCache() error {
 	repo.localRepo = nil
-	if repo.localRepoPath == "" {
-		return nil
-	}
 	// Guard against removing something outside the designated cache base. This
-	// should not happen in normal operation (localRepoPath is always set by
-	// getRepoCachePath under repoCachePath), but an explicit check prevents
+	// should not happen in normal operation (NewGitRepo sets localRepoPath
+	// under repoCachePath), but an explicit check prevents
 	// catastrophic damage if the struct is somehow misused. Use assertInsideRoot
 	// so a trailing separator on repoCachePath (operator-supplied via env var)
 	// does not produce a false rejection from naive string-prefix matching.

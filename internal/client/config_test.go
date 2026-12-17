@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func setValidClientEnv(t *testing.T) {
@@ -35,6 +36,27 @@ func TestNewClientConfig_Success(t *testing.T) {
 	assert.Equal(t, "test-token", config.Token)
 	assert.Equal(t, 60*time.Second, config.Timeout)
 	assert.Equal(t, true, config.Debug)
+}
+
+// A spaced or trailing comma must not reach the server as part of an image name: no
+// running image would match it, and the deployment would wait for its whole timeout.
+func TestNewClientConfig_ImagesAreTrimmed(t *testing.T) {
+	setValidClientEnv(t)
+	t.Setenv("IMAGES", " image1, image2 ,,")
+
+	config, err := NewClientConfig()
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"image1", "image2"}, config.Images)
+}
+
+func TestNewClientConfig_ImagesWithoutANameRejected(t *testing.T) {
+	setValidClientEnv(t)
+	t.Setenv("IMAGES", " , ")
+
+	_, err := NewClientConfig()
+
+	assert.ErrorContains(t, err, "IMAGES")
 }
 
 // TestNewClientConfig_InvalidDuration verifies that the formatter is wired

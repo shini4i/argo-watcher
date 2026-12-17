@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web UI no longer uses react-admin or react-router; it now runs on TanStack Router and
   TanStack Query. Its JavaScript bundle is a quarter smaller. Existing links, filters and
   saved preferences keep working.
+- `DB_DSN` is now used as written. A `$` in it was treated as a variable reference, so a
+  password such as `pa$word` was cut short. A `DB_DSN` that refers to other variables, such
+  as `${DB_HOST}`, must now contain the values themselves.
 
 ### Fixed
 
@@ -33,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A short database outage as a deployment ends no longer causes it to be counted and
   announced twice, or to end up `aborted` after it had finished. Saving the status is now
   retried for about 15 seconds.
+- `argo-watcher --migrate` now honours `DB_DSN`. It ignored the setting and failed unless
+  every individual `DB_*` variable was set.
+- With `GIT_MAX_ATTEMPTS=1`, write-back now starts from a fresh clone as documented, so a
+  broken repository cache no longer fails every deployment.
+- The client ignores spaces and empty entries in `IMAGES`. A list such as `app, web` made
+  the deployment wait for an image that could never match.
 
 ### Security
 

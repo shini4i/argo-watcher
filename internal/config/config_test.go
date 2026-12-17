@@ -837,6 +837,7 @@ func TestNewServerConfig_CredentialsSurviveTheDefaultDSN(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
 	t.Setenv("STATE_TYPE", "postgres")
+	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_PORT", "5432")
 	t.Setenv("DB_USER", user)
@@ -865,6 +866,7 @@ func TestNewServerConfig_TimeZoneStaysUnquotedForGorm(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
 	t.Setenv("STATE_TYPE", "postgres")
+	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_TIMEZONE", "Europe/Riga")
 
@@ -882,6 +884,7 @@ func TestNewServerConfig_TimeZoneStaysUnquotedForGorm(t *testing.T) {
 // NewServerConfig, and an empty DSN does not fail loudly: pgx falls back to the OS user
 // on a local socket, so the tests connect as somebody else instead of reporting it.
 func TestNewDatabaseConfig_AssemblesTheDSN(t *testing.T) {
+	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_PORT", "5432")
 	t.Setenv("DB_USER", "watcher")
@@ -898,13 +901,27 @@ func TestNewDatabaseConfig_AssemblesTheDSN(t *testing.T) {
 	assert.Equal(t, "localhost", parsed.Host)
 }
 
-// An operator-supplied DSN is used as given; its encoding is theirs to own.
+// An operator-supplied DSN is used as given apart from the connect timeout.
 func TestNewDatabaseConfig_KeepsAnExplicitDSN(t *testing.T) {
 	t.Setenv("DB_DSN", "host=elsewhere user=someone")
 
 	cfg, err := NewDatabaseConfig()
 	require.NoError(t, err)
-	assert.Equal(t, "host=elsewhere user=someone", cfg.DSN)
+	assert.Equal(t, "host=elsewhere user=someone connect_timeout=10", cfg.DSN)
+}
+
+// A "$" in an operator's DSN is data, not a variable reference: expanding it would cut
+// the password short and fail authentication without naming the cause.
+func TestNewServerConfig_CustomDSNIsNotExpanded(t *testing.T) {
+	setPostgresEnv(t)
+	t.Setenv("DB_DSN", "host=db user=u password=pa$word${DB_HOST}")
+
+	cfg, err := NewServerConfig()
+	require.NoError(t, err)
+
+	parsed, err := pgconn.ParseConfig(cfg.Db.DSN)
+	require.NoError(t, err)
+	assert.Equal(t, "pa$word${DB_HOST}", parsed.Password)
 }
 
 // setPostgresEnv sets the minimum a postgres deployment needs, leaving DB_SSL_MODE and
@@ -1050,7 +1067,7 @@ func TestNewDatabaseConfig_SSLModeDoesNotOutrankPGSSLMODE(t *testing.T) {
 func TestNewServerConfig_SSLModeAllowlist(t *testing.T) {
 	// Every accepted mode must also reach the driver intact. Parsing is the tripwire for
 	// drift: a pgx bump that renames or drops a mode fails here, not at connect time.
-	for _, mode := range PostgresSSLModes {
+	for _, mode := range postgresSSLModes {
 		t.Run("accepts_"+mode, func(t *testing.T) {
 			setPostgresEnv(t)
 			t.Setenv("DB_SSL_MODE", mode)

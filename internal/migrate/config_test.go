@@ -1,17 +1,26 @@
 package migrate
 
 import (
-	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/golang-migrate/migrate/v4/database"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+// parseDSN reads the connection string back the way the driver does.
+func parseDSN(t *testing.T, cfg *MigrationConfig) *pgconn.Config {
+	t.Helper()
+	parsed, err := pgconn.ParseConfig(cfg.DSN)
+	require.NoError(t, err)
+	return parsed
+}
+
 func TestNewMigrationConfig_Success(t *testing.T) {
+	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_PORT", "5432")
 	t.Setenv("DB_USER", "testuser")
@@ -26,10 +35,18 @@ func TestNewMigrationConfig_Success(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cfg)
 	assert.Equal(t, "/app/db/migrations", cfg.MigrationsPath)
-	assert.Equal(t, "pgx5://testuser:testpassword%21%40%23@localhost:5432/testdb?connect_timeout=10&sslmode=require", cfg.DSN)
+
+	parsed := parseDSN(t, cfg)
+	assert.Equal(t, "localhost", parsed.Host)
+	assert.Equal(t, uint16(5432), parsed.Port)
+	assert.Equal(t, "testdb", parsed.Database)
+	assert.Equal(t, 10*time.Second, parsed.ConnectTimeout)
+	assert.NotNil(t, parsed.TLSConfig)
+	assert.Empty(t, parsed.Fallbacks, "require allows no cleartext fallback")
 }
 
 func TestNewMigrationConfig_ConnectTimeoutOverride(t *testing.T) {
+	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_PORT", "5432")
 	t.Setenv("DB_USER", "testuser")
@@ -41,29 +58,40 @@ func TestNewMigrationConfig_ConnectTimeoutOverride(t *testing.T) {
 	cfg, err := NewMigrationConfig()
 
 	require.NoError(t, err)
-	assert.Equal(t, "pgx5://testuser:testpassword@localhost:5432/testdb?connect_timeout=3&sslmode=require", cfg.DSN)
+	assert.Equal(t, 3*time.Second, parseDSN(t, cfg).ConnectTimeout)
 }
 
-// TestNewMigrationConfig_SchemeIsRegisteredDriver verifies the DSN scheme names a
-// driver this package actually registers. golang-migrate resolves the driver from
-// the scheme at runtime, so a scheme that no imported driver claims fails only when
-// migrations run against a live database — after the deployment is already rolling.
-func TestNewMigrationConfig_SchemeIsRegisteredDriver(t *testing.T) {
-	t.Setenv("DB_HOST", "localhost")
-	t.Setenv("DB_PORT", "5432")
-	t.Setenv("DB_USER", "testuser")
-	t.Setenv("DB_PASSWORD", "testpassword")
-	t.Setenv("DB_NAME", "testdb")
+// DB_DSN replaces the individual settings for the migrator as it does for the server, in
+// both forms PostgreSQL accepts.
+func TestNewMigrationConfig_CustomDSN(t *testing.T) {
+	for name, dsn := range map[string]string{
+		"keyword/value": "host=127.0.0.1 port=6432 user=u password=pa$word dbname=aw",
+		"URI":           "postgres://u:pa$word@127.0.0.1:6432/aw",
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, unused := range []string{"DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"} {
+				t.Setenv(unused, "")
+			}
+			t.Setenv("DB_DSN", dsn)
+			// Inert behind DB_DSN, so a stale typo must not block the migration.
+			t.Setenv("DB_SSL_MODE", "requires")
 
-	cfg, err := NewMigrationConfig()
-	require.NoError(t, err)
+			cfg, err := NewMigrationConfig()
+			require.NoError(t, err)
 
-	parsed, err := url.Parse(cfg.DSN)
-	require.NoError(t, err)
-	assert.Contains(t, database.List(), parsed.Scheme)
+			parsed := parseDSN(t, cfg)
+			assert.Equal(t, "127.0.0.1", parsed.Host)
+			assert.Equal(t, uint16(6432), parsed.Port)
+			assert.Equal(t, "u", parsed.User)
+			assert.Equal(t, "pa$word", parsed.Password)
+			assert.Equal(t, "aw", parsed.Database)
+			assert.Equal(t, 10*time.Second, parsed.ConnectTimeout)
+		})
+	}
 }
 
 func TestNewMigrationConfig_CustomPath(t *testing.T) {
+	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_PORT", "5432")
 	t.Setenv("DB_USER", "testuser")
@@ -84,6 +112,7 @@ func TestNewMigrationConfig_CustomPath(t *testing.T) {
 func TestNewMigrationConfig_ConnectTimeoutRejectsNonPositive(t *testing.T) {
 	for _, value := range []string{"0", "-1"} {
 		t.Run(value, func(t *testing.T) {
+			t.Setenv("DB_DSN", "")
 			t.Setenv("DB_HOST", "localhost")
 			t.Setenv("DB_PORT", "5432")
 			t.Setenv("DB_USER", "testuser")
@@ -125,15 +154,17 @@ func TestNewMigrationConfig_ValidationError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Nil(t, cfg)
-	assert.Contains(t, err.Error(), "missing required environment variables")
-	assert.Contains(t, err.Error(), "DB_USER")
+	for _, name := range []string{"DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"} {
+		assert.Contains(t, err.Error(), name)
+	}
 }
 
-// TestNewMigrationConfig_EmptyRequiredRejected covers the `,notEmpty` tag on every
-// connection setting, not just one. pgx drops an empty username outright and falls back
+// TestNewMigrationConfig_EmptyRequiredRejected covers every connection setting, not just
+// one. pgx drops an empty username outright and falls back
 // to PGUSER or the OS user, so a blank DB_USER would connect as somebody else instead of
 // failing — a malformed DSN that goes wrong silently rather than at connect time.
 func TestNewMigrationConfig_EmptyRequiredRejected(t *testing.T) {
+	t.Setenv("DB_DSN", "")
 	required := []string{"DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT", "DB_NAME"}
 
 	for _, blanked := range required {
@@ -148,24 +179,20 @@ func TestNewMigrationConfig_EmptyRequiredRejected(t *testing.T) {
 			require.Error(t, err)
 			assert.Nil(t, cfg)
 			assert.Contains(t, err.Error(), blanked)
-			assert.Contains(t, err.Error(), "should not be empty")
+			assert.Contains(t, err.Error(), "must be set")
 		})
 	}
 }
 
 // TestNewMigrationConfig_CredentialsSurviveTheDSN pins that the credentials the
-// database receives are the ones configured. The userinfo component is not a query
-// string: a space encoded as "+" there stays a literal plus, so the password sent is
-// not the password set and the migration fails authentication naming nothing.
+// database receives are the ones configured, whatever characters they carry.
 func TestNewMigrationConfig_CredentialsSurviveTheDSN(t *testing.T) {
 	const (
-		user = "test user"
-		// Go emits the sub-delims "&" and "=" literally in userinfo, so a credential
-		// carrying them must not be able to open a query string of its own. "%" is the
-		// escape introducer, the one character an asymmetric escaper corrupts.
-		password = `p@ss word+x/y?z#w&k=v%s\`
+		user     = "test user"
+		password = `p@ss word+x/y?z#w&k=v%s'$HOME\`
 	)
 
+	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_PORT", "5432")
 	t.Setenv("DB_USER", user)
@@ -176,18 +203,11 @@ func TestNewMigrationConfig_CredentialsSurviveTheDSN(t *testing.T) {
 	cfg, err := NewMigrationConfig()
 	require.NoError(t, err)
 
-	parsed, err := url.Parse(cfg.DSN)
-	require.NoError(t, err)
-
-	gotPassword, set := parsed.User.Password()
-	require.True(t, set)
-	assert.Equal(t, user, parsed.User.Username())
-	assert.Equal(t, password, gotPassword)
-	// The host, database and connection options must all still parse out intact.
-	assert.Equal(t, "localhost:5432", parsed.Host)
-	assert.Equal(t, "/testdb", parsed.Path)
-	assert.False(t, parsed.Query().Has("sslmode"), "an unset DB_SSL_MODE must emit no term")
-	assert.Equal(t, "10", parsed.Query().Get("connect_timeout"))
+	parsed := parseDSN(t, cfg)
+	assert.Equal(t, user, parsed.User)
+	assert.Equal(t, password, parsed.Password)
+	assert.Equal(t, "localhost", parsed.Host)
+	assert.Equal(t, "testdb", parsed.Database)
 }
 
 // TestNewMigrationConfig_SSLMode pins that the migrator follows the server: the term is
@@ -196,6 +216,7 @@ func TestNewMigrationConfig_CredentialsSurviveTheDSN(t *testing.T) {
 func TestNewMigrationConfig_SSLMode(t *testing.T) {
 	setEnv := func(t *testing.T) {
 		t.Helper()
+		t.Setenv("DB_DSN", "")
 		t.Setenv("DB_HOST", "localhost")
 		t.Setenv("DB_PORT", "5432")
 		t.Setenv("DB_USER", "testuser")
@@ -236,8 +257,6 @@ func TestNewMigrationConfig_SSLMode(t *testing.T) {
 		cfg, err := NewMigrationConfig()
 		require.NoError(t, err)
 
-		parsed, err := url.Parse(cfg.DSN)
-		require.NoError(t, err)
-		assert.Equal(t, "verify-full", parsed.Query().Get("sslmode"))
+		assert.Contains(t, cfg.DSN, "sslmode='verify-full'")
 	})
 }

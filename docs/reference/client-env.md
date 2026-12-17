@@ -8,7 +8,7 @@ The client is a small CLI shipped as [`ghcr.io/shini4i/argo-watcher-client`](htt
 |---|---|
 | `ARGO_WATCHER_URL` | URL of the Argo Watcher server |
 | `ARGO_APP` | Argo CD application to monitor |
-| `IMAGES` | Comma-separated image names expected to carry `IMAGE_TAG` |
+| `IMAGES` | Comma-separated image names expected to carry `IMAGE_TAG`. Spaces around a name and empty entries are ignored |
 | `IMAGE_TAG` | Image tag expected to be deployed |
 | `COMMIT_AUTHOR` | Who triggered the deployment |
 | `PROJECT_NAME` | Business project identifier (not the Argo CD project) |

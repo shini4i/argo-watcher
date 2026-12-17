@@ -1,6 +1,7 @@
 package client
 
 import (
+	"errors"
 	"time"
 
 	envConfig "github.com/caarlos0/env/v11"
@@ -35,5 +36,11 @@ func NewClientConfig() (*Config, error) {
 	if err != nil {
 		return nil, helpers.PrettifyEnvError(err, "invalid argo-watcher client configuration:")
 	}
+
+	config.Images = helpers.TrimEntries(config.Images)
+	if len(config.Images) == 0 {
+		return nil, errors.New("invalid argo-watcher client configuration:\ninvalid values:\n  - IMAGES: must name at least one image")
+	}
+
 	return &config, nil
 }

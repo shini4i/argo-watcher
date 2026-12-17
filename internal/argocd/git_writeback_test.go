@@ -663,58 +663,60 @@ func TestUpdateGitImageTag(t *testing.T) {
 		assert.Contains(t, err.Error(), "upstream unreachable")
 	})
 
-	t.Run("Final attempt invalidates the cache", func(t *testing.T) {
-		t.Setenv("SSH_KEY_PATH", "/dev/null")
-		t.Setenv("GIT_MAX_ATTEMPTS", "2")
-		t.Setenv("GIT_OP_TIMEOUT", "5s")
+	for _, maxAttempts := range []string{"1", "2"} {
+		t.Run("Final attempt invalidates the cache, GIT_MAX_ATTEMPTS="+maxAttempts, func(t *testing.T) {
+			t.Setenv("SSH_KEY_PATH", "/dev/null")
+			t.Setenv("GIT_MAX_ATTEMPTS", maxAttempts)
+			t.Setenv("GIT_OP_TIMEOUT", "5s")
 
-		repoCachePath := t.TempDir()
-		const repoURL = "git@example.com:test/cache-bust.git"
-		const branchName = "main"
-		// Pre-seed the cache directory at the path the code will compute, with a
-		// marker file. The final attempt must remove this directory before
-		// re-running Clone.
-		expectedCachePath := computeRepoCachePath(repoCachePath, repoURL, branchName)
-		require.NoError(t, os.MkdirAll(expectedCachePath, 0755))
-		markerFile := filepath.Join(expectedCachePath, "marker")
-		require.NoError(t, os.WriteFile(markerFile, []byte("pre-existing"), 0600))
+			repoCachePath := t.TempDir()
+			const repoURL = "git@example.com:test/cache-bust.git"
+			const branchName = "main"
+			// Pre-seed the cache directory at the path the code will compute, with a
+			// marker file. The final attempt must remove this directory before
+			// re-running Clone.
+			expectedCachePath := computeRepoCachePath(repoCachePath, repoURL, branchName)
+			require.NoError(t, os.MkdirAll(expectedCachePath, 0755))
+			markerFile := filepath.Join(expectedCachePath, "marker")
+			require.NoError(t, os.WriteFile(markerFile, []byte("pre-existing"), 0600))
 
-		ctrl := gomock.NewController(t)
-		mockHandler := mocks.NewMockGitHandler(ctrl)
-		mockHandler.EXPECT().AddSSHKey(gomock.Any(), gomock.Any(), gomock.Any()).
-			Return(nil, nil).AnyTimes()
-		// We don't care which clone path each attempt takes — the cache is
-		// invalid (just a marker file, not a real repo), so PlainOpen will fail
-		// and PlainClone will be attempted. Both are stubbed to fail so the
-		// retry loop exhausts and we can verify the cache state after.
-		mockHandler.EXPECT().PlainOpen(gomock.Any()).
-			Return(nil, gogit.ErrRepositoryNotExists).AnyTimes()
-		var cachePathOnFinalCall string
-		mockHandler.EXPECT().PlainClone(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, path string, _ bool, _ *gogit.CloneOptions) (*gogit.Repository, error) {
-				cachePathOnFinalCall = path
-				return nil, errors.New("clone always fails")
-			}).AnyTimes()
+			ctrl := gomock.NewController(t)
+			mockHandler := mocks.NewMockGitHandler(ctrl)
+			mockHandler.EXPECT().AddSSHKey(gomock.Any(), gomock.Any(), gomock.Any()).
+				Return(nil, nil).AnyTimes()
+			// We don't care which clone path each attempt takes — the cache is
+			// invalid (just a marker file, not a real repo), so PlainOpen will fail
+			// and PlainClone will be attempted. Both are stubbed to fail so the
+			// retry loop exhausts and we can verify the cache state after.
+			mockHandler.EXPECT().PlainOpen(gomock.Any()).
+				Return(nil, gogit.ErrRepositoryNotExists).AnyTimes()
+			var cachePathOnFinalCall string
+			mockHandler.EXPECT().PlainClone(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, path string, _ bool, _ *gogit.CloneOptions) (*gogit.Repository, error) {
+					cachePathOnFinalCall = path
+					return nil, errors.New("clone always fails")
+				}).AnyTimes()
 
-		_ = UpdateGitImageTag(
-			context.Background(),
-			newAppWithImages("test-app"),
-			newImageTask(),
-			&models.GitopsRepo{
-				RepoUrl:       repoURL,
-				BranchName:    branchName,
-				Path:          "apps",
-				RepoCachePath: repoCachePath,
-			},
-			mockHandler,
-		)
+			_ = UpdateGitImageTag(
+				context.Background(),
+				newAppWithImages("test-app"),
+				newImageTask(),
+				&models.GitopsRepo{
+					RepoUrl:       repoURL,
+					BranchName:    branchName,
+					Path:          "apps",
+					RepoCachePath: repoCachePath,
+				},
+				mockHandler,
+			)
 
-		// The marker file pre-seeded into the cache must be gone — the final
-		// attempt's InvalidateCache wiped the directory.
-		_, statErr := os.Stat(markerFile)
-		assert.True(t, os.IsNotExist(statErr), "InvalidateCache should have removed the cache directory and the marker file")
-		assert.Equal(t, expectedCachePath, cachePathOnFinalCall, "final PlainClone must target the same cache path the cache-bust removed")
-	})
+			// The marker file pre-seeded into the cache must be gone — the final
+			// attempt's InvalidateCache wiped the directory.
+			_, statErr := os.Stat(markerFile)
+			assert.True(t, os.IsNotExist(statErr), "InvalidateCache should have removed the cache directory and the marker file")
+			assert.Equal(t, expectedCachePath, cachePathOnFinalCall, "final PlainClone must target the same cache path the cache-bust removed")
+		})
+	}
 
 	t.Run("Cancelling parentCtx during backoff aborts retry loop", func(t *testing.T) {
 		// Validates the cancellable-sleep path in runGitUpdateWithRetry: a parent
