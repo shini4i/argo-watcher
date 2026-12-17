@@ -910,6 +910,33 @@ func TestNewDatabaseConfig_KeepsAnExplicitDSN(t *testing.T) {
 	assert.Equal(t, "host=elsewhere user=someone connect_timeout=10", cfg.DSN)
 }
 
+// Every problem is reported at once, so an operator can fix them in one pass.
+func TestNewDatabaseConfig_ReportsEveryProblem(t *testing.T) {
+	setPostgresEnv(t)
+	t.Setenv("DB_HOST", "")
+	t.Setenv("DB_PASSWORD", "")
+	t.Setenv("DB_SSL_MODE", "requires")
+
+	_, err := NewDatabaseConfig()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "DB_HOST: must be set")
+	assert.Contains(t, err.Error(), "DB_PASSWORD: must be set")
+	assert.Contains(t, err.Error(), "DB_SSL_MODE must be one of")
+	assert.NotContains(t, err.Error(), "DB_USER")
+}
+
+func TestNewDatabaseConfig_NonNumericConnectTimeoutRejected(t *testing.T) {
+	setPostgresEnv(t)
+	t.Setenv("DB_CONNECT_TIMEOUT", "soon")
+
+	_, err := NewDatabaseConfig()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid values:")
+	assert.Contains(t, err.Error(), "ConnectTimeout")
+}
+
 // A "$" in an operator's DSN is data, not a variable reference: expanding it would cut
 // the password short and fail authentication without naming the cause.
 func TestNewServerConfig_CustomDSNIsNotExpanded(t *testing.T) {
