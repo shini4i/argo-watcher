@@ -1,64 +1,23 @@
-import type { ReactNode } from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppLayout } from './AppLayout';
 
-const { layoutCalls, LayoutMock, AppTopBarStub } = vi.hoisted(() => {
-  const layoutCallsInternal: Array<Record<string, unknown>> = [];
-
-  const layout = (props: Record<string, unknown>) => {
-    layoutCallsInternal.push(props);
-    return <div data-testid="layout">{props.children as ReactNode}</div>;
-  };
-
-  const topBar = () => <div data-testid="app-top-bar" />;
-
-  return { layoutCalls: layoutCallsInternal, LayoutMock: layout, AppTopBarStub: topBar };
-});
-
-vi.mock('react-admin', () => ({
-  Layout: LayoutMock,
-}));
-
-vi.mock('./components/AppTopBar', () => ({
-  AppTopBar: AppTopBarStub,
-}));
+vi.mock('./components/AppTopBar', () => ({ AppTopBar: () => <header>top bar</header> }));
 
 describe('AppLayout', () => {
-  it('injects the custom top bar, menu, and sidebar shims', () => {
-    render(<AppLayout><div /></AppLayout>);
+  it('shows the page in the main landmark, under the top bar', () => {
+    render(<AppLayout>page</AppLayout>);
 
-    expect(layoutCalls).toHaveLength(1);
-    const props = layoutCalls[0] as {
-      appBar: unknown;
-      menu: (props: unknown) => unknown;
-      sidebar: (props: unknown) => unknown;
-      sx: unknown;
-    };
-    expect(props.appBar).toBe(AppTopBarStub);
-    expect(props.menu({} as never)).toBeNull();
-    expect(props.sidebar({} as never)).toBeNull();
-    expect(typeof props.sx).toBe('function');
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveTextContent('page');
+    expect(screen.getByRole('main')).not.toContainElement(screen.getByRole('banner'));
   });
 
-  it('applies custom layout styles removing top margin on all breakpoints', () => {
-    render(<AppLayout><div /></AppLayout>);
-    const props = layoutCalls[0] as { sx: (theme: ThemeLike) => Record<string, unknown> };
-    const theme: ThemeLike = {
-      breakpoints: {
-        down: () => '@media (max-width:600px)',
-      },
-    };
+  it('moves focus past the top bar on request', () => {
+    render(<AppLayout>page</AppLayout>);
 
-    const styles = props.sx(theme);
-    const appFrame = styles['& .RaLayout-appFrame'] as Record<string, unknown>;
-    expect(appFrame).toMatchObject({ marginTop: 0 });
-    expect(appFrame['@media (max-width:600px)']).toMatchObject({ marginTop: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Skip to content' }));
+
+    expect(screen.getByRole('main')).toContainElement(document.activeElement as HTMLElement);
   });
 });
-
-interface ThemeLike {
-  breakpoints: {
-    down: (value: string) => string;
-  };
-}

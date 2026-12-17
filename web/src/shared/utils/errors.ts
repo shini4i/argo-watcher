@@ -1,4 +1,4 @@
-import { HttpError } from 'react-admin';
+import { HttpError } from '../../data/httpError';
 
 export interface NormalizedError {
   message: string;

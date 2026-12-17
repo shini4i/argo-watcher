@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation } from '@tanstack/react-router';
 import { authProvider } from './authProvider';
 
 /**
@@ -10,10 +10,10 @@ import { authProvider } from './authProvider';
  * only logged.
  */
 export const useCheckAuthOnNavigation = () => {
-  const { pathname } = useLocation();
+  const pathname = useLocation({ select: location => location.pathname });
 
   useEffect(() => {
-    authProvider.checkAuth({}).catch(error => {
+    authProvider.checkAuth().catch(error => {
       console.warn('[auth] Session check failed.', error);
     });
   }, [pathname]);

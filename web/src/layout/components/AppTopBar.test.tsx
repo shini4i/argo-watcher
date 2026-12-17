@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { TestRouter, routerReady } from '../../test/TestRouter';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { HttpResponse } from '../../data/httpClient';
 import { ThemeModeProvider } from '../../theme/ThemeModeProvider';
@@ -66,43 +66,44 @@ describe('AppTopBar', () => {
     });
   });
 
-  // The tasks Resource settles the URL on /tasks, so keying Recent on an exact
-  // `/` left it lit only for the instant before react-admin normalized the path.
   describe('navigation highlight', () => {
-    const renderAt = (path: string) =>
-      render(
+    const renderAt = async (path: string) => {
+      const view = render(
         <ThemeModeProvider>
           <DeployLockProvider>
-            <MemoryRouter initialEntries={[path]}>
-              <AppTopBar title="Argo Watcher" />
-            </MemoryRouter>
+            <TestRouter initialEntries={[path]}>
+              <AppTopBar />
+            </TestRouter>
           </DeployLockProvider>
         </ThemeModeProvider>,
       );
+      await routerReady();
+      return view;
+    };
 
     // MUI renders `color="secondary"` as a class, which is what the eye reads as
     // "this is the screen you are on".
     const isHighlighted = (label: string) =>
       screen.getByLabelText(label).className.includes('colorSecondary');
 
-    it.each(['/', '/tasks'])('marks Recent as current at %s', path => {
-      renderAt(path);
+    it('marks Recent as current', async () => {
+      await renderAt('/tasks');
 
       expect(isHighlighted('Recent')).toBe(true);
       expect(isHighlighted('Overview')).toBe(false);
       expect(isHighlighted('History')).toBe(false);
     });
 
-    it('marks Overview as current, and leaves Recent unlit', () => {
-      renderAt('/overview');
+    it('marks Overview as current, and leaves Recent unlit', async () => {
+      await renderAt('/overview');
 
       expect(isHighlighted('Overview')).toBe(true);
       expect(isHighlighted('Recent')).toBe(false);
     });
 
     // The detail page is not the list, and lighting Recent there would claim it is.
-    it('marks nothing as current on a task detail page', () => {
-      renderAt('/task/abc-123');
+    it('marks nothing as current on a task detail page', async () => {
+      await renderAt('/task/abc-123');
 
       expect(isHighlighted('Recent')).toBe(false);
       expect(isHighlighted('Overview')).toBe(false);
@@ -120,12 +121,13 @@ describe('AppTopBar', () => {
     render(
       <ThemeModeProvider>
         <DeployLockProvider>
-          <MemoryRouter>
-            <AppTopBar title="Argo Watcher" />
-          </MemoryRouter>
+          <TestRouter>
+            <AppTopBar />
+          </TestRouter>
         </DeployLockProvider>
       </ThemeModeProvider>,
     );
+    await routerReady();
 
     await screen.findByText('1.2.3');
 

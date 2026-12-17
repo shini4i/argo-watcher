@@ -1,13 +1,9 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Stack } from '@mui/material';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useIdentity } from '../../../auth/useSession';
-import { normalizeApplicationFilterValue } from './ApplicationFilter';
+import type { TaskListQueryFilter } from '../../../data/tasks';
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../../../shared/utils';
-import {
-  useFilterState,
-  type FilterStateController,
-  type FilterStateSchema,
-} from '../../../shared/hooks/useFilterState';
 import { useKeyboardShortcuts } from '../../../shared/hooks/useKeyboardShortcuts';
 import { useRefreshTaskLists } from '../useTaskList';
 import { ActiveFilterBar, type FilterChipDescriptor } from './ActiveFilterBar';
@@ -51,84 +47,83 @@ const writeScopeChoice = (storageKey: string, scope: TaskScope): void => {
   }
 };
 
-/**
- * @description Builds the filter schema, closing over the signed-in address so
- * the scope choice projects onto the backend's `author` filter.
- * @param identityEmail signed-in address, or '' when anonymous
- */
-const buildSchema = (identityEmail: string): FilterStateSchema<RecentFiltersValues> => ({
-  // Not persisted: Recent has no application picker, so an app filter only ever
-  // arrives from a link and remembering it would hide the rest of the estate on
-  // the next visit. History persists its own, because there it is a picked value.
-  app: {
-    fromUrl: raw => normalizeApplicationFilterValue(raw),
-    toUrl: value => value || null,
-    storage: false,
-  },
-  status: {
-    fromUrl: raw => raw ?? null,
-    toUrl: value => value || null,
-    storage: false,
-  },
-  // Not persisted: a stored search would silently hide rows on the next visit.
-  search: {
-    fromUrl: raw => raw?.trim() ?? '',
-    toUrl: value => value.trim() || null,
-    storage: false,
-  },
-  // Only Mine reaches the URL: absence means the Everyone default, so no shared
-  // link pins Everyone over the reader's own Mine. Storage is not the hook's —
-  // any apply mirrors every stored field, which would turn a link's scope into
-  // the reader's default; readScopeChoice/writeScopeChoice own it instead.
-  scope: {
-    fromUrl: raw => (raw === 'mine' ? 'mine' : 'everyone'),
-    toUrl: value => (value === 'mine' ? 'mine' : null),
-    filterKey: 'author',
-    toFilter: value => (value === 'mine' && identityEmail ? identityEmail : undefined),
-    storage: false,
-  },
-});
-
-export interface RecentTaskFilters extends FilterStateController<RecentFiltersValues> {
+export interface RecentTaskFilters {
+  /** What the list is filtered by now. */
+  readonly applied: RecentFiltersValues;
+  /** `applied` as the task query takes it. */
+  readonly filter: TaskListQueryFilter;
+  /** Changes the named filters. Naming the scope makes it the remembered one. */
+  readonly apply: (patch: Partial<RecentFiltersValues>) => void;
   /** Clears every filter and forgets the remembered scope. */
   readonly clearAll: () => void;
 }
 
 /**
  * @description Owns the Recent list's filters, so the page reads under them
- * and the toolbar edits them. The scope defaults to "Everyone" — the readers of
- * this list are on-call, and their usual question is what the whole estate is
- * doing. A picked scope is remembered; until the identity lands, Mine filters nothing.
- * @param storageKey namespace the filters store under
- * @returns the filter state, the filter to read under, and `clearAll`
+ * and the toolbar edits them. They live in the URL alone: one that was
+ * remembered would silently hide tasks on the next visit. The scope is the
+ * exception. It defaults to "Everyone" — the readers of this list are on-call,
+ * and their usual question is what the whole estate is doing — and a picked
+ * scope is remembered. Until the identity lands, Mine filters nothing.
+ * @param storageKey namespace the scope choice is stored under
+ * @returns the filters, the filter to read under, and the functions changing them
  */
 export const useRecentTaskFilters = (storageKey = 'recentTasks'): RecentTaskFilters => {
   const { identity } = useIdentity();
   const identityEmail = identity?.email ?? '';
-  const schema = useMemo(() => buildSchema(identityEmail), [identityEmail]);
+  const urlSearch = useSearch({ from: '/tasks' });
+  const navigate = useNavigate({ from: '/tasks' });
+  const [scopeChoice, setScopeChoice] = useState(() => readScopeChoice(storageKey));
 
-  // The remembered pick is the mount default, so the hook still prefers a scope
-  // named in the URL over it without ever writing one back.
-  const defaults = useMemo(
-    () => ({ ...DEFAULTS, scope: readScopeChoice(storageKey) }),
-    [storageKey],
+  const app = urlSearch.app ?? '';
+  const status = urlSearch.status ?? null;
+  const search = urlSearch.search ?? '';
+  const scope = urlSearch.scope ?? scopeChoice;
+  const applied = useMemo(() => ({ app, status, search, scope }), [app, status, search, scope]);
+  const author = scope === 'mine' ? identityEmail : '';
+  const filter = useMemo(
+    () => ({
+      ...(app && { app }),
+      ...(status && { status }),
+      ...(search && { search }),
+      ...(author && { author }),
+    }),
+    [app, status, search, author],
   );
 
-  const state = useFilterState<RecentFiltersValues>({ storageKey, schema, defaults });
-  const { apply } = state;
+  const apply = useCallback(
+    (patch: Partial<RecentFiltersValues>) => {
+      const next = { ...applied, ...patch };
+      // Only a pick is stored, so a scope that came from a link stays that visit's own.
+      if (patch.scope) {
+        setScopeChoice(patch.scope);
+        writeScopeChoice(storageKey, patch.scope);
+      }
+      // Everyone stays in the URL only when a link put it there: it is what
+      // overrides a remembered Mine for this visit.
+      const everyone = patch.scope ? undefined : urlSearch.scope;
+      void navigate({
+        to: '.',
+        search: previous => ({
+          ...previous,
+          app: next.app || undefined,
+          status: next.status || undefined,
+          search: next.search.trim() || undefined,
+          scope: next.scope === 'mine' ? 'mine' : everyone,
+        }),
+        replace: true,
+        resetScroll: false,
+      });
+    },
+    [applied, navigate, storageKey, urlSearch.scope],
+  );
+  const clearAll = useCallback(() => apply(DEFAULTS), [apply]);
 
-  const clearAll = useCallback(() => {
-    apply({ ...DEFAULTS });
-    writeScopeChoice(storageKey, DEFAULTS.scope);
-  }, [apply, storageKey]);
-
-  return { ...state, clearAll };
+  return { applied, filter, apply, clearAll };
 };
 
 interface RecentTasksToolbarProps {
   readonly filters: RecentTaskFilters;
-  /** Namespace the scope choice is stored under; matches the filters' own. */
-  readonly storageKey?: string;
 }
 
 /**
@@ -136,38 +131,31 @@ interface RecentTasksToolbarProps {
  * refresh and the active-filter chips. Anonymous mode has no identity to scope
  * by, so the scope control is hidden.
  */
-export const RecentTasksToolbar = ({ filters, storageKey = 'recentTasks' }: RecentTasksToolbarProps) => {
+export const RecentTasksToolbar = ({ filters }: RecentTasksToolbarProps) => {
   const handleRefresh = useRefreshTaskLists();
   const { identity } = useIdentity();
   const identityEmail = identity?.email ?? '';
   const scopeAvailable = Boolean(identityEmail);
   const searchFocusRef = useRef<(() => void) | null>(null);
-  const { values, applied, apply, clearAll } = filters;
+  const { applied, apply, clearAll } = filters;
 
   const effectiveScope: TaskScope = scopeAvailable ? applied.scope : 'everyone';
 
   const handleStatusChange = useCallback(
     (next: string | null) => {
-      apply({ ...values, status: next });
+      apply({ status: next });
     },
-    [apply, values],
+    [apply],
   );
 
   const handleSearchChange = useCallback(
     (next: string) => {
-      apply({ ...values, search: next });
+      apply({ search: next });
     },
-    [apply, values],
+    [apply],
   );
 
-  const handleScopeChange = useCallback(
-    (next: TaskScope) => {
-      // Storage last, so a browser that refuses the write still switches the list.
-      apply({ ...values, scope: next });
-      writeScopeChoice(storageKey, next);
-    },
-    [apply, storageKey, values],
-  );
+  const handleScopeChange = useCallback((next: TaskScope) => apply({ scope: next }), [apply]);
 
   useKeyboardShortcuts(
     useMemo(
@@ -192,7 +180,7 @@ export const RecentTasksToolbar = ({ filters, storageKey = 'recentTasks' }: Rece
       key: 'app',
       labelPrefix: 'app',
       labelValue: applied.app,
-      onRemove: () => apply({ ...values, app: '' }),
+      onRemove: () => apply({ app: '' }),
     });
   }
   if (applied.search) {
@@ -200,7 +188,7 @@ export const RecentTasksToolbar = ({ filters, storageKey = 'recentTasks' }: Rece
       key: 'search',
       labelPrefix: 'search',
       labelValue: applied.search,
-      onRemove: () => apply({ ...values, search: '' }),
+      onRemove: () => apply({ search: '' }),
     });
   }
   if (scopeAvailable && effectiveScope === 'mine') {

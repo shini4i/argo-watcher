@@ -6,7 +6,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8080';
 const wsProxyTarget = apiProxyTarget.replace(/^http/, 'ws');
 
-// Vite configuration for the React-admin workspace. Provides React fast refresh and local proxying to the Go API.
+// Vite configuration for the web UI. Provides React fast refresh and local proxying to the Go API.
 // Swagger UI assets are copied from swagger-ui-dist into dist/swagger/ during build.
 export default defineConfig(({ command }) => {
   // Fail early if the swagger spec hasn't been generated (run "task docs" first).

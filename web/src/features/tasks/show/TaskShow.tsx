@@ -19,7 +19,7 @@ import { useTheme } from '@mui/material/styles';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useIdentity, usePermissions } from '../../../auth/useSession';
 import { useNotify } from '../../../shared/providers/NotificationProvider';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCanGoBack, useNavigate, useParams, useRouter } from '@tanstack/react-router';
 import { formatDuration } from '../../../shared/utils/time';
 import { describeTaskStatus, isFailedStatus } from '../utils/statusPresentation';
 import { summariseFailure } from '../utils/failureReason';
@@ -149,12 +149,13 @@ const describeElapsed = (
 };
 
 
-/** Routed at `/task/:id`. */
+/** Routed at `/task/$id`. */
 export const TaskShow = () => {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useParams({ strict: false });
   const notify = useNotify();
   const navigate = useNavigate();
-  const location = useLocation();
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
   const deployLock = useDeployLockState();
   const oidcEnabled = useOidcEnabled();
   const { groups, privilegedGroups } = usePermissions();
@@ -242,15 +243,14 @@ export const TaskShow = () => {
   }, [id, refetch, status]);
 
   const handleBack = useCallback(() => {
-    // A `default` key means this is the router's first entry (direct task URL):
-    // there is no in-app screen behind it, and stepping out of the SPA forces a
-    // fresh OIDC sign-in that lands the user right back here.
-    if (location.key === 'default') {
-      navigate('/tasks');
+    // A task opened by its own URL has no in-app screen behind it, and stepping
+    // out of the SPA forces a fresh OIDC sign-in that lands the user right back here.
+    if (!canGoBack) {
+      void navigate({ to: '/tasks' });
       return;
     }
-    navigate(-1);
-  }, [location.key, navigate]);
+    router.history.back();
+  }, [canGoBack, navigate, router]);
 
   const handleRefresh = useCallback(() => {
     const result = refetch();
@@ -303,7 +303,7 @@ export const TaskShow = () => {
 
       notify('Rollback requested. Monitor the task list for progress updates.', { type: 'info' });
       setConfirmOpen(false);
-      navigate('/');
+      void navigate({ to: '/tasks' });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to request rollback.';
       notify(message, { type: 'error' });

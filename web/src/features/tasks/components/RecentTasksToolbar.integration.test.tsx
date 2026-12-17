@@ -1,12 +1,32 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { useEffect, useReducer } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TestRouter, routerReady } from '../../../test/TestRouter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClientWrapper } from '../../../test/queryClientWrapper';
 import { RecentTasksList } from '../RecentTasksList';
 import { __testing } from '../useTaskList';
 
 const identity = vi.fn<() => { identity?: { id: string; email?: string }; isPending: boolean }>();
-vi.mock('../../../auth/useSession', () => ({ useIdentity: () => identity() }));
+const identityReaders = new Set<() => void>();
+vi.mock('../../../auth/useSession', () => ({
+  useIdentity: () => {
+    const [, rerender] = useReducer((renders: number) => renders + 1, 0);
+    useEffect(() => {
+      identityReaders.add(rerender);
+      return () => {
+        identityReaders.delete(rerender);
+      };
+    }, []);
+    return identity();
+  },
+}));
+
+/** Reports a new identity to every component reading it, as the real hook does when one lands. */
+const changeIdentity = (next: ReturnType<typeof identity>) =>
+  act(() => {
+    identity.mockReturnValue(next);
+    identityReaders.forEach(rerender => rerender());
+  });
 
 type ListCall = { filter?: Record<string, unknown>; perPage: number };
 
@@ -23,15 +43,16 @@ const COUNT_PAGE_SIZE = 1000;
  * @description Drives the real Recent page: filters, list query and status
  * counts together, so only this suite sees the filter the server is asked for.
  */
-const renderToolbar = (initialEntry: string) => {
+const renderToolbar = async (initialEntry: string) => {
   fetchTasks.mockClear();
   const { wrapper } = createQueryClientWrapper();
   const utils = render(
-    <MemoryRouter initialEntries={[initialEntry]}>
+    <TestRouter initialEntries={[initialEntry]}>
       <RecentTasksList />
-    </MemoryRouter>,
+    </TestRouter>,
     { wrapper },
   );
+  await routerReady();
 
   const listCalls = () => fetchTasks.mock.calls.filter(call => call[0].perPage !== COUNT_PAGE_SIZE);
   const filters = () => listCalls().map(call => call[0].filter ?? {});
@@ -49,7 +70,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // The regression this suite exists for: the scope must not replace the filter
   // object that the app/search filters were just written into.
   it('keeps the app filter when the scope adds an author', async () => {
-    const { lastFilter } = renderToolbar('/?app=checkout&scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?app=checkout&scope=mine');
 
     await waitFor(() => {
       expect(lastFilter()).toMatchObject({ app: 'checkout', author: 'jane@example.com' });
@@ -57,7 +78,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   });
 
   it('keeps the search term alongside the author', async () => {
-    const { lastFilter } = renderToolbar('/?search=v1.2.3&scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?search=v1.2.3&scope=mine');
 
     await waitFor(() => {
       expect(lastFilter()).toMatchObject({ search: 'v1.2.3', author: 'jane@example.com' });
@@ -65,7 +86,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   });
 
   it('keeps app, status and search together with the author', async () => {
-    const { lastFilter } = renderToolbar('/?app=checkout&status=failed&search=nginx&scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?app=checkout&status=failed&search=nginx&scope=mine');
 
     await waitFor(() => {
       expect(lastFilter()).toMatchObject({
@@ -78,7 +99,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   });
 
   it('drops only the author when the reader switches to Everyone', async () => {
-    const { lastFilter } = renderToolbar('/?app=checkout&scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?app=checkout&scope=mine');
     await waitFor(() => expect(lastFilter()).toHaveProperty('author'));
 
     fireEvent.click(screen.getByRole('tab', { name: /Everyone/ }));
@@ -91,7 +112,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
 
   it('sends no author in anonymous mode', async () => {
     identity.mockReturnValue({ identity: undefined, isPending: false });
-    const { filters, lastFilter } = renderToolbar('/?app=checkout');
+    const { filters, lastFilter } = await renderToolbar('/tasks?app=checkout');
 
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
     for (const filter of filters()) {
@@ -104,11 +125,10 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // nothing to project onto until then; the author must land once it arrives.
   it('projects the author once a late-arriving identity resolves', async () => {
     identity.mockReturnValue({ identity: undefined, isPending: true });
-    const { lastFilter } = renderToolbar('/?app=checkout&scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?app=checkout&scope=mine');
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
 
-    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
-    fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
+    changeIdentity({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
 
     await waitFor(() => {
       expect(lastFilter()).toMatchObject({ app: 'checkout', author: 'jane@example.com' });
@@ -116,7 +136,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   });
 
   it('sends no author for a signed-in reader who has not chosen a scope', async () => {
-    const { filters, lastFilter } = renderToolbar('/?app=checkout');
+    const { filters, lastFilter } = await renderToolbar('/tasks?app=checkout');
 
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
     // Let any later apply land before asserting the author never appears — the
@@ -133,11 +153,10 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // not be mistaken for a reason to scope the list.
   it('stays on Everyone when a late-arriving identity resolves', async () => {
     identity.mockReturnValue({ identity: undefined, isPending: true });
-    const { filters, lastFilter } = renderToolbar('/?app=checkout');
+    const { filters, lastFilter } = await renderToolbar('/tasks?app=checkout');
     await waitFor(() => expect(lastFilter()).toMatchObject({ app: 'checkout' }));
 
-    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
-    fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
+    changeIdentity({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
 
     await waitFor(() =>
       expect(screen.getByRole('tab', { name: /Everyone/ })).toHaveAttribute(
@@ -153,11 +172,10 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   });
 
   it('drops the author when the identity goes away', async () => {
-    const { lastFilter } = renderToolbar('/?app=checkout&scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?app=checkout&scope=mine');
     await waitFor(() => expect(lastFilter()).toHaveProperty('author'));
 
-    identity.mockReturnValue({ identity: undefined, isPending: false });
-    fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
+    changeIdentity({ identity: undefined, isPending: false });
 
     await waitFor(() => expect(lastFilter()).not.toHaveProperty('author'));
     expect(lastFilter()).toMatchObject({ app: 'checkout' });
@@ -167,11 +185,10 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // The choice is stored, never the address, so Mine must follow whoever is
   // signed in now rather than pinning the list to a previous reader.
   it('re-points Mine at the new identity when the user changes', async () => {
-    const { lastFilter } = renderToolbar('/?scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?scope=mine');
     await waitFor(() => expect(lastFilter()).toMatchObject({ author: 'jane@example.com' }));
 
-    identity.mockReturnValue({ identity: { id: 'u2', email: 'sam@example.com' }, isPending: false });
-    fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
+    changeIdentity({ identity: { id: 'u2', email: 'sam@example.com' }, isPending: false });
 
     await waitFor(() => expect(lastFilter()).toMatchObject({ author: 'sam@example.com' }));
     expect(JSON.stringify(localStorage)).not.toContain('@example.com');
@@ -181,7 +198,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // link (an Overview card, a chip), so remembering it hides the rest of the
   // estate on the next visit for a filter the reader never chose.
   it('does not carry an app filter into a later unfiltered visit', async () => {
-    const first = renderToolbar('/?app=checkout');
+    const first = await renderToolbar('/tasks?app=checkout');
     await waitFor(() => expect(first.lastFilter()).toMatchObject({ app: 'checkout' }));
 
     // Any apply mirrors every persisted field, so touch an unrelated filter —
@@ -190,7 +207,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
     await waitFor(() => expect(first.lastFilter()).toMatchObject({ status: 'failed' }));
     first.unmount();
 
-    const second = renderToolbar('/');
+    const second = await renderToolbar('/tasks');
     await waitFor(() => expect(second.listCalls().length).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 150));
 
@@ -206,17 +223,16 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // opening one must not leave Mine behind as the reader's default.
   it('does not carry a link-derived scope into a later unscoped visit', async () => {
     identity.mockReturnValue({ identity: undefined, isPending: true });
-    const first = renderToolbar('/?scope=mine');
+    const first = await renderToolbar('/tasks?scope=mine');
     await waitFor(() => expect(first.listCalls().length).toBeGreaterThan(0));
 
-    identity.mockReturnValue({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
-    fireEvent.click(screen.getByRole('button', { name: /refresh now/i }));
+    changeIdentity({ identity: { id: 'u1', email: 'jane@example.com' }, isPending: false });
     await waitFor(() => expect(first.lastFilter()).toMatchObject({ author: 'jane@example.com' }));
 
     expect(localStorage.getItem('recentTasks.scopeChoice')).toBeNull();
     first.unmount();
 
-    const second = renderToolbar('/');
+    const second = await renderToolbar('/tasks');
     await waitFor(() => expect(second.listCalls().length).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 150));
 
@@ -230,7 +246,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // this suite drives the real list query it has to reach.
   it('honours a remembered scope on an unscoped visit', async () => {
     localStorage.setItem('recentTasks.scopeChoice', 'mine');
-    const { lastFilter } = renderToolbar('/');
+    const { lastFilter } = await renderToolbar('/tasks');
 
     await waitFor(() => expect(lastFilter()).toMatchObject({ author: 'jane@example.com' }));
     expect(screen.getByRole('tab', { name: /Mine/ })).toHaveAttribute('aria-selected', 'true');
@@ -239,7 +255,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // Touching any other filter used to mirror every stored field, which turned the
   // link's scope into the reader's default on the first ordinary click.
   it('does not store a link-derived scope when an unrelated filter is applied', async () => {
-    const { lastFilter } = renderToolbar('/?scope=mine');
+    const { lastFilter } = await renderToolbar('/tasks?scope=mine');
     await waitFor(() => expect(lastFilter()).toMatchObject({ author: 'jane@example.com' }));
 
     fireEvent.click(screen.getByRole('tab', { name: /Failed/ }));
@@ -249,7 +265,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   });
 
   it('settles to a bounded number of list queries', async () => {
-    const { listCalls } = renderToolbar('/?app=checkout');
+    const { listCalls } = await renderToolbar('/tasks?app=checkout');
 
     await waitFor(() => expect(listCalls().length).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 250));
@@ -261,7 +277,7 @@ describe('RecentTasksToolbar on the real Recent page', () => {
   // Search must reach the backend, not narrow the loaded page: a client-side
   // filter would only ever find tasks on the page the user is already looking at.
   it('sends a typed search term to the server', async () => {
-    const { lastFilter } = renderToolbar('/');
+    const { lastFilter } = await renderToolbar('/tasks');
 
     // jsdom reports a narrow viewport, where the input starts collapsed.
     fireEvent.click(await screen.findByLabelText('Open search'));
@@ -273,5 +289,21 @@ describe('RecentTasksToolbar on the real Recent page', () => {
     await waitFor(() => expect(lastFilter()).toMatchObject({ search: 'checkout' }), {
       timeout: 2000,
     });
+  });
+
+  it('keeps a trailing space while the reader pauses between words', async () => {
+    const { lastFilter } = await renderToolbar('/tasks');
+
+    fireEvent.click(await screen.findByLabelText('Open search'));
+    const input = await screen.findByLabelText('Search tasks');
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'hello ' } });
+    await waitFor(() => expect(lastFilter()).toMatchObject({ search: 'hello' }), { timeout: 2000 });
+
+    expect(input).toHaveValue('hello ');
+
+    // Dropping the chip still empties the box: that change came from outside it.
+    fireEvent.click(screen.getByRole('button', { name: /Remove filter search/ }));
+    await waitFor(() => expect(input).toHaveValue(''));
   });
 });

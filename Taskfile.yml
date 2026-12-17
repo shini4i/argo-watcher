@@ -135,7 +135,7 @@ tasks:
       - argo-watcher
 
   install-web-dependencies:
-    desc: Install React-admin web dependencies
+    desc: Install web UI dependencies
     internal: true
     dir: web
     cmds:
@@ -149,7 +149,7 @@ tasks:
       - test -x node_modules/.bin/vite
 
   lint-web:
-    desc: Lint the React-admin workspace
+    desc: Lint the web UI
     deps: [install-web-dependencies]
     dir: web
     cmds:
@@ -158,7 +158,7 @@ tasks:
       - echo "===> Done"
 
   typecheck-web:
-    desc: Type-check the React-admin workspace
+    desc: Type-check the web UI
     deps: [install-web-dependencies]
     dir: web
     cmds:
@@ -167,11 +167,11 @@ tasks:
       - echo "===> Done"
 
   test-web:
-    desc: Run React-admin unit tests
+    desc: Run web UI unit tests
     deps: [install-web-dependencies]
     dir: web
     cmds:
-      - echo "===> Running React-admin unit tests"
+      - echo "===> Running web UI unit tests"
       - npm run test
       - echo "===> Done"
 
@@ -216,7 +216,7 @@ tasks:
     deps: [install-web-dependencies, docs]
     dir: web
     cmds:
-      - echo "===> Building React-admin UI"
+      - echo "===> Building web UI"
       - npm run build
       # dist/ is copied into the release image and served publicly, so a source map here
       # would expose the UI's own sources. Fail the build instead of shipping it. Only

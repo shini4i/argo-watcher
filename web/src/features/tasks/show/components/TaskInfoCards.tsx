@@ -1,7 +1,7 @@
 import { Box, Link, Stack, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import type { ReactNode } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
+import { TextLink } from '../../../../shared/components/links';
 import type { Image, Task, TaskStatus } from '../../../../data/types';
 import { tokens } from '../../../../theme/tokens';
 import { describeProject } from '../../components/AppCell';
@@ -77,9 +77,9 @@ export const TaskDeploymentCard = ({ task, previousDeploy }: DeploymentCardProps
       {task.is_rollback && (
         <Field label="Rollback of">
           {task.rollback_target_id ? (
-            <Link component={RouterLink} to={`/task/${task.rollback_target_id}`} underline="hover">
+            <TextLink to="/task/$id" params={{ id: task.rollback_target_id }} underline="hover">
               {task.rollback_target_id.slice(0, 8)}
-            </Link>
+            </TextLink>
           ) : (
             'A previously deployed version'
           )}
@@ -87,9 +87,9 @@ export const TaskDeploymentCard = ({ task, previousDeploy }: DeploymentCardProps
       )}
       <Field label="Previous deploy">
         {previousDeploy ? (
-          <Link component={RouterLink} to={`/task/${previousDeploy.id}`} underline="hover">
+          <TextLink to="/task/$id" params={{ id: previousDeploy.id }} underline="hover">
             {previousDeploy.id.slice(0, 8)} · {formatRelativeTime(previousDeploy.created)}
-          </Link>
+          </TextLink>
         ) : (
           'None found'
         )}

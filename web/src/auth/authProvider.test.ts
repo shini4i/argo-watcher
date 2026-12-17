@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AuthProvider } from 'react-admin';
 import { getAccessToken, setAccessToken } from './tokenStore';
 
 // Shared mock UserManager instance the module under test receives from every
@@ -37,9 +36,9 @@ vi.mock('oidc-client-ts', () => ({
   User: class {},
 }));
 
-const loadAuthProvider = async (): Promise<AuthProvider & { __testing: { reset: () => void } }> => {
+const loadAuthProvider = async () => {
   const module = await import('./authProvider');
-  return module.authProvider as AuthProvider & { __testing: { reset: () => void } };
+  return module.authProvider;
 };
 
 const resetAuthProvider = async () => {
@@ -112,9 +111,9 @@ describe('authProvider', () => {
     mockConfig({ oidc: { enabled: false } });
     const provider = await loadAuthProvider();
 
-    await expect(provider.checkAuth({})).resolves.toBeUndefined();
-    await expect(provider.getPermissions!({})).resolves.toEqual([]);
-    const identity = await provider.getIdentity!();
+    await expect(provider.checkAuth()).resolves.toBeUndefined();
+    await expect(provider.getPermissions()).resolves.toBeNull();
+    const identity = await provider.getIdentity();
     expect(identity.id).toBe('anonymous');
     expect(MockUserManager).not.toHaveBeenCalled();
   });
@@ -124,9 +123,9 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(null);
     const provider = await loadAuthProvider();
 
-    // checkAuth must NOT reject: a rejection makes react-admin call logout(),
-    // which would destroy a still-valid session and loop.
-    await expect(provider.checkAuth({})).resolves.toBeUndefined();
+    // checkAuth must NOT reject: the browser is leaving for the provider,
+    // and a rejection would report that as a failed check.
+    await expect(provider.checkAuth()).resolves.toBeUndefined();
     expect(userManagerMock.signinRedirect).toHaveBeenCalledTimes(1);
     expect(userManagerMock.signoutRedirect).not.toHaveBeenCalled();
   });
@@ -136,7 +135,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(null);
     const provider = await loadAuthProvider();
 
-    await provider.checkAuth({});
+    await provider.checkAuth();
 
     expect(MockUserManager).toHaveBeenCalledWith(
       expect.objectContaining({ redirectMethod: 'replace' }),
@@ -150,7 +149,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(null);
     const provider = await loadAuthProvider();
 
-    await provider.checkAuth({});
+    await provider.checkAuth();
 
     expect(MockUserManager).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -167,7 +166,7 @@ describe('authProvider', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const provider = await loadAuthProvider();
 
-    await expect(provider.checkAuth({})).resolves.toBeUndefined();
+    await expect(provider.checkAuth()).resolves.toBeUndefined();
     expect(userManagerMock.signoutRedirect).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('Failed to initiate the OIDC login redirect'),
@@ -181,7 +180,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(signedInUser());
     const provider = await loadAuthProvider();
 
-    await expect(provider.checkAuth({})).resolves.toBeUndefined();
+    await expect(provider.checkAuth()).resolves.toBeUndefined();
     expect(userManagerMock.signinRedirect).not.toHaveBeenCalled();
     expect(getAccessToken()).toBe('token');
   });
@@ -191,11 +190,11 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(signedInUser());
     const provider = await loadAuthProvider();
 
-    const permissions = (await provider.getPermissions!({})) as { groups: string[]; privilegedGroups: string[] };
+    const permissions = (await provider.getPermissions()) as { groups: string[]; privilegedGroups: string[] };
     expect(permissions.groups).toContain('admins');
     expect(permissions.privilegedGroups).toContain('admins');
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     expect(identity.email).toBe('user@example.com');
     expect(identity.id).toBe('user-id');
   });
@@ -207,7 +206,7 @@ describe('authProvider', () => {
     );
     const provider = await loadAuthProvider();
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     expect(identity.fullName).toBe('User Example');
     expect(identity.avatar).toBe('https://idp.example.com/avatar.png');
   });
@@ -217,7 +216,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(signedInUser());
     const provider = await loadAuthProvider();
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     expect(identity.avatar).toBeUndefined();
   });
 
@@ -226,7 +225,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(signedInUser());
     const provider = await loadAuthProvider();
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     // sha256('user@example.com'), per the current Gravatar spec.
     expect(identity.avatar).toBe(
       'https://www.gravatar.com/avatar/b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514?s=80&d=404',
@@ -240,7 +239,7 @@ describe('authProvider', () => {
     );
     const provider = await loadAuthProvider();
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     expect(identity.avatar).toBe('https://idp.example.com/avatar.png');
   });
 
@@ -250,7 +249,7 @@ describe('authProvider', () => {
     vi.spyOn(globalThis.crypto.subtle, 'digest').mockRejectedValue(new Error('no digest'));
     const provider = await loadAuthProvider();
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     expect(identity.email).toBe('user@example.com');
     expect(identity.avatar).toBeUndefined();
   });
@@ -260,7 +259,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(signedInUser({ email: undefined }));
     const provider = await loadAuthProvider();
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     expect(identity.avatar).toBeUndefined();
   });
 
@@ -269,7 +268,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(signedInUser({ name: '' }));
     const provider = await loadAuthProvider();
 
-    const identity = await provider.getIdentity!();
+    const identity = await provider.getIdentity();
     expect(identity.fullName).toBe('user');
   });
 
@@ -278,7 +277,7 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(signedInUser({ groups: [] }));
     const provider = await loadAuthProvider();
 
-    const permissions = (await provider.getPermissions!({})) as { groups: string[] };
+    const permissions = (await provider.getPermissions()) as { groups: string[] };
     expect(permissions.groups).toEqual(['admins']);
     expect(userManagerMock.metadataService.getUserInfoEndpoint).toHaveBeenCalled();
   });
@@ -301,7 +300,7 @@ describe('authProvider', () => {
     });
     const provider = await loadAuthProvider();
 
-    const permissions = (await provider.getPermissions!({})) as { groups: string[] };
+    const permissions = (await provider.getPermissions()) as { groups: string[] };
     expect(permissions.groups).toEqual(['token-only']);
     warnSpy.mockRestore();
   });
@@ -311,20 +310,10 @@ describe('authProvider', () => {
     userManagerMock.getUser.mockResolvedValue(null);
     const provider = await loadAuthProvider();
 
-    const permissions = (await provider.getPermissions!({})) as { groups: string[]; privilegedGroups: string[] };
+    const permissions = (await provider.getPermissions()) as { groups: string[]; privilegedGroups: string[] };
     expect(permissions.groups).toEqual([]);
     expect(permissions.privilegedGroups).toContain('admins');
     expect(userManagerMock.signinRedirect).toHaveBeenCalled();
-  });
-
-  it('builds a signin redirect carrying the requested return path on login', async () => {
-    mockConfig(enabledConfig());
-    const provider = await loadAuthProvider();
-
-    await provider.login({ redirectTo: '/history' });
-    expect(userManagerMock.signinRedirect).toHaveBeenCalledWith(
-      expect.objectContaining({ url_state: '/history' }),
-    );
   });
 
   it('clears the token and redirects to end-session on logout', async () => {
@@ -332,20 +321,10 @@ describe('authProvider', () => {
     setAccessToken('token');
     const provider = await loadAuthProvider();
 
-    await provider.logout({});
+    await provider.logout();
     expect(getAccessToken()).toBeNull();
     expect(userManagerMock.removeUser).toHaveBeenCalled();
     expect(userManagerMock.signoutRedirect).toHaveBeenCalled();
-  });
-
-  it('short-circuits login when OIDC is disabled', async () => {
-    mockConfig({ oidc: { enabled: false } });
-    setAccessToken('token');
-    const provider = await loadAuthProvider();
-
-    await expect(provider.login({ redirectTo: '/history' })).resolves.toBeUndefined();
-    expect(userManagerMock.signinRedirect).not.toHaveBeenCalled();
-    expect(getAccessToken()).toBeNull();
   });
 
   it('clears local session on a 401 error', async () => {
@@ -361,7 +340,7 @@ describe('authProvider', () => {
     mockConfig({ oidc: { enabled: true, issuer_url: 'https://idp.example.com/realms/demo' } });
     const provider = await loadAuthProvider();
 
-    await expect(provider.checkAuth({})).rejects.toMatchObject({ status: 500 });
+    await expect(provider.checkAuth()).rejects.toMatchObject({ status: 500 });
   });
 
   it('propagates configuration endpoint HTTP errors', async () => {
@@ -373,14 +352,14 @@ describe('authProvider', () => {
     );
     const provider = await loadAuthProvider();
 
-    await expect(provider.checkAuth({})).rejects.toMatchObject({ status: 502 });
+    await expect(provider.checkAuth()).rejects.toMatchObject({ status: 502 });
   });
 
   it('wraps configuration endpoint network failures', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
     const provider = await loadAuthProvider();
 
-    await expect(provider.checkAuth({})).rejects.toMatchObject({ status: 0 });
+    await expect(provider.checkAuth()).rejects.toMatchObject({ status: 0 });
   });
 
   describe('bootstrapAuth', () => {
@@ -474,8 +453,8 @@ describe('authProvider', () => {
       expect(userManagerMock.signinRedirectCallback).toHaveBeenCalledTimes(1);
       expect(getAccessToken()).toBe('token');
       // The ?code&state query is stripped so a reload does not re-trigger the callback.
-      // The empty history state matters too: react-router derives its location key from
-      // it, and the `default` key is what tells the task screen it has no in-app history.
+      // The empty history state matters too: the router numbers such an entry 0, which is
+      // what tells the task screen it has no in-app history behind it.
       expect(replaceSpy).toHaveBeenCalledWith({}, expect.anything(), module.__testing.appBaseUrl());
       replaceSpy.mockRestore();
     });
@@ -568,7 +547,7 @@ describe('authProvider', () => {
       const module = await import('./authProvider');
 
       // A rejection here is what reopens the loop: main.tsx's catch renders the
-      // app, react-admin re-runs checkAuth, and the same failing exchange repeats
+      // app, mounting it re-runs checkAuth, and the same failing exchange repeats
       // on every navigation.
       const failure = await module.bootstrapAuth();
 

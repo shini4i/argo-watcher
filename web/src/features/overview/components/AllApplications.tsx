@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { Box, InputAdornment, Stack, TextField, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
-import { Link as RouterLink } from 'react-router-dom';
+import { BlockLink } from '../../../shared/components/links';
 import { tokens } from '../../../theme/tokens';
 import { formatDuration, formatRelativeTime } from '../../../shared/utils/time';
 import { describeTaskStatus } from '../../tasks/utils/statusPresentation';
 import { deriveAppState } from '../deriveOverview';
-import { historyHref } from '../historyHref';
+import { historySearch } from '../historySearch';
 import type { AppSummary, TimeRange } from '../types';
 
 interface AllApplicationsProps {
@@ -27,12 +27,12 @@ const Row = ({ summary, range }: { summary: AppSummary; range: TimeRange }) => {
   const dotColor = state === 'idle' ? theme.palette.text.disabled : statusColor;
 
   return (
-    <Stack
-      component={RouterLink}
-      to={historyHref(summary.app, range)}
-      direction="row"
-      spacing={1.5}
+    <BlockLink
+      to="/history"
+      search={historySearch(summary.app, range)}
       sx={{
+        display: 'flex',
+        gap: 1.5,
         alignItems: 'center',
         height: ROW_HEIGHT,
         px: 1.5,
@@ -67,7 +67,7 @@ const Row = ({ summary, range }: { summary: AppSummary; range: TimeRange }) => {
       >
         {summary.median_duration_seconds > 0 ? formatDuration(summary.median_duration_seconds) : '—'}
       </Typography>
-    </Stack>
+    </BlockLink>
   );
 };
 

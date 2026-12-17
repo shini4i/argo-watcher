@@ -4,12 +4,12 @@ import { useTheme } from '@mui/material/styles';
 import PushPinIcon from '@mui/icons-material/PushPin';
 import AddIcon from '@mui/icons-material/Add';
 import LinkIcon from '@mui/icons-material/Link';
-import { Link as RouterLink } from 'react-router-dom';
+import { BlockLink } from '../../../shared/components/links';
 import { tokens } from '../../../theme/tokens';
 import { useCopyToClipboard } from '../../../shared/hooks/useCopyToClipboard';
 import { deriveAppState, type AppState } from '../deriveOverview';
 import { appStateColors } from '../appStateColors';
-import { historyHref } from '../historyHref';
+import { historySearch } from '../historySearch';
 import type { AppSummary, TimeRange } from '../types';
 
 interface PinnedAppsProps {
@@ -77,9 +77,9 @@ const Tile = ({
         sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: stateColor, mt: 0.75, flexShrink: 0 }}
       />
       <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-        <Box
-          component={RouterLink}
-          to={historyHref(app, range)}
+        <BlockLink
+          to="/history"
+          search={historySearch(app, range)}
           sx={{
             display: 'block',
             fontSize: 12.5,
@@ -93,7 +93,7 @@ const Tile = ({
           }}
         >
           {app}
-        </Box>
+        </BlockLink>
         <Typography sx={{ fontSize: 11, color: stateColor }}>{stateText(state, summary)}</Typography>
       </Box>
       <IconButton

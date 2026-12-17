@@ -21,7 +21,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from '@tanstack/react-router';
 import { usePermissions } from '../../auth/useSession';
 import { useNotify } from '../../shared/providers/NotificationProvider';
 import { useThemeMode } from '../../theme';
@@ -116,7 +116,7 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
 
   const handleManageTokens = useCallback(() => {
     onClose();
-    navigate('/app-tokens');
+    void navigate({ to: '/app-tokens' });
   }, [navigate, onClose]);
 
   return (

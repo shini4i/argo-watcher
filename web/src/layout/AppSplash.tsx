@@ -34,7 +34,7 @@ interface AppSplashProps {
 
 /**
  * Full-viewport loading screen shown while authentication is resolved, before
- * the React-admin tree mounts.
+ * the app mounts.
  *
  * It is rendered outside `AppProviders` on purpose — the deploy-lock and
  * ArgoCD-status providers start polling the API on mount, which must not happen

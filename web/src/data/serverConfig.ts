@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { HttpError } from 'react-admin';
+import { HttpError } from './httpError';
 import { httpClient } from './httpClient';
 
 export interface ServerOidcConfig {

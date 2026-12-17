@@ -41,7 +41,7 @@ const readInitialMode = (): PaletteMode => {
   return 'light';
 };
 
-/** Provides theme mode state, persistence, and theming for the React-admin shell. */
+/** Provides theme mode state, persistence, and theming for the app. */
 export const ThemeModeProvider = ({ children }: { children: ReactNode }) => {
   const [mode, setMode] = useState<PaletteMode>(() => readInitialMode());
 
@@ -72,7 +72,7 @@ export const ThemeModeProvider = ({ children }: { children: ReactNode }) => {
   return (
     <ThemeModeContext.Provider value={value}>
       <ThemeProvider theme={theme}>
-        <CssBaseline />
+        <CssBaseline enableColorScheme />
         {children}
       </ThemeProvider>
     </ThemeModeContext.Provider>

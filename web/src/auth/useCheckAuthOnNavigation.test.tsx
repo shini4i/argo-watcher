@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { useNavigate } from '@tanstack/react-router';
+import { TestRouter, routerReady } from '../test/TestRouter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCheckAuthOnNavigation } from './useCheckAuthOnNavigation';
 
@@ -8,9 +9,9 @@ const { checkAuth } = vi.hoisted(() => ({ checkAuth: vi.fn() }));
 vi.mock('./authProvider', () => ({ authProvider: { checkAuth } }));
 
 /** Renders the hook at `path` and returns a `navigate` for moving on from there. */
-const renderAt = (path: string) => {
+const renderAt = async (path: string) => {
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>
+    <TestRouter initialEntries={[path]}>{children}</TestRouter>
   );
   const { result } = renderHook(
     () => {
@@ -19,7 +20,8 @@ const renderAt = (path: string) => {
     },
     { wrapper },
   );
-  return (to: string) => result.current(to);
+  await routerReady();
+  return (href: string) => result.current({ href });
 };
 
 describe('useCheckAuthOnNavigation', () => {
@@ -28,26 +30,26 @@ describe('useCheckAuthOnNavigation', () => {
     checkAuth.mockResolvedValue(undefined);
   });
 
-  it('checks the session on the first page', () => {
-    renderAt('/tasks');
+  it('checks the session on the first page', async () => {
+    await renderAt('/tasks');
     expect(checkAuth).toHaveBeenCalledTimes(1);
   });
 
   // An expired session must send the user to sign in as soon as they move, not on their next read.
-  it('checks the session again on every move to another page', () => {
-    const navigate = renderAt('/tasks');
+  it('checks the session again on every move to another page', async () => {
+    const navigate = await renderAt('/tasks');
 
-    act(() => navigate('/task/abc'));
-    act(() => navigate('/history'));
+    await act(() => navigate('/task/abc'));
+    await act(() => navigate('/history'));
 
     expect(checkAuth).toHaveBeenCalledTimes(3);
   });
 
   // Filters and paging live in the query string and change on every keystroke.
-  it('does not check again when only the query string changes', () => {
-    const navigate = renderAt('/tasks');
+  it('does not check again when only the query string changes', async () => {
+    const navigate = await renderAt('/tasks');
 
-    act(() => navigate('/tasks?app=demo'));
+    await act(() => navigate('/tasks?app=demo'));
 
     expect(checkAuth).toHaveBeenCalledTimes(1);
   });
@@ -57,7 +59,7 @@ describe('useCheckAuthOnNavigation', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     checkAuth.mockRejectedValue(new Error('unreachable'));
 
-    renderAt('/tasks');
+    await renderAt('/tasks');
 
     await vi.waitFor(() => expect(warn).toHaveBeenCalled());
     warn.mockRestore();

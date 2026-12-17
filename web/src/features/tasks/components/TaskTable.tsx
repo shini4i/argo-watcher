@@ -1,7 +1,6 @@
 import { useCallback, useEffect, type ReactNode } from 'react';
 import {
   Box,
-  Button,
   Link,
   Skeleton,
   Table,
@@ -13,7 +12,7 @@ import {
 } from '@mui/material';
 import { type SxProps, type Theme } from '@mui/material/styles';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import { Link as RouterLink } from 'react-router-dom';
+import { ButtonLink } from '../../../shared/components/links';
 import type { Task } from '../../../data/types';
 import { tokens } from '../../../theme/tokens';
 import { AppCell, describeProject } from './AppCell';
@@ -317,14 +316,9 @@ const ProjectCell = ({ project }: { project?: string | null }) => {
 
 /** The only way into a task from the list: the row itself does not navigate. */
 const ViewButton = ({ id }: { id: string }) => (
-  <Button
-    component={RouterLink}
-    to={`/task/${encodeURIComponent(id)}`}
-    size="small"
-    variant="outlined"
-  >
+  <ButtonLink to="/task/$id" params={{ id }} size="small" variant="outlined">
     View
-  </Button>
+  </ButtonLink>
 );
 
 /**

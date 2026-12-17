@@ -1,12 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { TestRouter, routerReady } from '../../test/TestRouter';
 
 const navigateMock = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
-  return { ...actual, useNavigate: () => navigateMock };
-});
+vi.mock('@tanstack/react-router', async importOriginal => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useNavigate: () => navigateMock,
+}));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HttpResponse } from '../../data/httpClient';
 import { ThemeModeProvider, useThemeMode } from '../../theme/ThemeModeProvider';
@@ -56,9 +56,9 @@ const ThemeModeConsumer = () => {
   return <span data-testid="theme-mode">{mode}</span>;
 };
 
-const renderDrawer = () =>
-  render(
-    <MemoryRouter>
+const renderDrawer = async () => {
+  const view = render(
+    <TestRouter>
     <ThemeModeProvider>
       <TimezoneProvider>
         <DeployLockProvider>
@@ -67,8 +67,11 @@ const renderDrawer = () =>
         </DeployLockProvider>
       </TimezoneProvider>
     </ThemeModeProvider>
-    </MemoryRouter>,
+    </TestRouter>,
   );
+  await routerReady();
+  return view;
+};
 
 describe('ConfigDrawer', () => {
   beforeEach(() => {
@@ -107,7 +110,7 @@ describe('ConfigDrawer', () => {
   });
 
   it('toggles theme mode', async () => {
-    renderDrawer();
+    await renderDrawer();
     const user = userEvent.setup();
     const toggleButton = await screen.findByRole('button', { name: /Switch to dark/i });
     await user.click(toggleButton);
@@ -119,7 +122,7 @@ describe('ConfigDrawer', () => {
       groups: ['dev'], privilegedGroups: ['admins'],
       isPending: false,
     });
-    renderDrawer();
+    await renderDrawer();
 
     await screen.findByRole('switch', { name: /toggle deploy lock/i });
     const toggles = screen.getAllByRole('switch', { name: /toggle deploy lock/i });
@@ -129,7 +132,7 @@ describe('ConfigDrawer', () => {
 
   it('hides the deploy lock toggle when OIDC is disabled', async () => {
     oidcEnabledMock.mockReturnValue(false);
-    renderDrawer();
+    await renderDrawer();
 
     expect(screen.queryByRole('switch', { name: /toggle deploy lock/i })).toBeNull();
     expect(screen.getByText(/manual deploy lock requires authentication/i)).toBeInTheDocument();
@@ -137,14 +140,14 @@ describe('ConfigDrawer', () => {
 
   it('hides the deploy lock toggle while OIDC status is unknown', async () => {
     oidcEnabledMock.mockReturnValue(null);
-    renderDrawer();
+    await renderDrawer();
 
     expect(screen.queryByRole('switch', { name: /toggle deploy lock/i })).toBeNull();
     expect(screen.getByText(/checking permissions/i)).toBeInTheDocument();
   });
 
   it('calls deploy lock service when toggled', async () => {
-    renderDrawer();
+    await renderDrawer();
     await screen.findByRole('switch', { name: /toggle deploy lock/i });
 
     const user = userEvent.setup();
@@ -153,7 +156,7 @@ describe('ConfigDrawer', () => {
   });
 
   it('updates timezone preference when toggled', async () => {
-    renderDrawer();
+    await renderDrawer();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Local/ }));
 
@@ -165,7 +168,7 @@ describe('ConfigDrawer', () => {
       listener(true);
       return () => undefined;
     });
-    renderDrawer();
+    await renderDrawer();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('switch', { name: /toggle deploy lock/i }));
 
@@ -173,42 +176,42 @@ describe('ConfigDrawer', () => {
     expect(notifyMock).toHaveBeenCalledWith('Deploy lock released.', { type: 'info' });
   });
 
-  it('shows the signed-in user badge with a crown for privileged users', () => {
-    renderDrawer();
+  it('shows the signed-in user badge with a crown for privileged users', async () => {
+    await renderDrawer();
 
     expect(screen.getByText('Shini4i')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /privileged access/i })).toBeInTheDocument();
   });
 
-  it('drops the crown for a user outside the privileged groups', () => {
+  it('drops the crown for a user outside the privileged groups', async () => {
     permissionsMock.mockReturnValue({
       groups: ['dev'], privilegedGroups: ['devops'],
       isPending: false,
     });
-    renderDrawer();
+    await renderDrawer();
 
     expect(screen.getByText('Shini4i')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /privileged access/i })).toBeNull();
   });
 
-  it('hides the user badge when OIDC is disabled', () => {
+  it('hides the user badge when OIDC is disabled', async () => {
     oidcEnabledMock.mockReturnValue(false);
-    renderDrawer();
+    await renderDrawer();
 
     expect(screen.queryByText('Shini4i')).toBeNull();
     expect(screen.queryByRole('img', { name: /privileged access/i })).toBeNull();
   });
 
-  it('hides the user badge while the OIDC status is unknown', () => {
+  it('hides the user badge while the OIDC status is unknown', async () => {
     oidcEnabledMock.mockReturnValue(null);
-    renderDrawer();
+    await renderDrawer();
 
     expect(screen.queryByText('Shini4i')).toBeNull();
     expect(screen.queryByRole('img', { name: /privileged access/i })).toBeNull();
   });
 
-  it('does not render the backend configuration section', () => {
-    renderDrawer();
+  it('does not render the backend configuration section', async () => {
+    await renderDrawer();
     expect(screen.queryByText(/Backend Configuration/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /copy configuration/i })).toBeNull();
   });
@@ -230,7 +233,7 @@ describe('ConfigDrawer deploy tokens section', () => {
     appTokensAvailableMock.mockReturnValue(true);
     permissionsMock.mockReturnValue(privileged);
 
-    renderDrawer();
+    await renderDrawer();
 
     expect(await screen.findByText('Deploy Tokens')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();
@@ -251,7 +254,7 @@ describe('ConfigDrawer deploy tokens section', () => {
     appTokensAvailableMock.mockReturnValue(available);
     permissionsMock.mockReturnValue(permissions);
 
-    renderDrawer();
+    await renderDrawer();
 
     expect(await screen.findByText('Workspace Controls')).toBeInTheDocument();
     expect(screen.queryByText('Deploy Tokens')).not.toBeInTheDocument();
@@ -280,7 +283,7 @@ describe('ConfigDrawer Manage navigation', () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(
-      <MemoryRouter>
+      <TestRouter>
         <ThemeModeProvider>
           <TimezoneProvider>
             <DeployLockProvider>
@@ -288,12 +291,13 @@ describe('ConfigDrawer Manage navigation', () => {
             </DeployLockProvider>
           </TimezoneProvider>
         </ThemeModeProvider>
-      </MemoryRouter>,
+      </TestRouter>,
     );
+    await routerReady();
 
     await user.click(await screen.findByRole('button', { name: 'Manage' }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/app-tokens');
+    expect(navigateMock).toHaveBeenCalledWith({ to: '/app-tokens' });
     expect(onClose).toHaveBeenCalled();
   });
 });
@@ -314,7 +318,7 @@ describe('ConfigDrawer repository cache section', () => {
   it('purges the cache after the user confirms', async () => {
     vi.mocked(purgeRepoCache).mockResolvedValue(2);
     const user = userEvent.setup();
-    renderDrawer();
+    await renderDrawer();
 
     await user.click(await screen.findByRole('button', { name: 'Purge' }));
     expect(purgeRepoCache).not.toHaveBeenCalled();
@@ -330,7 +334,7 @@ describe('ConfigDrawer repository cache section', () => {
     let resolvePurge: (removed: number) => void = () => undefined;
     vi.mocked(purgeRepoCache).mockReturnValue(new Promise(resolve => { resolvePurge = resolve; }));
     const user = userEvent.setup();
-    renderDrawer();
+    await renderDrawer();
 
     await user.click(await screen.findByRole('button', { name: 'Purge' }));
     await user.click(screen.getByRole('button', { name: 'Purge cache' }));
@@ -346,7 +350,7 @@ describe('ConfigDrawer repository cache section', () => {
   it('closes the dialog when the purge is refused', async () => {
     vi.mocked(purgeRepoCache).mockRejectedValue(new Error('deployments are in progress'));
     const user = userEvent.setup();
-    renderDrawer();
+    await renderDrawer();
 
     await user.click(await screen.findByRole('button', { name: 'Purge' }));
     await user.click(screen.getByRole('button', { name: 'Purge cache' }));
@@ -356,7 +360,7 @@ describe('ConfigDrawer repository cache section', () => {
 
   it('does nothing when the user dismisses the dialog with Escape', async () => {
     const user = userEvent.setup();
-    renderDrawer();
+    await renderDrawer();
 
     await user.click(await screen.findByRole('button', { name: 'Purge' }));
     await user.keyboard('{Escape}');
@@ -369,7 +373,7 @@ describe('ConfigDrawer repository cache section', () => {
 
   it('does nothing when the user cancels', async () => {
     const user = userEvent.setup();
-    renderDrawer();
+    await renderDrawer();
 
     await user.click(await screen.findByRole('button', { name: 'Purge' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -380,7 +384,7 @@ describe('ConfigDrawer repository cache section', () => {
   it('shows the reason the server refused the purge', async () => {
     vi.mocked(purgeRepoCache).mockRejectedValue(new Error('deployments are in progress'));
     const user = userEvent.setup();
-    renderDrawer();
+    await renderDrawer();
 
     await user.click(await screen.findByRole('button', { name: 'Purge' }));
     await user.click(screen.getByRole('button', { name: 'Purge cache' }));
@@ -395,7 +399,7 @@ describe('ConfigDrawer repository cache section', () => {
   ])('hides the section when %s', async (_name, oidcEnabled, permissions) => {
     oidcEnabledMock.mockReturnValue(oidcEnabled);
     permissionsMock.mockReturnValue(permissions);
-    renderDrawer();
+    await renderDrawer();
 
     expect(await screen.findByText('Workspace Controls')).toBeInTheDocument();
     expect(screen.queryByText('Repository Cache')).not.toBeInTheDocument();

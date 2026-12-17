@@ -46,6 +46,6 @@ export class DeployLockService extends WsStatusService<boolean> {
 }
 
 /**
- * Shared singleton instance consumed by the React-admin UI.
+ * Shared singleton instance consumed by the web UI.
  */
 export const deployLockService = new DeployLockService();

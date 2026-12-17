@@ -49,20 +49,27 @@ export const SearchInput = ({
   const [expanded, setExpanded] = useState(() => isWide || Boolean(value));
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  // A committed query arriving from outside replaces the draft. Adjusting
-  // during render is React's documented alternative to a sync-from-prop
-  // effect: the re-render happens before anything is committed.
+  // A query changed from outside replaces the draft; our own commit coming back
+  // trimmed does not, or a pause between words would eat the typed space.
+  // Adjusting during render is React's alternative to a sync-from-prop effect.
+  const [committed, setCommitted] = useState(value);
   const [lastValue, setLastValue] = useState(value);
   if (lastValue !== value) {
     setLastValue(value);
-    setDraft(value);
+    if (value.trim() !== committed.trim()) {
+      setCommitted(value);
+      setDraft(value);
+    }
   }
 
   useEffect(() => {
-    if (draft === value) {
+    if (draft.trim() === value.trim()) {
       return undefined;
     }
-    const handle = globalThis.setTimeout(() => onChange(draft), debounceMs);
+    const handle = globalThis.setTimeout(() => {
+      setCommitted(draft);
+      onChange(draft);
+    }, debounceMs);
     return () => globalThis.clearTimeout(handle);
   }, [draft, debounceMs, onChange, value]);
 

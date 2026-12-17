@@ -1,7 +1,6 @@
 import { InMemoryWebStorage, User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
-import type { AuthProvider, Identifier } from 'react-admin';
-import { HttpError } from 'react-admin';
-import { getBrowserWindow } from '../shared/utils';
+import { HttpError } from '../data/httpError';
+import { getBrowserWindow, getLocalStorage } from '../shared/utils';
 import type { AuthFailure } from './authFailure';
 import {
   describeCallbackError,
@@ -16,7 +15,7 @@ import {
   type ServerOidcConfig,
 } from '../data/serverConfig';
 
-/** What `getPermissions` reports once OIDC is enabled; it reports `[]` otherwise. */
+/** What `getPermissions` reports once OIDC is enabled; it reports null otherwise. */
 export interface Permissions {
   groups: string[];
   privilegedGroups: string[];
@@ -24,7 +23,7 @@ export interface Permissions {
 
 /** The signed-in user as `getIdentity` reports it. */
 export interface Identity {
-  id: Identifier;
+  id: string;
   fullName?: string;
   email?: string;
   avatar?: string;
@@ -139,7 +138,7 @@ const assertOidcFields = (config: ServerOidcConfig) => {
  *
  * Tokens are held in an in-memory store (never localStorage) to preserve the
  * original security posture: on a full page reload the in-memory user is gone and
- * the session is silently recovered through the IdP's SSO cookie. The default
+ * the session is silently recovered through the IdP's SSO cookie. The
  * state store (localStorage) still carries the PKCE state across the login
  * redirect, which is what the authorization-code exchange requires.
  */
@@ -173,6 +172,7 @@ const ensureUserManager = async (): Promise<UserManager | null> => {
       // the backend independently enforces groups via the userinfo endpoint.
       scope: 'openid profile email',
       automaticSilentRenew: true,
+      stateStore: new WebStorageStateStore({ store: getLocalStorage() }),
       userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     });
 
@@ -239,10 +239,8 @@ const completeSignin = async (manager: UserManager): Promise<AuthFailure | null>
 };
 
 /**
- * Deliberately NEVER rejects for an unauthenticated user: a rejected checkAuth
- * makes React-admin call authProvider.logout(), which would terminate a still-valid
- * SSO session and bounce the browser between the app and the login page. An
- * unauthenticated user is redirected instead, and the call still resolves.
+ * NEVER rejects for an unauthenticated user: the browser is sent to the provider
+ * and the call still resolves. Rejecting would read as a failed check, not a sign-in.
  *
  * @returns the failure to show the user, or null when a session exists or the
  * browser is on its way to the provider.
@@ -366,18 +364,8 @@ const gravatarUrl = async (email?: string): Promise<string | undefined> => {
   return `https://www.gravatar.com/avatar/${hash}?s=80&d=404`;
 };
 
-/** react-admin's contract, with the two lookups the app's own hooks call marked as present. */
-export const authProvider: AuthProvider & Required<Pick<AuthProvider, 'getIdentity' | 'getPermissions'>> = {
-  async login(params) {
-    const manager = await ensureUserManager();
-    if (!manager) {
-      setAccessToken(null);
-      clearUserGroupsCache();
-      return;
-    }
-    await manager.signinRedirect({ url_state: params?.redirectTo });
-  },
-
+/** The session, as the app's hooks use it. Without OIDC it is anonymous and never redirects. */
+export const authProvider = {
   async logout() {
     const manager = await ensureUserManager();
     clearAccessToken();
@@ -412,8 +400,8 @@ export const authProvider: AuthProvider & Required<Pick<AuthProvider, 'getIdenti
     await ensureAuthenticated(manager);
   },
 
-  async checkError(error) {
-    const status = error?.status;
+  async checkError(error: unknown): Promise<void> {
+    const status = (error as { status?: number } | null | undefined)?.status;
     if (status === 401 || status === 403) {
       clearAccessToken();
       clearUserGroupsCache();
@@ -421,26 +409,26 @@ export const authProvider: AuthProvider & Required<Pick<AuthProvider, 'getIdenti
     }
   },
 
-  async getPermissions() {
+  async getPermissions(): Promise<Permissions | null> {
     const config = await loadServerConfig();
     if (!config.oidc?.enabled) {
-      return [];
+      return null;
     }
 
     const manager = await ensureUserManager();
     if (!manager) {
-      return [];
+      return null;
     }
 
     const privilegedGroups = config.oidc.privileged_groups ?? [];
     const user = await manager.getUser();
     if (!user || user.expired) {
       await ensureAuthenticated(manager);
-      return { groups: [], privilegedGroups } satisfies Permissions;
+      return { groups: [], privilegedGroups };
     }
 
     const groups = await ensureGroups(manager, user);
-    return { groups, privilegedGroups } satisfies Permissions;
+    return { groups, privilegedGroups };
   },
 
   async getIdentity(): Promise<Identity> {
@@ -451,10 +439,10 @@ export const authProvider: AuthProvider & Required<Pick<AuthProvider, 'getIdenti
 
     const user = await manager.getUser();
     const profile = user?.profile;
-    const id = (profile?.sub as Identifier) ?? 'unknown';
+    const id = profile?.sub ?? 'unknown';
     // || not ??: a provider that concatenates absent given/family names sends an
     // empty string, which must fall through to the next claim.
-    const fullName = profile?.name || (profile?.preferred_username as string) || undefined;
+    const fullName = profile?.name || profile?.preferred_username || undefined;
     const email = profile?.email || undefined;
     const avatar =
       profile?.picture ||

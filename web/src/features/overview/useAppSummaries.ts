@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import { HttpError } from 'react-admin';
+import { HttpError } from '../../data/httpError';
 import { buildQueryString, httpClient } from '../../data/httpClient';
 import type { AppSummariesResponse, AppSummary, OverviewWindow, TimeRange } from './types';
 import { WINDOW_SECONDS } from './types';
