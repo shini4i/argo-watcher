@@ -2,7 +2,6 @@ package state
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -10,38 +9,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/shini4i/argo-watcher/internal/config"
-	"github.com/shini4i/argo-watcher/internal/lock"
 	"github.com/shini4i/argo-watcher/internal/models"
 )
 
-// newImpatientState connects a state whose statements give up waiting on a row
-// lock quickly, so a test can make one fail on demand instead of hanging. The
-// lock_timeout rides on the DSN as a runtime parameter, the same trick
-// newSchemalessState uses for search_path.
-func newImpatientState(t *testing.T) *PostgresState {
+// newImpatientState returns a second replica whose submissions give up waiting on a lock
+// quickly, so a test can make one fail on demand instead of waiting out the real limit.
+func (env *postgresTestEnv) newImpatientState(t *testing.T) *PostgresState {
 	t.Helper()
 
-	if os.Getenv("DB_DSN") == "" && os.Getenv("DB_HOST") == "" {
-		t.Skip("Postgres integration tests require DB_DSN or DB_HOST to be configured")
-	}
-
-	databaseConfig, err := config.NewDatabaseConfig()
-	require.NoError(t, err)
-	databaseConfig.DSN += " lock_timeout=200"
-
-	state := &PostgresState{}
-	require.NoError(t, state.Connect(&config.ServerConfig{StateType: "postgres", Db: databaseConfig}))
-
-	db, err := state.orm.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-
-	// A DSN that silently dropped the parameter would make the tests below hang
-	// instead of exercising the failure they are about.
-	var timeout string
-	require.NoError(t, state.orm.Raw("SELECT current_setting('lock_timeout')").Scan(&timeout).Error)
-	require.Equal(t, "200ms", timeout)
+	state := env.secondReplica(t)
+	state.lockTimeout = 200 * time.Millisecond
 
 	return state
 }
@@ -73,7 +50,7 @@ func TestPostgresState_SupersedeFailureStillStoresTheTask(t *testing.T) {
 	holdRowLock(t, env, blocked.Id)
 
 	newer := sampleTask("app-savepoint")
-	added, cancelled, err := newImpatientState(t).SupersedeAndAdd(newer, "superseded")
+	added, cancelled, err := env.newImpatientState(t).SupersedeAndAdd(newer, "superseded")
 
 	require.NoError(t, err, "a supersede that timed out must not refuse the deployment")
 	require.NotNil(t, added)
@@ -111,22 +88,56 @@ func TestPostgresState_RejectedInsertRollsBackTheSupersede(t *testing.T) {
 	assert.Len(t, stored, 1, "the rejected task must not be stored")
 }
 
-// Advisory locks are one flat 64-bit namespace shared with the git write-back's
-// per-repository keys, so the "app:" prefix is the only thing keeping an
-// application from blocking on a repository's lock. Without it this hangs.
-func TestPostgresState_AppLockDoesNotCollideWithRepositoryLocks(t *testing.T) {
+// An anonymous caller chooses the app name, and an FNV-1a collision with a repository URL
+// is computable. App keys therefore live in a key space the write-back's locks are not in,
+// which this shows with the strongest collision there is: the same 64 bits.
+func TestPostgresState_AppLockCannotReachRepositoryLocks(t *testing.T) {
 	env := newPostgresTestEnv(t)
+
+	app := "app-collision"
+	repositoryKey := int64(appLockClass)<<32 | int64(uint32(appLockID(app)))
+	env.holdAdvisoryLock(t, "SELECT pg_advisory_lock($1)", repositoryKey)
+
+	_, _, err := env.newImpatientState(t).SupersedeAndAdd(sampleTask(app), "superseded")
+	require.NoError(t, err, "a submission must never wait on a repository's lock")
+}
+
+// Without a limit, submissions queued behind a stuck one would hold every pooled
+// connection for as long as it lives.
+func TestPostgresState_SubmissionGivesUpOnAHeldAppLock(t *testing.T) {
+	env := newPostgresTestEnv(t)
+
+	app := "app-held"
+	env.holdAdvisoryLock(t, "SELECT pg_advisory_lock($1, $2)", appLockClass, appLockID(app))
+
+	_, _, err := env.newImpatientState(t).SupersedeAndAdd(sampleTask(app), "superseded")
+	require.ErrorContains(t, err, "lock timeout")
+
+	_, _, err = env.newImpatientState(t).SupersedeAndAdd(sampleTask("app-other"), "superseded")
+	require.NoError(t, err, "another application must not queue behind it")
+
+	var timeout string
+	require.NoError(t, env.state.orm.Raw("SELECT current_setting('lock_timeout')").Scan(&timeout).Error)
+	assert.Equal(t, "0", timeout, "the limit must not leak to the next user of the connection")
+}
+
+func TestPostgresState_ConnectBoundsSubmissionLocks(t *testing.T) {
+	assert.Equal(t, submissionLockTimeout, newPostgresTestEnv(t).state.lockTimeout)
+}
+
+// holdAdvisoryLock takes an advisory lock on its own connection until the test ends.
+func (env *postgresTestEnv) holdAdvisoryLock(t *testing.T, query string, keys ...any) {
+	t.Helper()
 
 	db, err := env.state.orm.DB()
 	require.NoError(t, err)
-
-	// The key the write-back would take for a repository named "app-collision".
 	held, err := db.Conn(context.Background())
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = held.Close() })
-	_, err = held.ExecContext(context.Background(), "SELECT pg_advisory_lock($1)", lock.GenerateLockID("app-collision"))
-	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = held.ExecContext(context.Background(), "SELECT pg_advisory_unlock_all()")
+		_ = held.Close()
+	})
 
-	_, _, err = newImpatientState(t).SupersedeAndAdd(sampleTask("app-collision"), "superseded")
-	require.NoError(t, err, "an application must not wait on the lock of a same-named repository")
+	_, err = held.ExecContext(context.Background(), query, keys...)
+	require.NoError(t, err)
 }

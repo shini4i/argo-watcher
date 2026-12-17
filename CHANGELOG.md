@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the clone.
 - Override write-back refuses an image tag that is not a valid tag, optionally followed by
   `@sha256:<digest>`. A crafted tag could otherwise set other Helm values or manifest fields.
+- `GIT_OP_TIMEOUT` now covers the SSH connection and handshake. A Git host that accepted the
+  connection and stayed silent could otherwise block write-backs to that repository until
+  the process restarted.
+- A submission can no longer block on a Git repository's lock, which a crafted application
+  name made possible. It also gives up after waiting 10 seconds for another submission of
+  the same application.
+- A submission the database refuses now answers with a generic error instead of the
+  database's own message. The cause is in the server log.
 
 ## [1.8.1] - 2026-12-16
 

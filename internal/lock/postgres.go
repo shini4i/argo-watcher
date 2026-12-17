@@ -101,8 +101,9 @@ func lockPollDelay(attempt uint) time.Duration {
 }
 
 // GenerateLockID creates a deterministic 64-bit integer from a string key, using
-// FNV-1a. Every caller must derive its key through this: advisory locks share one
-// flat namespace, so two hashings of the same resource would not exclude each other.
+// FNV-1a. Every caller locking the same resource must derive its key through this, or
+// the two would not exclude each other. Anything a lower-trust caller can name belongs in
+// PostgreSQL's separate two-integer key space instead: FNV-1a collisions are computable.
 func GenerateLockID(key string) int64 {
 	hasher := fnv.New64a()
 	// The Write method on hash.Hash never returns an error.

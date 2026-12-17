@@ -122,7 +122,7 @@ Host key verification is on: a remote whose key is not listed fails the push. `S
 
 ### Retry and timeout budget
 
-`GIT_OP_TIMEOUT` bounds a single attempt, not the whole loop — worst case is `GIT_OP_TIMEOUT × GIT_MAX_ATTEMPTS` plus jittered backoff between attempts (capped-exponential, from roughly 250ms to at most 2s, deliberately tight so a retry can win a push race).
+`GIT_OP_TIMEOUT` bounds a single attempt, the SSH connection and handshake included, not the whole loop — worst case is `GIT_OP_TIMEOUT × GIT_MAX_ATTEMPTS` plus jittered backoff between attempts (capped-exponential, from roughly 250ms to at most 2s, deliberately tight so a retry can win a push race).
 
 Retries exist for contention on a shared repository: each attempt re-fetches, re-applies and re-pushes, and the final attempt discards the on-disk cache and clones fresh, so a poisoned cache heals itself. Raising `GIT_MAX_ATTEMPTS` cannot let an older deployment overwrite a newer one — a superseded task aborts its write-back before every attempt.
 

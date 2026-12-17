@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -17,7 +19,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/shini4i/argo-watcher/internal/config"
-	"github.com/shini4i/argo-watcher/internal/lock"
 	"github.com/shini4i/argo-watcher/internal/models"
 	"github.com/shini4i/argo-watcher/internal/state/state_models"
 )
@@ -31,6 +32,15 @@ const whereStatusAppNotFound = "status = 'app not found'"
 // supersedeSavepoint names the savepoint SupersedeAndAdd rolls back to when the
 // supersede fails, so the insert it shares a transaction with can still proceed.
 const supersedeSavepoint = "supersede"
+
+// appLockClass is the first key of every per-application advisory lock. PostgreSQL keeps
+// two-integer keys apart from the single bigint the git write-back locks a repository
+// with, so no application name can block on, or hold, a repository's lock.
+const appLockClass = 1
+
+// submissionLockTimeout bounds each lock wait of a submission, so a stuck one gives its
+// pooled connection back.
+const submissionLockTimeout = 10 * time.Second
 
 // retentionDeleteBatchSize is how many expired tasks one DELETE removes. It
 // keeps each statement short enough not to hold locks or grow a transaction for
@@ -46,6 +56,8 @@ type PostgresState struct {
 	// older than the window, performed by the obsolete-task sweep.
 	retentionEnabled bool
 	retentionDays    int
+	// lockTimeout is how long a submission waits on any one lock. Zero waits forever.
+	lockTimeout time.Duration
 }
 
 var _ TaskRepository = (*PostgresState)(nil)
@@ -74,6 +86,8 @@ func (state *PostgresState) Connect(serverConfig *config.ServerConfig) error {
 	}
 	state.ownerId = ownerId
 	slog.Debug("Task lease owner id assigned", "owner_id", ownerId)
+
+	state.lockTimeout = submissionLockTimeout
 
 	state.retentionEnabled = serverConfig.TaskRetentionEnabled
 	state.retentionDays = serverConfig.TaskRetentionDays
@@ -412,10 +426,10 @@ func (state *PostgresState) classifyRefusedWrite(id uuid.UUID) error {
 	return ErrTaskNotOwned
 }
 
-// SupersedeAndAdd serialises submissions per app with an advisory lock, then
-// cancels what the new task supersedes and inserts it in one transaction. The
-// supersede keeps its best-effort contract through a savepoint, so a failure
-// there cannot poison the insert. See the interface for the supersede rules.
+// SupersedeAndAdd serialises submissions per app with an advisory lock, failing after
+// lockTimeout, then cancels what the new task supersedes and inserts it in one transaction.
+// The supersede keeps its best-effort contract through a savepoint, so a failure there
+// cannot poison the insert. See the interface for the supersede rules.
 func (state *PostgresState) SupersedeAndAdd(task models.Task, reason string) (*models.Task, int64, error) {
 	var (
 		added     *models.Task
@@ -423,10 +437,16 @@ func (state *PostgresState) SupersedeAndAdd(task models.Task, reason string) (*m
 	)
 
 	err := state.orm.Transaction(func(tx *gorm.DB) error {
+		// SET takes no bound parameters; the last argument keeps this to the transaction.
+		if err := tx.Exec("SELECT set_config('lock_timeout', ?, true)",
+			fmt.Sprintf("%dms", state.lockTimeout.Milliseconds())).Error; err != nil {
+			return err
+		}
+
 		// Serialised per application, so a concurrent submission for the same app
 		// waits rather than reading the set of in-progress tasks this one is about
 		// to join. Transaction-scoped: the lock is released by the commit below.
-		if err := tx.Exec("SELECT pg_advisory_xact_lock(?)", appLockID(task.App)).Error; err != nil {
+		if err := tx.Exec("SELECT pg_advisory_xact_lock(?, ?)", appLockClass, appLockID(task.App)).Error; err != nil {
 			return err
 		}
 
@@ -454,11 +474,14 @@ func (state *PostgresState) SupersedeAndAdd(task models.Task, reason string) (*m
 	return added, cancelled, nil
 }
 
-// appLockID derives the advisory-lock key for an application. Advisory locks are
-// a flat 64-bit namespace shared with the git write-back's per-repository locks,
-// so the prefix is what keeps an application from colliding with a repository URL.
-func appLockID(app string) int64 {
-	return lock.GenerateLockID("app:" + app)
+// appLockID derives an application's key within appLockClass. Two applications whose
+// names collide only queue behind each other's submissions.
+func appLockID(app string) int32 {
+	hasher := fnv.New32a()
+	// The Write method on hash.Hash never returns an error.
+	_, _ = io.WriteString(hasher, app)
+	// PostgreSQL takes a signed key, so wrapping to a negative value is fine.
+	return int32(hasher.Sum32()) // #nosec G115
 }
 
 // supersedeInProgress cancels the in-progress tasks of the app that the new task

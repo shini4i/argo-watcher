@@ -289,14 +289,32 @@ func TestGetStateReportsABackendFailureWithoutLeakingIt(t *testing.T) {
 }
 
 // Submission takes no credential, so the same masking GET /api/v1/tasks got must
-// hold here: the history read now wraps the driver error, and without the mask it
-// would travel to any caller that can reach the endpoint.
-func TestAddTaskDoesNotLeakTheDatabaseErrorFromTheHistoryRead(t *testing.T) {
+// hold here: without it the driver error would travel to any caller that can reach
+// the endpoint.
+func TestAddTaskDoesNotLeakTheDatabaseError(t *testing.T) {
+	driverError := errors.New(`canceling statement due to lock timeout (SQLSTATE 55P03) host=db.internal`)
+
+	t.Run("from the history read", func(t *testing.T) {
+		repo := mocks.NewMockTaskRepository(gomock.NewController(t))
+		repo.EXPECT().GetTasks(gomock.Any()).Return(nil, int64(0), driverError)
+		assertSubmissionHidesTheDatabaseError(t, repo)
+	})
+
+	t.Run("from the insert", func(t *testing.T) {
+		repo := mocks.NewMockTaskRepository(gomock.NewController(t))
+		repo.EXPECT().GetTasks(gomock.Any()).Return(nil, int64(0), nil)
+		repo.EXPECT().SupersedeAndAdd(gomock.Any(), gomock.Any()).Return(nil, int64(0), driverError)
+		assertSubmissionHidesTheDatabaseError(t, repo)
+	})
+}
+
+// assertSubmissionHidesTheDatabaseError submits a task to a server over repo and checks
+// that the refusal names no database detail.
+func assertSubmissionHidesTheDatabaseError(t *testing.T, repo *mocks.MockTaskRepository) {
+	t.Helper()
+
 	ctrl := gomock.NewController(t)
-	repo := mocks.NewMockTaskRepository(ctrl)
 	repo.EXPECT().Check().Return(true).AnyTimes()
-	repo.EXPECT().GetTasks(gomock.Any()).
-		Return(nil, int64(0), fmt.Errorf(`relation "tasks" does not exist (SQLSTATE 42P01) host=db.internal`))
 
 	lockdown, err := NewLockdown("", lock.NewInMemoryDeployLockStore())
 	require.NoError(t, err)

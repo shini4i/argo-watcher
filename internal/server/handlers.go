@@ -234,7 +234,7 @@ func (env *Env) addTask(w http.ResponseWriter, r *http.Request) {
 		// Submission takes no credential, so a backend failure's driver text must not
 		// travel with the response. Every other cause here names a client mistake.
 		message := err.Error()
-		if errors.Is(err, argocd.ErrTaskHistoryUnavailable) {
+		if errors.Is(err, argocd.ErrTaskHistoryUnavailable) || errors.Is(err, argocd.ErrTaskNotStored) {
 			message = internalErrorMessage
 		}
 		writeJSON(w, http.StatusServiceUnavailable, models.TaskStatus{
