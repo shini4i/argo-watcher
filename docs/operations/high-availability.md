@@ -23,7 +23,7 @@ table, so the task list and task details are identical everywhere.
 
 Accepting a task claims it. The claim is a lease held in the `tasks` row:
 `owner_id` names the replica and `lease_expires_at` is when the claim lapses.
-The owner extends it every 10 seconds for as long as it is watching the rollout.
+The owner extends it every 6 seconds for as long as it is watching the rollout.
 
 Every replica sweeps for lapsed leases on a 15-second timer and takes over what
 it finds. A lease is lapsed when its owner stopped renewing it — because the pod
@@ -46,6 +46,10 @@ Stopping is not the only guard. A replica checks its claim and then spends
 seconds reaching the outcome, so the claim can move on while a write is already
 under way. The database refuses that write: a status only lands for the task's
 current owner, or for a task nobody has claimed.
+
+If the database cannot be reached when a rollout ends, the owner retries the write for
+about 15 seconds. After that it reports nothing, and the replica that resumes the
+deployment records and announces its outcome.
 
 ### How long a deployment is unattended
 

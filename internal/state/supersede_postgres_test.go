@@ -187,3 +187,19 @@ func TestPostgresState_WaitingSubmissionsLeaveConnectionsForTheLockHolder(t *tes
 func TestAppLockIDIsStableAcrossVersions(t *testing.T) {
 	assert.Equal(t, lock.GenerateLockID("app:demo"), appLockID("demo"))
 }
+
+// A row another transaction holds stands in for a stalled connection: the write must give
+// up by itself, or the monitor recording the outcome would never get to retry it.
+func TestPostgresState_SetTaskStatusGivesUpOnAStalledWrite(t *testing.T) {
+	env := newPostgresTestEnv(t)
+
+	blocked := env.addTask(t, sampleTask("app-stalled-write"))
+	holdRowLock(t, env, blocked.Id)
+
+	started := time.Now()
+	err := env.state.SetTaskStatus(blocked.Id, models.StatusDeployedMessage, "")
+
+	require.Error(t, err)
+	assert.Less(t, time.Since(started), 2*taskQueryTimeout)
+	assertStatus(t, env.state, blocked.Id, models.StatusInProgressMessage)
+}

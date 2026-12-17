@@ -20,6 +20,13 @@ import (
 const (
 	// legacyRetryIntervals preserves the historical 15-step retry window (assumes 15s retry delay, totaling ~3m45s).
 	legacyRetryIntervals = 15
+
+	// statusWriteRetryDelay is the pause between attempts to store a terminal status.
+	statusWriteRetryDelay = time.Second
+
+	// statusWriteRetryWindow bounds those attempts. Half the lease rides out a database
+	// restart, and leaves the task to the sweep soon after a longer outage ends.
+	statusWriteRetryWindow = state.TaskLeaseTTL / 2
 )
 
 // errForceRetry is an internal sentinel used to keep retry-go polling while the rollout has not reached a final state.
@@ -115,16 +122,22 @@ type DeploymentMonitor struct {
 	// refreshApp is the instance-wide default for requesting an ArgoCD refresh during status checks.
 	// A per-task Refresh override takes precedence (see resolveRefresh).
 	refreshApp bool
+	// statusWriteRetryDelay and statusWriteRetryWindow are fields so tests need not wait
+	// out the real ones.
+	statusWriteRetryDelay  time.Duration
+	statusWriteRetryWindow time.Duration
 }
 
 // NewDeploymentMonitor creates a deployment monitor with the supplied configuration.
 func NewDeploymentMonitor(argo Argo, registryProxyUrl string, retryOptions []retry.Option, acceptSuspended bool, retryDelay time.Duration) *DeploymentMonitor {
 	return &DeploymentMonitor{
-		argo:             argo,
-		registryProxyUrl: registryProxyUrl,
-		retryOptions:     retryOptions,
-		acceptSuspended:  acceptSuspended,
-		retryDelay:       retryDelay,
+		argo:                   argo,
+		registryProxyUrl:       registryProxyUrl,
+		retryOptions:           retryOptions,
+		acceptSuspended:        acceptSuspended,
+		retryDelay:             retryDelay,
+		statusWriteRetryDelay:  statusWriteRetryDelay,
+		statusWriteRetryWindow: statusWriteRetryWindow,
 	}
 }
 
@@ -416,29 +429,34 @@ func (monitor *DeploymentMonitor) rolloutWindow(task models.Task) time.Duration 
 // ProcessDeploymentResult determines if the deployment was successful and updates the appropriate
 // status and metrics. waited is how long the rollout was polled, reported in the failure message so
 // the user can tell a rollout that ran out its window from one that failed immediately.
-func (monitor *DeploymentMonitor) ProcessDeploymentResult(task *models.Task, application *models.Application, waited time.Duration) bool {
+func (monitor *DeploymentMonitor) ProcessDeploymentResult(task *models.Task, application *models.Application, waited time.Duration, claimLost func() bool) bool {
 	status := rolloutStatus(application, task.ListImages(), monitor.registryProxyUrl, monitor.acceptSuspended)
 	if application.IsFireAndForgetModeActive() {
 		status = ArgoRolloutAppSuccess
 	}
 
 	if status == ArgoRolloutAppSuccess {
-		return monitor.handleDeploymentSuccess(task)
+		return monitor.handleDeploymentSuccess(task, claimLost)
 	}
 
-	return monitor.handleDeploymentFailure(task, status, application, waited)
+	return monitor.handleDeploymentFailure(task, status, application, waited, claimLost)
 }
 
-// storedTaskStatus returns the task's status as the shared state holds it, or an empty
-// string when it cannot be read. A read error reads as "keep going" so a transient state
-// hiccup does not end an otherwise healthy rollout; the check runs again on the next poll.
-func (monitor *DeploymentMonitor) storedTaskStatus(id string) string {
+// storedTask returns the task as the shared state holds it, or an empty one when it cannot
+// be read. A read error reads as "keep going" so a transient state hiccup does not end an
+// otherwise healthy rollout; the check runs again on the next poll.
+func (monitor *DeploymentMonitor) storedTask(id string) models.Task {
 	current, err := monitor.argo.State.GetTask(id)
 	if err != nil {
 		slog.Warn("Could not read the stored task status", "error", err, "id", id)
-		return ""
+		return models.Task{}
 	}
-	return current.Status
+	return *current
+}
+
+// storedTaskStatus returns the status of storedTask, empty when it cannot be read.
+func (monitor *DeploymentMonitor) storedTaskStatus(id string) string {
+	return monitor.storedTask(id).Status
 }
 
 // taskSuperseded reports whether a newer deployment for the same app has marked the
@@ -462,28 +480,55 @@ func (monitor *DeploymentMonitor) taskEndedElsewhere(id string) error {
 	}
 }
 
-// recordStatus writes the task's terminal status and reports whether this replica
-// decided it. A refusal means the claim moved on mid-write — taken over, or released
-// at shutdown — so whoever resumes the task reaches the outcome and the caller must
-// not count or announce one. Any other failure is logged and the outcome stands.
-func (monitor *DeploymentMonitor) recordStatus(task *models.Task, status, reason string) bool {
+// recordStatus stores the task's terminal status, retrying a write the store could not
+// take until claimLost, and reports whether this replica decided the outcome. On false the
+// caller must not count or announce one: something else ended the task, or will resume it.
+func (monitor *DeploymentMonitor) recordStatus(task *models.Task, status, reason string, claimLost func() bool) bool {
+	deadline := time.Now().Add(monitor.statusWriteRetryWindow)
 	err := monitor.argo.State.SetTaskStatus(task.Id, status, reason)
-	if errors.Is(err, state.ErrTaskNotOwned) {
+	firstWriteFailed := isRetryableStatusWrite(err)
+	for isRetryableStatusWrite(err) && time.Now().Before(deadline) && !claimLost() {
+		slog.Warn("Could not store the task status; retrying", "error", err, "id", task.Id)
+		time.Sleep(monitor.statusWriteRetryDelay)
+		err = monitor.argo.State.SetTaskStatus(task.Id, status, reason)
+	}
+
+	// A failed write may still have landed, with only its answer lost. Once the claim is
+	// gone, an equal status may just as well be the next owner's.
+	if err != nil && firstWriteFailed && !claimLost() && monitor.storedTaskStatus(task.Id) == status {
+		return true
+	}
+
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, state.ErrTaskNotOwned):
 		slog.Info("Left the outcome to whichever replica resumes this deployment.", "id", task.Id)
 		return false
-	}
-	if errors.Is(err, state.ErrTaskEnded) {
+	case errors.Is(err, state.ErrTaskEnded):
 		// A newer deployment cancelled it, or the sweep gave up on it, while this replica
 		// was deciding. That outcome is stored and is what the client polling the task
 		// reads; announcing or counting one of our own here would contradict it.
 		slog.Info("Deployment was already ended by something else; leaving its outcome alone.", "id", task.Id)
 		return false
-	}
-	if err != nil {
+	case errors.Is(err, state.ErrTaskNotFound):
+		// No row is left for a sweep to resume, so the outcome is reported here or nowhere.
 		slog.Error("Failed to change task status", "error", err, "id", task.Id)
+		return true
+	default:
+		slog.Error("Could not store the task status; leaving the deployment to be resumed",
+			"status", status, "reason", reason, "error", err, "id", task.Id)
+		return false
 	}
+}
 
-	return true
+// isRetryableStatusWrite reports whether a status write failed without the store judging
+// it. The store's own refusals are final.
+func isRetryableStatusWrite(err error) bool {
+	return err != nil &&
+		!errors.Is(err, state.ErrTaskNotOwned) &&
+		!errors.Is(err, state.ErrTaskEnded) &&
+		!errors.Is(err, state.ErrTaskNotFound)
 }
 
 // HandleArgoAPIFailure processes API errors and updates task status accordingly.
@@ -495,12 +540,12 @@ func (monitor *DeploymentMonitor) recordStatus(task *models.Task, status, reason
 // Only then may the app name label a metric: without a confirmation the name is only as
 // trustworthy as the submission that supplied it, so the failure is counted under no app
 // at all (issue #552).
-func (monitor *DeploymentMonitor) HandleArgoAPIFailure(task *models.Task, err error, confirmed bool) bool {
+func (monitor *DeploymentMonitor) HandleArgoAPIFailure(task *models.Task, err error, confirmed bool, claimLost func() bool) bool {
 	finalStatus := determineFailureStatus(*task, err)
 	reason := argoFailureReason(*task, err)
 	slog.Warn("Deployment not completed", "status", finalStatus, "reason", reason, "id", task.Id)
 
-	recorded := monitor.recordStatus(task, finalStatus, reason)
+	recorded := monitor.recordStatus(task, finalStatus, reason, claimLost)
 	task.Status = finalStatus
 
 	// Counted only for an outcome this replica decided: on a handover the owner
@@ -530,11 +575,11 @@ func argoFailureReason(task models.Task, err error) string {
 // is always "failed", never the "aborted" reserved for an unreachable ArgoCD: the write-back
 // did not complete, so this replica has no rollout to report at all. The app was confirmed
 // before the write-back ran, so its name may label the metric (issue #552).
-func (monitor *DeploymentMonitor) HandleWriteBackFailure(task *models.Task, writeBackErr *WriteBackError) bool {
+func (monitor *DeploymentMonitor) HandleWriteBackFailure(task *models.Task, writeBackErr *WriteBackError, claimLost func() bool) bool {
 	slog.Warn("App deployment failed: the image tag could not be written back to git.",
 		"app", task.App, "error", writeBackErr.Err, "id", task.Id)
 
-	recorded := monitor.recordStatus(task, models.StatusFailedMessage, writeBackErr.Reason())
+	recorded := monitor.recordStatus(task, models.StatusFailedMessage, writeBackErr.Reason(), claimLost)
 	task.Status = models.StatusFailedMessage
 	if recorded {
 		monitor.argo.metrics.AddFailedDeployment(task.App)
@@ -545,11 +590,11 @@ func (monitor *DeploymentMonitor) HandleWriteBackFailure(task *models.Task, writ
 
 // HandleImageNotPartOfApp fails the task immediately instead of letting it run out its
 // timeout waiting for an image the application will never have.
-func (monitor *DeploymentMonitor) HandleImageNotPartOfApp(task *models.Task, imageErr *ImageNotPartOfAppError) bool {
+func (monitor *DeploymentMonitor) HandleImageNotPartOfApp(task *models.Task, imageErr *ImageNotPartOfAppError, claimLost func() bool) bool {
 	slog.Warn("App deployment failed: expected image is not part of the application.",
 		"image", imageErr.Image, "app", imageErr.App, "id", task.Id)
 
-	recorded := monitor.recordStatus(task, models.StatusFailedMessage, imageErr.Reason())
+	recorded := monitor.recordStatus(task, models.StatusFailedMessage, imageErr.Reason(), claimLost)
 	task.Status = models.StatusFailedMessage
 	if recorded {
 		monitor.argo.metrics.AddFailedDeployment(task.App)
@@ -558,10 +603,10 @@ func (monitor *DeploymentMonitor) HandleImageNotPartOfApp(task *models.Task, ima
 	return recorded
 }
 
-func (monitor *DeploymentMonitor) handleDeploymentSuccess(task *models.Task) bool {
+func (monitor *DeploymentMonitor) handleDeploymentSuccess(task *models.Task, claimLost func() bool) bool {
 	slog.Info("App is running on the expected version.", "id", task.Id)
 
-	recorded := monitor.recordStatus(task, models.StatusDeployedMessage, "")
+	recorded := monitor.recordStatus(task, models.StatusDeployedMessage, "", claimLost)
 	task.Status = models.StatusDeployedMessage
 	// Clearing the gauge for a rollout the owner decided would erase its failures.
 	if recorded {
@@ -571,7 +616,7 @@ func (monitor *DeploymentMonitor) handleDeploymentSuccess(task *models.Task) boo
 	return recorded
 }
 
-func (monitor *DeploymentMonitor) handleDeploymentFailure(task *models.Task, status string, application *models.Application, waited time.Duration) bool {
+func (monitor *DeploymentMonitor) handleDeploymentFailure(task *models.Task, status string, application *models.Application, waited time.Duration, claimLost func() bool) bool {
 	slog.Warn("App deployment failed.", "id", task.Id)
 	tree := monitor.fetchResourceTree(task)
 	reason := fmt.Sprintf(
@@ -579,7 +624,7 @@ func (monitor *DeploymentMonitor) handleDeploymentFailure(task *models.Task, sta
 		rolloutFailureHeadline(application, status, waited),
 		rolloutMessage(application, status, task.ListImages(), tree),
 	)
-	recorded := monitor.recordStatus(task, models.StatusFailedMessage, reason)
+	recorded := monitor.recordStatus(task, models.StatusFailedMessage, reason, claimLost)
 	task.Status = models.StatusFailedMessage
 	// The resource-tree fetch above widens the window between the lease check and
 	// the write, so this is the most likely place for the claim to have moved on.

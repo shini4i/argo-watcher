@@ -664,10 +664,12 @@ func TestDeploymentMonitorHandleDeploymentSuccessHandlesStateError(t *testing.T)
 
 	task := models.Task{Id: "task-id", App: "demo", Validated: true}
 
-	metrics.EXPECT().ResetFailedDeployment(task.App)
-	state.EXPECT().SetTaskStatus(task.Id, models.StatusDeployedMessage, "").Return(errors.New("update failed"))
+	monitor.statusWriteRetryWindow = 0
 
-	monitor.handleDeploymentSuccess(&task)
+	state.EXPECT().SetTaskStatus(task.Id, models.StatusDeployedMessage, "").Return(errors.New("update failed"))
+	state.EXPECT().GetTask(task.Id).Return(&models.Task{Status: models.StatusInProgressMessage}, nil)
+
+	assert.False(t, monitor.handleDeploymentSuccess(&task, claimNeverLost))
 	assert.Equal(t, models.StatusDeployedMessage, task.Status)
 }
 
@@ -695,12 +697,14 @@ func TestDeploymentMonitorHandleDeploymentFailureHandlesStateError(t *testing.T)
 	application := &models.Application{}
 	application.Status.Summary.Images = []string{"example.com/app:v1"}
 
-	metrics.EXPECT().AddFailedDeployment(task.App)
+	monitor.statusWriteRetryWindow = 0
+
 	state.EXPECT().
 		SetTaskStatus(task.Id, models.StatusFailedMessage, gomock.Any()).
 		Return(errors.New("update failed"))
+	state.EXPECT().GetTask(task.Id).Return(&models.Task{Status: models.StatusInProgressMessage}, nil)
 
-	monitor.handleDeploymentFailure(&task, ArgoRolloutAppNotHealthy, application, 0)
+	assert.False(t, monitor.handleDeploymentFailure(&task, ArgoRolloutAppNotHealthy, application, 0, claimNeverLost))
 	assert.Equal(t, models.StatusFailedMessage, task.Status)
 }
 
@@ -744,7 +748,7 @@ func TestDeploymentMonitorHandleDeploymentFailureEnrichesReasonFromResourceTree(
 			return nil
 		})
 
-	monitor.handleDeploymentFailure(&task, ArgoRolloutAppNotAvailable, application, 0)
+	monitor.handleDeploymentFailure(&task, ArgoRolloutAppNotAvailable, application, 0, claimNeverLost)
 
 	assert.Contains(t, capturedReason, "Unhealthy resources:")
 	assert.Contains(t, capturedReason, `Pod(app-xyz) Degraded with message Back-off pulling image "example.com/app:v2": ErrImagePull`)
@@ -789,7 +793,7 @@ func TestDeploymentMonitorProcessDeploymentResultReportsTimeWaited(t *testing.T)
 			return nil
 		})
 
-	monitor.ProcessDeploymentResult(&task, application, 4*time.Minute)
+	monitor.ProcessDeploymentResult(&task, application, 4*time.Minute, claimNeverLost)
 
 	assert.Equal(t,
 		"Deployment failed: ArgoCD reports sync status OutOfSync after waiting 4m0s.\n\n"+
@@ -833,7 +837,7 @@ func TestDeploymentMonitorHandleDeploymentFailureResourceTreeErrorIsNonFatal(t *
 			return nil
 		})
 
-	monitor.handleDeploymentFailure(&task, ArgoRolloutAppNotAvailable, application, 0)
+	monitor.handleDeploymentFailure(&task, ArgoRolloutAppNotAvailable, application, 0, claimNeverLost)
 
 	assert.Equal(t, models.StatusFailedMessage, task.Status)
 	assert.Contains(t, capturedReason, "Rollout status is not available")
@@ -1050,12 +1054,14 @@ func TestDeploymentMonitorHandleArgoAPIFailureHandlesStateError(t *testing.T) {
 
 	task := models.Task{Id: "task-id", App: "demo", Validated: true}
 
-	metrics.EXPECT().AddFailedDeployment(task.App)
+	monitor.statusWriteRetryWindow = 0
+
 	state.EXPECT().
 		SetTaskStatus(task.Id, models.StatusFailedMessage, gomock.Any()).
 		Return(errors.New("persist failed"))
+	state.EXPECT().GetTask(task.Id).Return(&models.Task{Status: models.StatusInProgressMessage}, nil)
 
-	monitor.HandleArgoAPIFailure(&task, fmt.Errorf("boom"), true)
+	assert.False(t, monitor.HandleArgoAPIFailure(&task, fmt.Errorf("boom"), true, claimNeverLost))
 }
 
 // TestDeploymentMonitorHandleArgoAPIFailureAbortCountsAsFailure verifies that an
@@ -1078,7 +1084,7 @@ func TestDeploymentMonitorHandleArgoAPIFailureAbortCountsAsFailure(t *testing.T)
 	metrics.EXPECT().AddFailedDeployment(task.App)
 	state.EXPECT().SetTaskStatus(task.Id, models.StatusAborted, gomock.Any())
 
-	monitor.HandleArgoAPIFailure(&task, context.DeadlineExceeded, true)
+	monitor.HandleArgoAPIFailure(&task, context.DeadlineExceeded, true, claimNeverLost)
 	assert.Equal(t, models.StatusAborted, task.Status)
 }
 
@@ -2109,7 +2115,7 @@ func TestArgoStatusUpdater_processDeploymentResult(t *testing.T) {
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusDeployedMessage, "")
 
-		updater.monitor.ProcessDeploymentResult(&task, app, 0)
+		updater.monitor.ProcessDeploymentResult(&task, app, 0, claimNeverLost)
 		assert.Equal(t, models.StatusDeployedMessage, task.Status)
 	})
 
@@ -2123,7 +2129,7 @@ func TestArgoStatusUpdater_processDeploymentResult(t *testing.T) {
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusDeployedMessage, "")
 
-		updater.monitor.ProcessDeploymentResult(&task, app, 0)
+		updater.monitor.ProcessDeploymentResult(&task, app, 0, claimNeverLost)
 		assert.Equal(t, models.StatusDeployedMessage, task.Status)
 	})
 
@@ -2142,7 +2148,7 @@ func TestArgoStatusUpdater_processDeploymentResult(t *testing.T) {
 		metricsMock.EXPECT().ResetFailedDeployment(task.App)
 		stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusDeployedMessage, "")
 
-		updater.monitor.ProcessDeploymentResult(&task, app, 0)
+		updater.monitor.ProcessDeploymentResult(&task, app, 0, claimNeverLost)
 		assert.Equal(t, models.StatusDeployedMessage, task.Status)
 	})
 
@@ -2155,7 +2161,7 @@ func TestArgoStatusUpdater_processDeploymentResult(t *testing.T) {
 		metricsMock.EXPECT().AddFailedDeployment(task.App)
 		stateMock.EXPECT().SetTaskStatus(gomock.Any(), models.StatusFailedMessage, gomock.Any())
 
-		updater.monitor.ProcessDeploymentResult(&task, app, 0)
+		updater.monitor.ProcessDeploymentResult(&task, app, 0, claimNeverLost)
 		assert.Equal(t, models.StatusFailedMessage, task.Status)
 	})
 }
@@ -2183,7 +2189,7 @@ func TestArgoStatusUpdater_handleArgoAPIFailure(t *testing.T) {
 		metricsMock.EXPECT().AddFailedDeployment(task.App)
 		stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusFailedMessage, gomock.Any())
 
-		updater.monitor.HandleArgoAPIFailure(&task, err, true)
+		updater.monitor.HandleArgoAPIFailure(&task, err, true, claimNeverLost)
 
 		// The resolved terminal status must be reflected back onto the task so the
 		// result notification does not report a stale "in progress" for a failure.
@@ -2200,7 +2206,7 @@ func TestArgoStatusUpdater_handleArgoAPIFailure(t *testing.T) {
 		metricsMock.EXPECT().AddUnconfirmedFailure()
 		stateMock.EXPECT().SetTaskStatus(task.Id, gomock.Any(), gomock.Any())
 
-		updater.monitor.HandleArgoAPIFailure(&task, err, false)
+		updater.monitor.HandleArgoAPIFailure(&task, err, false, claimNeverLost)
 	})
 }
 
@@ -3168,14 +3174,14 @@ func TestDeploymentMonitorRefusedWriteLeavesTheGaugesAlone(t *testing.T) {
 		monitor, stateMock, task := newMonitor(t)
 		stateMock.EXPECT().SetTaskStatus(task.Id, gomock.Any(), gomock.Any()).Return(state.ErrTaskNotOwned)
 
-		assert.False(t, monitor.HandleArgoAPIFailure(&task, fmt.Errorf("boom"), true))
+		assert.False(t, monitor.HandleArgoAPIFailure(&task, fmt.Errorf("boom"), true, claimNeverLost))
 	})
 
 	t.Run("an unconfirmed API failure does not count one", func(t *testing.T) {
 		monitor, stateMock, task := newMonitor(t)
 		stateMock.EXPECT().SetTaskStatus(task.Id, gomock.Any(), gomock.Any()).Return(state.ErrTaskNotOwned)
 
-		assert.False(t, monitor.HandleArgoAPIFailure(&task, fmt.Errorf("boom"), false))
+		assert.False(t, monitor.HandleArgoAPIFailure(&task, fmt.Errorf("boom"), false, claimNeverLost))
 	})
 
 	t.Run("a missing image does not count one", func(t *testing.T) {
@@ -3183,14 +3189,14 @@ func TestDeploymentMonitorRefusedWriteLeavesTheGaugesAlone(t *testing.T) {
 		stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusFailedMessage, gomock.Any()).Return(state.ErrTaskNotOwned)
 
 		imageErr := &ImageNotPartOfAppError{App: task.App, Image: "app", DesiredImages: []string{"other"}}
-		assert.False(t, monitor.HandleImageNotPartOfApp(&task, imageErr))
+		assert.False(t, monitor.HandleImageNotPartOfApp(&task, imageErr, claimNeverLost))
 	})
 
 	t.Run("a write-back failure does not count one", func(t *testing.T) {
 		monitor, stateMock, task := newMonitor(t)
 		stateMock.EXPECT().SetTaskStatus(task.Id, models.StatusFailedMessage, gomock.Any()).Return(state.ErrTaskNotOwned)
 
-		assert.False(t, monitor.HandleWriteBackFailure(&task, &WriteBackError{Err: errors.New("push rejected")}))
+		assert.False(t, monitor.HandleWriteBackFailure(&task, &WriteBackError{Err: errors.New("push rejected")}, claimNeverLost))
 	})
 
 	t.Run("a success does not clear the app's failures", func(t *testing.T) {
@@ -3203,7 +3209,7 @@ func TestDeploymentMonitorRefusedWriteLeavesTheGaugesAlone(t *testing.T) {
 		app.Status.Health.Status = "Healthy"
 		task.Images = []models.Image{{Image: "app", Tag: "v1"}}
 
-		assert.False(t, monitor.ProcessDeploymentResult(&task, app, time.Second))
+		assert.False(t, monitor.ProcessDeploymentResult(&task, app, time.Second, claimNeverLost))
 	})
 
 	// The path that opened the window the store's fence closes: it fetches the
@@ -3226,7 +3232,7 @@ func TestDeploymentMonitorRefusedWriteLeavesTheGaugesAlone(t *testing.T) {
 		app.Status.Sync.Status = "Synced"
 		app.Status.Health.Status = "Degraded"
 
-		assert.False(t, monitor.ProcessDeploymentResult(&task, app, time.Second))
+		assert.False(t, monitor.ProcessDeploymentResult(&task, app, time.Second, claimNeverLost))
 	})
 }
 

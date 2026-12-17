@@ -345,6 +345,11 @@ func (state *PostgresState) GetTasks(filter models.TaskFilter) ([]models.Task, i
 	return tasks, total, nil
 }
 
+// taskQueryTimeout bounds one read or status write of a single task. The DSN's
+// connect_timeout does not cover a statement on an open connection, so a stalled one would
+// block the rollout monitor indefinitely.
+const taskQueryTimeout = 5 * time.Second
+
 // GetTask retrieves a task by id. It returns ErrTaskNotFound when the id is
 // malformed or no matching row exists, and a wrapped error for any other
 // retrieval failure so callers can distinguish 404 from 500.
@@ -356,8 +361,11 @@ func (state *PostgresState) GetTask(id string) (*models.Task, error) {
 		return nil, ErrTaskNotFound
 	}
 
+	ctx, cancel := context.WithTimeout(context.Background(), taskQueryTimeout)
+	defer cancel()
+
 	var ormTask state_models.TaskModel
-	if err := state.orm.Take(&ormTask, "id = ?", id).Error; err != nil {
+	if err := state.orm.WithContext(ctx).Take(&ormTask, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrTaskNotFound
 		}
@@ -366,9 +374,9 @@ func (state *PostgresState) GetTask(id string) (*models.Task, error) {
 	return ormTask.ConvertToExternalTask(), nil
 }
 
-// SetTaskStatus errors if the id is malformed, returns ErrTaskNotFound when no task exists,
-// ErrTaskNotOwned when another instance holds the claim, and ErrTaskEnded when the task already
-// reached a terminal status.
+// SetTaskStatus errors if the id is malformed or the write outlasts taskQueryTimeout. It
+// returns ErrTaskNotFound when no task exists, ErrTaskNotOwned when another instance holds
+// the claim, and ErrTaskEnded when the task already reached a terminal status.
 func (state *PostgresState) SetTaskStatus(id, status, reason string) error {
 	uuidv4, err := uuid.Parse(id)
 	if err != nil {
@@ -385,8 +393,12 @@ func (state *PostgresState) SetTaskStatus(id, status, reason string) error {
 	// row never claimed stays writable (AddTask's claim is best-effort) and is told apart from
 	// one released at shutdown by having no lease deadline. Fenced on the status too: whoever
 	// ended the task first wins, the same rule supersedeInProgress applies when it cancels.
+	ctx, cancel := context.WithTimeout(context.Background(), taskQueryTimeout)
+	defer cancel()
+	orm := state.orm.WithContext(ctx)
+
 	var ormTask = state_models.TaskModel{Id: uuidv4}
-	result := state.orm.Model(ormTask).
+	result := orm.Model(ormTask).
 		Where("owner_id = ? OR (owner_id IS NULL AND lease_expires_at IS NULL)", state.ownerId).
 		Where(whereStatusEquals, models.StatusInProgressMessage).
 		Updates(state_models.TaskModel{Status: status, StatusReason: sql.NullString{String: reason, Valid: true}})
@@ -394,7 +406,7 @@ func (state *PostgresState) SetTaskStatus(id, status, reason string) error {
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
-		return state.classifyRefusedWrite(uuidv4)
+		return classifyRefusedWrite(orm, uuidv4)
 	}
 
 	return nil
@@ -403,11 +415,11 @@ func (state *PostgresState) SetTaskStatus(id, status, reason string) error {
 // classifyRefusedWrite tells the three reasons SetTaskStatus matched no row apart: an id
 // that never existed is a caller bug, a task already in a terminal status was ended by
 // something else whose outcome stands, and one held elsewhere is an ordinary handover.
-func (state *PostgresState) classifyRefusedWrite(id uuid.UUID) error {
+func classifyRefusedWrite(orm *gorm.DB, id uuid.UUID) error {
 	var stored state_models.TaskModel
-	// Only the status is read: decoding the row.s jsonb on an error path would add a failure
+	// Only the status is read: decoding the row's jsonb on an error path would add a failure
 	// mode to a function whose whole job is to classify one.
-	err := state.orm.Select("status").Where("id = ?", id).First(&stored).Error
+	err := orm.Select("status").Where("id = ?", id).First(&stored).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return ErrTaskNotFound
 	}

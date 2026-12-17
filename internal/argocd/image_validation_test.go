@@ -394,7 +394,7 @@ func TestHandleImageNotPartOfApp(t *testing.T) {
 		App:           "demo",
 		Image:         "ghcr.io/shini4i/typo",
 		DesiredImages: []string{"ghcr.io/shini4i/app"},
-	})
+	}, claimNeverLost)
 
 	assert.Equal(t, models.StatusFailedMessage, task.Status)
 	assert.Contains(t, capturedReason, `Image "ghcr.io/shini4i/typo" is not part of application "demo"`)
