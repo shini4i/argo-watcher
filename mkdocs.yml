@@ -9,10 +9,13 @@ repo_name: shini4i/argo-watcher
 edit_uri: edit/main/docs/
 
 extra_css:
+  # `theme.font` loads only the weights 300, 400 and 700, so the fonts are loaded here.
+  - https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap
   - stylesheets/brand.css
 
 theme:
   name: 'material'
+  font: false
   logo: 'assets/logo.png'
   favicon: 'assets/favicon.ico'
   icon:
@@ -36,14 +39,14 @@ theme:
     - content.action.edit
   palette:
     - scheme: default
-      primary: indigo
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - scheme: slate
-      primary: indigo
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -127,8 +130,12 @@ plugins:
       enable_creation_date: true
   - social:
       enabled: !ENV [READTHEDOCS, false]
+      cards_layout_options:
+        background_color: '#1B1B1D'
   - glightbox
-  - swagger-ui-tag
+  - swagger-ui-tag:
+      extra_css:
+        - stylesheets/swagger.css
   - redirects:
       redirect_maps:
         installation.md: guides/install.md

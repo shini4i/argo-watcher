@@ -1,0 +1,8 @@
+/* Loaded inside the Swagger UI iframe. The plugin has no setting for its dark
+   background, so this matches it to --md-default-bg-color in brand.css. */
+html:has(#slate-css:not([media="none"])),
+html:has(#slate-css:not([media="none"])) body,
+html:has(#slate-css:not([media="none"])) .swagger-ui,
+html:has(#slate-css:not([media="none"])) .swagger-ui .scheme-container {
+  background: #141415 !important;
+}

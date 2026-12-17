@@ -1,5 +1,299 @@
+/* Mirrors the Web UI tokens in web/src/theme/tokens.ts; keep the two in step. */
+
 :root {
-  --md-primary-fg-color: #2E3B55;
-  --md-primary-fg-color--light: #5B7CFA;
-  --md-accent-fg-color: #5B7CFA;
+  --md-text-font: "IBM Plex Sans";
+  --md-code-font: "JetBrains Mono";
+}
+
+/* The header is dark in both schemes, because the logo is white artwork. */
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #1b1b1d;
+  --md-primary-fg-color--light: #2a2a2d;
+  --md-primary-fg-color--dark: #0f0f10;
+  --md-primary-bg-color: #ededed;
+  --md-primary-bg-color--light: #a1a1a6;
+  --md-accent-fg-color: #1f5fbf;
+  --md-accent-fg-color--transparent: rgba(31, 95, 191, 0.1);
+  --md-typeset-a-color: #1f5fbf;
+
+  --md-default-fg-color: #171717;
+  --md-default-fg-color--light: #525252;
+  --md-default-fg-color--lighter: #737373;
+  --md-default-fg-color--lightest: rgba(23, 23, 23, 0.1);
+  --md-default-bg-color: #ffffff;
+  --md-code-fg-color: #171717;
+  --md-code-bg-color: #f4f4f5;
+  --md-typeset-table-color: rgba(23, 23, 23, 0.1);
+  --md-typeset-table-color--light: #f7f7f8;
+  --md-footer-bg-color: #1b1b1d;
+  --md-footer-bg-color--dark: #0f0f10;
+
+  --aw-border-strong: rgba(23, 23, 23, 0.22);
+  --aw-deployed: #197a40;
+  --aw-failed: #c62f2f;
+  --aw-running: #a65a00;
+  --aw-info: #67676c;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #0f0f10;
+  --md-primary-fg-color--light: #232325;
+  --md-primary-fg-color--dark: #0f0f10;
+  --md-primary-bg-color: #ededed;
+  --md-primary-bg-color--light: #a1a1a6;
+  --md-accent-fg-color: #7fb0f5;
+  --md-accent-fg-color--transparent: rgba(127, 176, 245, 0.16);
+  --md-accent-bg-color: #141415;
+  --md-typeset-a-color: #7fb0f5;
+
+  --md-default-fg-color: #ededed;
+  --md-default-fg-color--light: #a1a1a6;
+  --md-default-fg-color--lighter: #85858b;
+  --md-default-fg-color--lightest: rgba(237, 237, 237, 0.1);
+  --md-default-bg-color: #141415;
+  --md-default-bg-color--light: rgba(20, 20, 21, 0.7);
+  --md-code-fg-color: #ededed;
+  --md-code-bg-color: #232325;
+  --md-code-bg-color--light: rgba(35, 35, 37, 0.9);
+  --md-code-bg-color--lighter: rgba(35, 35, 37, 0.54);
+  --md-typeset-table-color: rgba(237, 237, 237, 0.1);
+  --md-typeset-table-color--light: #1f1f21;
+  --md-footer-bg-color: #0f0f10;
+  --md-footer-bg-color--dark: #0f0f10;
+
+  --aw-border-strong: rgba(237, 237, 237, 0.22);
+  --aw-deployed: #4cc38a;
+  --aw-failed: #f47a78;
+  --aw-running: #e9a83e;
+  --aw-info: #96969c;
+}
+
+[data-md-color-scheme] {
+  --md-mermaid-node-bg-color: var(--md-code-bg-color);
+  --md-mermaid-node-fg-color: var(--aw-border-strong);
+  --md-mermaid-edge-color: var(--md-default-fg-color--light);
+  --md-mermaid-label-fg-color: var(--md-default-fg-color);
+}
+
+/* Type */
+
+.md-typeset h1,
+.md-typeset h2,
+.md-typeset h3 {
+  color: var(--md-default-fg-color);
+  font-weight: 500;
+}
+
+.md-typeset h1 {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  margin-bottom: 1.2rem;
+}
+
+.md-typeset h2 {
+  font-size: 1.1rem;
+}
+
+.md-typeset h3 {
+  font-size: 0.9rem;
+}
+
+.md-typeset strong,
+.md-typeset table:not([class]) th,
+.md-header__title,
+.md-nav__title,
+.md-nav--primary .md-nav__title[for="__drawer"] {
+  font-weight: 600;
+}
+
+/* Surfaces */
+
+.md-search__form,
+.md-typeset code,
+.md-typeset pre > code,
+.md-typeset table:not([class]),
+.md-typeset .admonition,
+.md-typeset details {
+  border-radius: 0.3rem;
+}
+
+.md-typeset :not(pre) > code {
+  border-radius: 0.2rem;
+}
+
+.md-search__form {
+  background-color: rgba(237, 237, 237, 0.12);
+}
+
+/* Identifiers in the first column, such as variable names, never break mid-word. */
+.md-typeset table:not([class]) td:first-child code {
+  word-break: normal;
+}
+
+.md-typeset .grid.cards > ul > li {
+  border-radius: 0.6rem;
+  padding: 1rem;
+  transition: border-color 150ms;
+}
+
+.md-typeset .grid.cards > ul > li:is(:hover, :focus-within) {
+  border-color: var(--aw-border-strong);
+  box-shadow: none;
+}
+
+.md-typeset .md-button {
+  border: 0.05rem solid var(--aw-border-strong);
+  border-radius: 0.4rem;
+  color: var(--md-default-fg-color);
+  font-weight: 500;
+  padding: 0.5rem 0.9rem;
+}
+
+.md-typeset .md-button:is(:hover, :focus) {
+  background-color: var(--md-code-bg-color);
+  border-color: var(--aw-border-strong);
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset .md-button--primary,
+.md-typeset .md-button--primary:is(:hover, :focus) {
+  background-color: var(--md-accent-fg-color);
+  border-color: transparent;
+  color: var(--md-accent-bg-color);
+}
+
+.md-typeset .md-button--primary:hover {
+  opacity: 0.9;
+}
+
+.md-typeset .md-button code {
+  background-color: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+/* Status lamp: the Web UI's square, always next to the status in words. */
+
+.aw-deployed { --aw-lamp: var(--aw-deployed); }
+.aw-failed { --aw-lamp: var(--aw-failed); }
+.aw-running { --aw-lamp: var(--aw-running); }
+.aw-info { --aw-lamp: var(--aw-info); }
+
+.aw-lamp {
+  white-space: nowrap;
+}
+
+.aw-lamp::before {
+  background-color: var(--aw-lamp);
+  border-radius: 0.1rem;
+  content: "";
+  display: inline-block;
+  height: 0.4rem;
+  margin-right: 0.4rem;
+  width: 0.4rem;
+}
+
+/* Home page */
+
+/* Out of the flow, or the floated edit button narrows the hero. */
+.md-content__inner:has(.aw-hero) {
+  position: relative;
+}
+
+.md-content__inner:has(.aw-hero) > .md-content__button {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+
+.aw-hero {
+  align-items: center;
+  display: grid;
+  gap: 2.4rem;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  margin: 1.6rem 0 3.2rem;
+}
+
+.md-typeset .aw-hero h1 {
+  font-size: 2.2rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.aw-hero__text > p {
+  color: var(--md-default-fg-color--light);
+}
+
+.aw-hero__text .md-button {
+  margin: 0.4rem 0.4rem 0 0;
+}
+
+.aw-hero .tabbed-set {
+  border: 0.05rem solid var(--md-default-fg-color--lightest);
+  border-radius: 0.6rem;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* Both logs share one grid cell, so switching tabs never changes the height. */
+.aw-hero .tabbed-content {
+  display: grid;
+}
+
+.aw-hero .tabbed-block {
+  grid-area: 1 / 1;
+}
+
+@media screen {
+  .md-typeset .aw-hero .tabbed-set > .tabbed-content > .tabbed-block {
+    display: block;
+    visibility: hidden;
+  }
+
+  .md-typeset .aw-hero .tabbed-set > input:nth-child(1):checked ~ .tabbed-content > :nth-child(1),
+  .md-typeset .aw-hero .tabbed-set > input:nth-child(2):checked ~ .tabbed-content > :nth-child(2) {
+    visibility: visible;
+  }
+}
+
+.aw-hero .tabbed-block,
+.aw-hero .highlight,
+.aw-hero pre,
+.md-typeset .aw-hero pre > code {
+  background-color: var(--md-code-bg-color);
+  border-radius: 0;
+  height: 100%;
+  margin: 0;
+}
+
+.md-typeset .aw-hero pre > code {
+  font-size: 0.6rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  padding: 0.8rem;
+  white-space: pre-wrap;
+}
+
+@media screen and (max-width: 76.234375em) {
+  .aw-hero {
+    gap: 1.6rem;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 1.2rem 0 2.4rem;
+  }
+}
+
+@media screen and (max-width: 44.984375em) {
+  .md-typeset .aw-hero h1 {
+    font-size: 1.8rem;
+  }
+}
+
+.md-typeset .aw-cards {
+  gap: 0.8rem;
+}
+
+@media screen and (min-width: 60em) {
+  .md-typeset .aw-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
