@@ -290,10 +290,11 @@ func TestPostgresState_ClaimExpiredTasks(t *testing.T) {
 		var ids []string
 		for age := range 3 {
 			inserted := env.addTask(t, sampleTask("Batched"))
-			// Spread creation times so "oldest" is unambiguous.
+			// Spread creation times so "oldest" is unambiguous, and keep them under the hour
+			// after which a cleanup started by another test package would abort the tasks.
 			require.NoError(t, env.state.orm.Exec(
 				"UPDATE tasks SET created = now() - make_interval(secs => ?) WHERE id = ?",
-				(3-age)*3600, inserted.Id).Error)
+				(3-age)*600, inserted.Id).Error)
 			env.expireLease(t, inserted.Id)
 			ids = append(ids, inserted.Id)
 		}

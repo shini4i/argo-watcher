@@ -26,7 +26,9 @@ const (
 )
 
 // generateOverrideFileContent builds the Helm override file for the task's managed
-// images. It returns nil (no error) when no managed images are declared.
+// images. It returns nil (no error) when no managed images are declared. It rejects
+// a managed image's tag outside the OCI grammar, digest allowed: the value reaches
+// Helm, where other characters could set more than the tag.
 func generateOverrideFileContent(annotations map[string]string, task *models.Task) (*updater.ArgoOverrideFile, error) {
 	overrideFileContent := updater.ArgoOverrideFile{}
 	managedImages, err := extractManagedImages(annotations)
@@ -42,6 +44,9 @@ func generateOverrideFileContent(annotations map[string]string, task *models.Tas
 	for _, image := range task.Images {
 		for appAlias, appImage := range managedImages {
 			if image.Image == appImage {
+				if err := updater.ValidatePinnedImageTag(image.Tag); err != nil {
+					return nil, err
+				}
 				tagAnnotation := fmt.Sprintf(managedImageTagPattern, appAlias)
 				tagPath, exists := annotations[tagAnnotation]
 				if !exists {

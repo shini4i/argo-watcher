@@ -519,6 +519,88 @@ func TestCommitAppLocal_PathTraversalRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "not inside repository root")
 }
 
+// The repository's content is not trusted to keep a read or a write inside the clone:
+// a committed link must not redirect the override file, whether or not it exists yet.
+func TestCommitAppLocal_SymlinkOutsideRepoRejected(t *testing.T) {
+	const original = "helm:\n  parameters: []\n"
+
+	cases := []struct {
+		name     string
+		link     string
+		target   func(outside string) string
+		fileName string
+		wantErr  string
+	}{
+		{"existing file", "override.yaml", func(dir string) string { return filepath.Join(dir, "victim.yaml") }, "override.yaml", "not inside repository root"},
+		{"default file name", ".argocd-source-demo.yaml", func(dir string) string { return filepath.Join(dir, "victim.yaml") }, "", "not inside repository root"},
+		{"dangling link", "override.yaml", func(dir string) string { return filepath.Join(dir, "new.yaml") }, "override.yaml", "no such file"},
+		{"existing file in a linked directory", "linked", func(dir string) string { return dir }, "linked/victim.yaml", "not inside repository root"},
+		{"new file in a linked directory", "linked", func(dir string) string { return dir }, "linked/new.yaml", "not inside repository root"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, localRepo, _, localPath := setupGitForTest(t)
+			outside := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(outside, "victim.yaml"), []byte(original), 0644))
+
+			repo := newTestRepo(t, &GitClient{})
+			repo.localRepo = localRepo
+			repo.localRepoPath = localPath
+			require.NoError(t, os.MkdirAll(filepath.Join(localPath, "apps"), 0755))
+			require.NoError(t, os.Symlink(tc.target(outside), filepath.Join(localPath, "apps", tc.link)))
+
+			params := &ArgoOverrideFile{}
+			params.Helm.Parameters = []ArgoParameterOverride{{Name: "image.tag", Value: "v2"}}
+
+			committed, err := repo.CommitAppLocal("demo", "apps", tc.fileName, params, nil)
+			require.Error(t, err)
+			assert.False(t, committed)
+			assert.Contains(t, err.Error(), tc.wantErr)
+
+			content, err := os.ReadFile(filepath.Join(outside, "victim.yaml"))
+			require.NoError(t, err)
+			assert.Equal(t, original, string(content), "a file outside the clone must never be written")
+			assert.NoFileExists(t, filepath.Join(outside, "new.yaml"), "a file outside the clone must never be created")
+		})
+	}
+}
+
+func TestCommitAppLocal_SymlinkInsideRepoFollowed(t *testing.T) {
+	for name, existing := range map[string]string{"existing file": "helm:\n  parameters: []\n", "new file": ""} {
+		t.Run(name, func(t *testing.T) {
+			_, remoteRepo, localRepo, _, localPath := setupGitForTest(t)
+			repo := newTestRepo(t, &GitClient{})
+			repo.localRepo = localRepo
+			repo.localRepoPath = localPath
+
+			require.NoError(t, os.MkdirAll(filepath.Join(localPath, "shared"), 0755))
+			if existing != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(localPath, "shared", "demo.yaml"), []byte(existing), 0644))
+			}
+			require.NoError(t, os.Symlink("shared", filepath.Join(localPath, "apps")))
+
+			params := &ArgoOverrideFile{}
+			params.Helm.Parameters = []ArgoParameterOverride{{Name: "image.tag", Value: "v2"}}
+
+			committed, err := repo.CommitAppLocal("demo", "apps", "demo.yaml", params, nil)
+			require.NoError(t, err)
+			assert.True(t, committed)
+			require.NoError(t, repo.Push(t.Context()))
+
+			head, err := remoteRepo.Head()
+			require.NoError(t, err)
+			commit, err := remoteRepo.CommitObject(head.Hash())
+			require.NoError(t, err)
+			file, err := commit.File("shared/demo.yaml")
+			require.NoError(t, err, "the link's target is what must be committed")
+			contents, err := file.Contents()
+			require.NoError(t, err)
+			assert.Contains(t, contents, "value: v2")
+		})
+	}
+}
+
 func TestMergeOverrideFileContent(t *testing.T) {
 	repo := newTestRepo(t, nil)
 	newContent := &ArgoOverrideFile{}
