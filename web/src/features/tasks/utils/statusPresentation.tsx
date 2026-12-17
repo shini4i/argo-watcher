@@ -53,6 +53,16 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
         lamp: tokens.statusFailedFg,
         lampDark: tokens.statusFailedFgDark,
       };
+    case 'aborted':
+      return {
+        label: 'Aborted',
+        displayLabel: 'Aborted',
+        chipColor: 'error',
+        timelineDotColor: 'error',
+        reasonSeverity: 'error',
+        lamp: tokens.statusFailedFg,
+        lampDark: tokens.statusFailedFgDark,
+      };
     case 'in progress':
       return {
         label: 'In Progress',

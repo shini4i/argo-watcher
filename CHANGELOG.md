@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An aborted deployment now reads `Aborted` in the web UI and is marked red like any other
+  failure. It was shown as a lowercase `aborted` in neutral grey.
 - Signing out, or being signed out by an expired session, no longer clears the pinned
   applications and the time window chosen on Overview. Both are kept under new
   localStorage keys; values saved by earlier releases are moved there on first load.

@@ -35,7 +35,7 @@ describe('StatusLabel', () => {
 
   it('colours the text of every failed status, and of no other', () => {
     const { rerender } = render(<StatusLabel status="aborted" />);
-    expect(screen.getByText('aborted')).toHaveStyle({ color: tokens.statusFailedFg });
+    expect(screen.getByText('Aborted')).toHaveStyle({ color: tokens.statusFailedFg });
 
     rerender(<StatusLabel status="failed" />);
     expect(screen.getByText('Failed')).toHaveStyle({ color: tokens.statusFailedFg });

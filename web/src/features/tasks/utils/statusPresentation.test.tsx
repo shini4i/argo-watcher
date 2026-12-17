@@ -50,6 +50,16 @@ const statusCases: StatusCase[] = [
     },
   },
   {
+    status: 'aborted',
+    expected: {
+      label: 'Aborted',
+      displayLabel: 'Aborted',
+      chipColor: 'error',
+      timelineDotColor: 'error',
+      reasonSeverity: 'error',
+    },
+  },
+  {
     status: 'in progress',
     expected: {
       label: 'In Progress',
@@ -105,7 +115,7 @@ describe('describeTaskStatus', () => {
     });
   }
 
-  it.each(['aborted', 'argocd is unavailable', 'cannot connect to database', 'failed to login to argocd'])(
+  it.each(['argocd is unavailable', 'cannot connect to database', 'failed to login to argocd'])(
     'lights %j as a failure although it has no entry of its own',
     status => {
       const { lamp, lampDark } = describeTaskStatus(status);
