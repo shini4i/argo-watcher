@@ -66,6 +66,8 @@ test.describe('task list Back navigation', () => {
 
     await page.keyboard.press('a');
     await page.keyboard.press('/');
+    // Focusing the box scrolls it into view, which would undo a scroll made before it.
+    await expect(page.getByPlaceholder('Search app, author, image…')).toBeFocused();
     await page.evaluate(() => window.scrollTo(0, 400));
     await page.keyboard.type('service');
     await expect(page).toHaveURL(/search=service/);
