@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -129,4 +130,60 @@ func TestPostgresState_AppLockDoesNotCollideWithRepositoryLocks(t *testing.T) {
 
 	_, _, err = newImpatientState(t).SupersedeAndAdd(sampleTask("app-collision"), "superseded")
 	require.NoError(t, err, "an application must not wait on the lock of a same-named repository")
+}
+
+// The held key stands in for a repository lock that an app name was crafted to match. Its
+// holder, a git write-back, reads the task status from this pool before it lets go, so
+// submissions waiting on the key must never occupy every connection.
+func TestPostgresState_WaitingSubmissionsLeaveConnectionsForTheLockHolder(t *testing.T) {
+	holder, err := newPostgresTestEnv(t).state.orm.DB()
+	require.NoError(t, err)
+	env := newPostgresTestEnv(t)
+	db, err := env.state.orm.DB()
+	require.NoError(t, err)
+	existing := env.addTask(t, sampleTask("app-written-back"))
+
+	held, err := holder.BeginTx(context.Background(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = held.Rollback() })
+	_, err = held.Exec("SELECT pg_advisory_xact_lock($1)", appLockID("app-crafted"))
+	require.NoError(t, err)
+
+	var submissions sync.WaitGroup
+	errs := make(chan error, maxOpenConns+5)
+	for range cap(errs) {
+		submissions.Go(func() {
+			_, _, err := env.state.SupersedeAndAdd(sampleTask("app-crafted"), "superseded")
+			errs <- err
+		})
+	}
+	require.Eventually(t, func() bool { return db.Stats().InUse >= maxConcurrentSubmissions },
+		5*time.Second, 10*time.Millisecond)
+	// Lets an uncapped backlog take the rest of the pool before it is queried.
+	time.Sleep(300 * time.Millisecond)
+
+	read := make(chan error, 1)
+	go func() {
+		_, err := env.state.GetTask(existing.Id)
+		read <- err
+	}()
+	select {
+	case err := <-read:
+		assert.NoError(t, err)
+	case <-time.After(3 * time.Second):
+		t.Error("the lock holder could not query the pool its waiters hold")
+	}
+
+	require.NoError(t, held.Rollback())
+	submissions.Wait()
+	close(errs)
+	for err := range errs {
+		assert.NoError(t, err, "a submission must wait for the lock, not be refused")
+	}
+}
+
+// Replicas of different versions run side by side during an upgrade and exclude each
+// other only while they derive the same key.
+func TestAppLockIDIsStableAcrossVersions(t *testing.T) {
+	assert.Equal(t, lock.GenerateLockID("app:demo"), appLockID("demo"))
 }

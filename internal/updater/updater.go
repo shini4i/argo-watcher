@@ -108,16 +108,18 @@ func (repo *GitRepo) Clone(ctx context.Context) error {
 			Depth:         1,
 			Tags:          git.NoTags,
 			Auth:          repo.sshAuth,
+			ProxyOptions:  sshDeadlineProxy(ctx, repo.RepoURL),
 		})
 		return err
 	}
 
 	slog.Debug("Successfully opened cached repository", "path", repo.localRepoPath)
 	err = repo.localRepo.FetchContext(ctx, &git.FetchOptions{
-		RemoteName: "origin",
-		Auth:       repo.sshAuth,
-		Force:      true,
-		Tags:       git.NoTags,
+		RemoteName:   "origin",
+		Auth:         repo.sshAuth,
+		Force:        true,
+		Tags:         git.NoTags,
+		ProxyOptions: sshDeadlineProxy(ctx, repo.RepoURL),
 	})
 	if err != nil && !errors.Is(err, git.NoErrAlreadyUpToDate) {
 		return fmt.Errorf("failed to fetch repo: %w", err)
@@ -455,8 +457,9 @@ func (repo *GitRepo) push(ctx context.Context) error {
 	}
 
 	pushOpts := &git.PushOptions{
-		Auth:       repo.sshAuth,
-		RemoteName: "origin",
+		Auth:         repo.sshAuth,
+		RemoteName:   "origin",
+		ProxyOptions: sshDeadlineProxy(ctx, repo.RepoURL),
 	}
 	return repo.localRepo.PushContext(ctx, pushOpts)
 }

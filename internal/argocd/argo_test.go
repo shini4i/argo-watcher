@@ -291,7 +291,8 @@ func TestArgoAddTask(t *testing.T) {
 		newTask, err := argo.AddTask(task)
 
 		assert.Nil(t, newTask)
-		assert.EqualError(t, err, stateError.Error())
+		assert.ErrorIs(t, err, ErrTaskNotStored)
+		assert.ErrorIs(t, err, stateError, "the cause must still reach the log")
 	})
 
 	// Run for both authorities: pinning only the validated case would let a

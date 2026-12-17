@@ -232,42 +232,25 @@ func TestIntegration_PushRaceRecovery_Concurrent(t *testing.T) {
 }
 
 // TestIntegration_GitTimeoutEnforcement_ReturnsWithinBudget verifies that
-// UpdateGitImageTag eventually returns when network calls stall, and that the
-// per-repo lock is released so a queued second task can proceed — guarding
-// against the queue-wedging failure mode that motivated commit e2ab9fe.
-//
-// Caveat about the budget: go-git's SSH transport does not propagate the
-// caller's context into the SSH library's handshake phase, so a stall during
-// the initial handshake is bounded by the SSH library's own timeout (~2 min)
-// rather than GIT_OP_TIMEOUT. The bounded-context guarantee from e2ab9fe
-// applies to git-protocol operations after the SSH connection is established.
-// Either path is sufficient to prevent the queue-wedging regression; this test
-// asserts the weaker but realistic guarantee that operations are bounded by
-// max(GIT_OP_TIMEOUT, SSH handshake timeout) — not infinite.
-//
-// GIT_MAX_ATTEMPTS=1 is required: this test validates the per-task ceiling
-// for a single attempt. Letting the default attempts run would multiply the
-// SSH handshake timeout by the attempt count and blow past perTaskCeiling,
-// which is not the behaviour we are guarding against here.
+// a stalled SSH handshake costs one attempt's GIT_OP_TIMEOUT and then releases the
+// per-repo lock, so a queued second task can proceed. GIT_MAX_ATTEMPTS=1 keeps the
+// measurement to that single attempt.
 func TestIntegration_GitTimeoutEnforcement_ReturnsWithinBudget(t *testing.T) {
 	waitForGitea(t, 60*time.Second)
 	env := setupGitea(t)
 	proxy := setupToxiproxy(t)
 
 	const budget = 3 * time.Second
-	// Per-task upper bound: SSH handshake timeout (~2 min on go-git's default
-	// SSH ClientConfig) plus a small buffer. Anything above this means the
-	// operation hung past every bounding mechanism — the regression we guard
-	// against.
-	const perTaskCeiling = 150 * time.Second
+	// The stall hits the SSH handshake, which GIT_OP_TIMEOUT covers too. The rest is
+	// headroom for a slow runner.
+	const perTaskCeiling = 15 * time.Second
 
 	t.Setenv("SSH_KEY_PATH", env.SSHKeyPath)
 	t.Setenv("GIT_OP_TIMEOUT", budget.String())
 	t.Setenv("GIT_MAX_ATTEMPTS", "1")
 
-	// Heavy latency stalls every byte through the proxy. The SSH handshake
-	// will not survive — it eventually returns "handshake failed: EOF" via
-	// the SSH library's own timeout. The post-handshake git ops never run.
+	// Heavy latency stalls every byte through the proxy, so the SSH handshake
+	// never completes and the git operations after it never run.
 	_, err := proxy.AddToxic("stall", "latency", "upstream", 1.0,
 		toxiclient.Attributes{"latency": 30000})
 	require.NoError(t, err)
@@ -325,7 +308,7 @@ func TestIntegration_GitTimeoutEnforcement_ReturnsWithinBudget(t *testing.T) {
 	select {
 	case a = <-aCh:
 	case <-time.After(perTaskCeiling + 5*time.Second):
-		t.Fatalf("A did not return within %s — operation hung past SSH handshake timeout", perTaskCeiling)
+		t.Fatalf("A did not return within %s — operation hung past GIT_OP_TIMEOUT", perTaskCeiling)
 	}
 	select {
 	case b = <-bCh:
@@ -337,7 +320,7 @@ func TestIntegration_GitTimeoutEnforcement_ReturnsWithinBudget(t *testing.T) {
 	require.Error(t, b.err, "B should fail once it acquires the lock")
 
 	assert.Less(t, a.dur, perTaskCeiling,
-		"A took %s — operation hung beyond SSH handshake timeout (%s)",
+		"A took %s — operation hung beyond GIT_OP_TIMEOUT (ceiling %s)",
 		a.dur, perTaskCeiling)
 	// B starts ~100ms after A. The lock must be released for B to even begin,
 	// then B runs into the same stall. Allow 2× the per-task ceiling.

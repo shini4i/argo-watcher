@@ -28,6 +28,10 @@ var (
 // credential, so the handler answers with a fixed message and leaves detail to the log.
 var ErrTaskHistoryUnavailable = errors.New("could not read the deployment history")
 
+// ErrTaskNotStored marks a submission the task repository failed to store. Its cause
+// carries driver text too, and is kept from the caller the same way.
+var ErrTaskNotStored = errors.New("could not store the deployment")
+
 // rollbackHistoryWindow bounds how many of an app's most recent successfully
 // deployed tasks are inspected when deciding whether a new deployment is a
 // rollback. Rollbacks to a version older than this window are not flagged; this
@@ -217,7 +221,7 @@ func (argo *Argo) AddTask(task models.Task) (*models.Task, error) {
 	// racing here cannot each miss the other's task and both survive.
 	newTask, cancelled, err := argo.State.SupersedeAndAdd(task, supersededTaskReason)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w for %q: %w", ErrTaskNotStored, task.App, err)
 	}
 	if cancelled > 0 {
 		slog.Info("Cancelled in-progress deployment(s) superseded by the new task", "cancelled", cancelled, "app", task.App)

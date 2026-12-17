@@ -46,6 +46,8 @@ type PostgresState struct {
 	// older than the window, performed by the obsolete-task sweep.
 	retentionEnabled bool
 	retentionDays    int
+	// submissions holds one slot per submission that has a pooled connection.
+	submissions chan struct{}
 }
 
 var _ TaskRepository = (*PostgresState)(nil)
@@ -75,6 +77,8 @@ func (state *PostgresState) Connect(serverConfig *config.ServerConfig) error {
 	state.ownerId = ownerId
 	slog.Debug("Task lease owner id assigned", "owner_id", ownerId)
 
+	state.submissions = make(chan struct{}, maxConcurrentSubmissions)
+
 	state.retentionEnabled = serverConfig.TaskRetentionEnabled
 	state.retentionDays = serverConfig.TaskRetentionDays
 	if state.retentionEnabled {
@@ -93,6 +97,11 @@ const (
 	connMaxLifetime = 30 * time.Minute
 	connMaxIdleTime = 5 * time.Minute
 )
+
+// maxConcurrentSubmissions keeps submissions from taking the whole pool while they wait
+// for their application lock. An app name can be crafted to collide with a repository
+// lock, whose holder queries this pool and would otherwise deadlock with its own waiters.
+const maxConcurrentSubmissions = maxOpenConns / 2
 
 // configurePool bounds the pool. Queries queue in Go once the cap is reached, which
 // is safe only because nothing holds a connection from this pool across work that
@@ -422,6 +431,10 @@ func (state *PostgresState) SupersedeAndAdd(task models.Task, reason string) (*m
 		cancelled int64
 	)
 
+	// Waits rather than refuses: a refused newer deployment leaves the older one in place.
+	state.submissions <- struct{}{}
+	defer func() { <-state.submissions }()
+
 	err := state.orm.Transaction(func(tx *gorm.DB) error {
 		// Serialised per application, so a concurrent submission for the same app
 		// waits rather than reading the set of in-progress tasks this one is about
@@ -454,9 +467,9 @@ func (state *PostgresState) SupersedeAndAdd(task models.Task, reason string) (*m
 	return added, cancelled, nil
 }
 
-// appLockID derives the advisory-lock key for an application. Advisory locks are
-// a flat 64-bit namespace shared with the git write-back's per-repository locks,
-// so the prefix is what keeps an application from colliding with a repository URL.
+// appLockID derives the advisory-lock key for an application. The prefix keeps it apart
+// from the per-repository locks in the same 64-bit namespace. Replicas of every version
+// must agree on the key, or an upgrade lets two submissions for one app both survive.
 func appLockID(app string) int64 {
 	return lock.GenerateLockID("app:" + app)
 }
