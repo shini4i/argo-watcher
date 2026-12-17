@@ -124,7 +124,7 @@ curl -sSI "$ARGO_WATCHER_URL/api/v1/config"
 **Fix**
 
 1. Point `ARGO_WATCHER_URL` at the hostname that actually serves the API.
-2. If the pipelines cannot change, serve both hostnames from the same ingress instead of redirecting between them. Redirecting browser navigation while passing `/api/v1/*` and `/ws` through keeps the canonical URL in the address bar.
+2. If the pipelines cannot change, serve both hostnames from the same ingress instead of redirecting between them. Redirecting browser navigation while passing `/api/v1/*` and `/ws` through keeps the canonical URL in the address bar. The Web UI refuses every redirect on an API request and reports a network error, so `/api/v1/*` must pass through for it too.
 
 !!! warning
     Do not work around this by letting the credential follow the redirect. The deploy token does not expire, is not scoped to an application, and authorizes commits to your GitOps repository — whoever answers for the redirect target would receive it on every request.

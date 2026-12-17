@@ -65,7 +65,9 @@ const buildRequestInit = (options: HttpClientOptions): RequestInit => {
     headers['Oidc-Authorization'] = headers.Authorization;
   }
 
-  const init: RequestInit = { method, headers };
+  // Browsers keep the custom Oidc-Authorization header across a cross-origin redirect,
+  // so following one could hand the access token to another host.
+  const init: RequestInit = { method, headers, redirect: 'error' };
 
   if (options.body !== undefined && method !== 'GET') {
     headers['Content-Type'] = headers['Content-Type'] ?? 'application/json';
@@ -110,7 +112,10 @@ const buildHttpError = (status: number, body: unknown, fallbackMessage: string):
   return new HttpError('Request failed', status, body);
 };
 
-/** Wrapper around fetch that injects auth headers and normalizes error handling. */
+/**
+ * Wrapper around fetch that injects auth headers and normalizes error handling.
+ * A redirect response is refused and reported as a network error.
+ */
 export const httpClient = async <T>(path: string, options: HttpClientOptions = {}): Promise<HttpResponse<T>> => {
   const url = joinUrl(API_BASE_URL, path);
   const requestInit = buildRequestInit(options);

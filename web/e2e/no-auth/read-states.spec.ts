@@ -95,6 +95,22 @@ test.describe('task page', () => {
     await expect(page.getByRole('heading', { name: SERVER_ERROR })).toBeVisible();
     await expect(page.getByText('Task not found')).toHaveCount(0);
   });
+
+  // Following it would hand the access token to whatever host the redirect names.
+  test('a redirected read is refused and reported as a failure', async ({ page }) => {
+    const target = '/redirect-target';
+    const requested = new Set<string>();
+    page.on('request', request => requested.add(new URL(request.url()).pathname));
+    await page.route(`**/api/v1/tasks/${task.id}`, route =>
+      route.fulfill({ status: 302, headers: { Location: target } }),
+    );
+
+    await page.goto(`/task/${task.id}`);
+
+    await expect(page.getByText('Network error')).toBeVisible();
+    expect(requested).toContain(`/api/v1/tasks/${task.id}`);
+    expect(requested).not.toContain(target);
+  });
 });
 
 test.describe('overview', () => {

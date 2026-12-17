@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   applications and the time window chosen on Overview. Both are kept under new
   localStorage keys; values saved by earlier releases are moved there on first load.
 
+### Security
+
+- The trailing-slash redirect no longer sends a visitor to another host when the path hides
+  dot segments or a backslash behind percent-encoding.
+- The web UI no longer follows redirects on API requests and encodes the task id taken from
+  the page address. A crafted task link could otherwise send a signed-in user's access token
+  to another host. A proxy that redirects `/api/v1/*` now makes the UI report a network error.
+
 ## [1.8.1] - 2026-12-16
 
 ### Added

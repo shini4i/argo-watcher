@@ -24,6 +24,17 @@ describe('fetchTask', () => {
     expect(httpClient).toHaveBeenCalledWith('/api/v1/tasks/abc');
   });
 
+  // The id comes from the page URL, so a crafted link must not choose the endpoint.
+  it('keeps an id with path characters inside one path segment', async () => {
+    httpClient.mockReturnValue(answer({ id: 'abc', app: 'demo' }));
+
+    await fetchTask(String.raw`../../../%73wagger/%2e%2e%2F%5Cevil.example/?x#y`);
+
+    expect(httpClient).toHaveBeenCalledWith(
+      '/api/v1/tasks/..%2F..%2F..%2F%2573wagger%2F%252e%252e%252F%255Cevil.example%2F%3Fx%23y',
+    );
+  });
+
   // An empty 2xx is an intermediary answering, not a missing task.
   it('rejects an empty body as a transport failure', async () => {
     httpClient.mockReturnValue(answer(undefined));
