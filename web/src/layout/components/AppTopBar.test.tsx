@@ -4,6 +4,8 @@ import { TestRouter, routerReady } from '../../test/TestRouter';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { HttpResponse } from '../../data/httpClient';
 import { ThemeModeProvider } from '../../theme/ThemeModeProvider';
+import { tokens } from '../../theme/tokens';
+import { TimezoneProvider } from '../../shared/providers/TimezoneProvider';
 import { AppTopBar } from './AppTopBar';
 import { DeployLockProvider } from '../../features/deployLock/DeployLockProvider';
 import { deployLockService } from '../../features/deployLock/deployLockService';
@@ -81,10 +83,13 @@ describe('AppTopBar', () => {
       return view;
     };
 
-    // MUI renders `color="secondary"` as a class, which is what the eye reads as
-    // "this is the screen you are on".
-    const isHighlighted = (label: string) =>
-      screen.getByLabelText(label).className.includes('colorSecondary');
+    // The router sets aria-current on its own, so the bar's own highlight is checked too.
+    const isHighlighted = (label: string) => {
+      const link = screen.getByLabelText(label);
+      const marked = getComputedStyle(link).backgroundColor === tokens.appBarActive;
+      expect(link.getAttribute('aria-current') === 'page').toBe(marked);
+      return marked;
+    };
 
     it('marks Recent as current', async () => {
       await renderAt('/tasks');
@@ -137,5 +142,29 @@ describe('AppTopBar', () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/Workspace configuration drawer/i)).toBeInTheDocument();
     });
+  });
+
+  it('names the viewer zone on a dark bar when times are local and the theme is dark', async () => {
+    localStorage.setItem('argo-watcher.theme-mode', 'dark');
+    localStorage.setItem('argo-watcher:timezone', 'local');
+    try {
+      render(
+        <ThemeModeProvider>
+          <TimezoneProvider>
+            <DeployLockProvider>
+              <TestRouter initialEntries={['/tasks']}>
+                <AppTopBar />
+              </TestRouter>
+            </DeployLockProvider>
+          </TimezoneProvider>
+        </ThemeModeProvider>,
+      );
+      await routerReady();
+
+      expect(screen.getByText(/^Local \(.+\)$/)).toBeInTheDocument();
+      expect(screen.getByRole('banner')).toHaveStyle({ backgroundColor: tokens.appBarDark });
+    } finally {
+      localStorage.clear();
+    }
   });
 });

@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { TestRouter, routerReady } from '../../../test/TestRouter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTheme } from '@mui/material/styles';
+import { ThemeProvider, createTheme } from '@mui/material/styles';
 import type { Task } from '../../../data/types';
+import { darkTheme } from '../../../theme';
 import { tokens } from '../../../theme/tokens';
 import { AUTHOR_MAX_WIDTH, TaskTable, __testing } from './TaskTable';
 import { TaskListProvider, useTaskListContext } from './TaskListContext';
@@ -141,12 +142,12 @@ describe('TaskTable', () => {
     expect(screen.queryByText('Cancelled by lee@example.com')).toBeNull();
   });
 
-  it('tints the panel only when the task failed', async () => {
+  it('lights the panel lamp in the failed colour only when the task failed', async () => {
     await renderTable([FAILED, task({ id: 'done', status: 'deployed', status_reason: 'Synced late' })]);
 
-    const [failed, settled] = panelRows().map(row => row.querySelector('td')!);
-    expect(failed).toHaveStyle({ backgroundColor: tokens.rowFailedBg });
-    expect(settled).not.toHaveStyle({ backgroundColor: tokens.rowFailedBg });
+    const [failed, settled] = panelRows().map(row => within(row).getByTestId('status-lamp'));
+    expect(failed).toHaveStyle({ backgroundColor: tokens.statusFailedFg });
+    expect(settled).toHaveStyle({ backgroundColor: tokens.statusInfoFg });
   });
 
   it('renders no panel for a task without a status_reason', async () => {
@@ -202,13 +203,13 @@ describe('TaskTable', () => {
     });
   });
 
-  it('offers the drill-down link from the panel, pointing at its own task', async () => {
+  it('links a failed task once, from its row and not from the panel', async () => {
     await renderTable([FAILED]);
 
-    expect(screen.getByRole('link', { name: 'Full reason' })).toHaveAttribute(
-      'href',
-      '/task/failed-task',
-    );
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('View');
+    expect(links[0]).toHaveAttribute('href', '/task/failed-task');
   });
 
   it('shows Created as an absolute date and Updated as a relative one', async () => {
@@ -340,46 +341,6 @@ describe('TaskTable', () => {
     });
   });
 
-  describe('taskRowSx', () => {
-    const { taskRowSx } = __testing;
-    const resolve = (record: Task, mode: 'light' | 'dark' = 'light') => {
-      const factory = taskRowSx(record) as (theme: unknown) => Record<string, string>;
-      return factory(createTheme({ palette: { mode } }));
-    };
-
-    it('marks a failed row with the failed edge and tint', () => {
-      const style = resolve({ ...CLEAN, status: 'failed' });
-      expect(style.borderLeft).toBe(`4px solid ${tokens.statusFailedFg}`);
-      expect(style.backgroundColor).toBe(tokens.rowFailedBg);
-    });
-
-    it('treats an aborted task as failed — the deployment did not land', () => {
-      expect(resolve({ ...CLEAN, status: 'aborted' }).borderLeft).toBe(
-        `4px solid ${tokens.statusFailedFg}`,
-      );
-    });
-
-    it('marks a running row with the running edge and tint', () => {
-      const style = resolve({ ...CLEAN, status: 'in progress' });
-      expect(style.borderLeft).toBe(`4px solid ${tokens.statusRunningFg}`);
-      expect(style.backgroundColor).toBe(tokens.rowRunningBg);
-    });
-
-    it('uses the dark edge and tint under the dark theme', () => {
-      const failed = resolve({ ...CLEAN, status: 'failed' }, 'dark');
-      expect(failed.borderLeft).toBe(`4px solid ${tokens.statusFailedFgDark}`);
-      expect(failed.backgroundColor).toBe(tokens.rowFailedBgDark);
-
-      const running = resolve({ ...CLEAN, status: 'in progress' }, 'dark');
-      expect(running.borderLeft).toBe(`4px solid ${tokens.statusRunningFgDark}`);
-      expect(running.backgroundColor).toBe(tokens.rowRunningBgDark);
-    });
-
-    it('keeps a transparent edge on a settled row so widths never shift', () => {
-      expect(resolve({ ...CLEAN, status: 'deployed' }).borderLeft).toBe('4px solid transparent');
-    });
-  });
-
   describe('AuthorCell', () => {
     const { AuthorCell } = __testing;
 
@@ -441,5 +402,18 @@ describe('TaskTable', () => {
       await renderInRouter(<ViewButton id="a/b?c" />);
       expect(screen.getByRole('link', { name: /view/i })).toHaveAttribute('href', '/task/a%2Fb%3Fc');
     });
+  });
+
+  it('lifts the reason panel and the tag badge off a dark row', async () => {
+    await renderInRouter(
+      <ThemeProvider theme={darkTheme}>
+        <TaskTable tasks={[FAILED]} isPending={false} hasFilters={false} onClearFilters={() => {}} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText('v1')).toHaveStyle({ backgroundColor: tokens.surface2Dark });
+    for (const lamp of screen.getAllByTestId('status-lamp')) {
+      expect(lamp).toHaveStyle({ backgroundColor: tokens.statusFailedFgDark });
+    }
   });
 });

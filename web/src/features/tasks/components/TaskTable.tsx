@@ -21,18 +21,18 @@ import { DurationField } from './DurationField';
 import { EmptyCell } from './EmptyCell';
 import { EmptyState, EmptyStateCta } from './EmptyState';
 import { ImagesCell } from './ImagesCell';
-import { StatusPill } from './StatusPill';
+import { StatusLabel } from './StatusLabel';
 import { TaskFailureRow } from './TaskFailureRow';
 import { TimeCell } from './TimeCell';
 import { useTaskListContext } from './TaskListContext';
 import { summariseFailure } from '../utils/failureReason';
-import { isFailedStatus, isRunningStatus, statusExplainsItself } from '../utils/statusPresentation';
+import { isFailedStatus, statusExplainsItself } from '../utils/statusPresentation';
 
 /** Widest the author text may grow, in px, before the address is ellipsised. */
 export const AUTHOR_MAX_WIDTH = 200;
 
 /** Window width, in px, from which every column has its full width. */
-const FULL_WIDTH_FROM = 1672;
+const FULL_WIDTH_FROM = 1704;
 
 /** Window width, in px, below which the Project column is dropped. */
 const PROJECT_FROM = 1366;
@@ -61,7 +61,7 @@ const COLUMNS: readonly Column[] = [
   },
   { label: 'Project', className: 'cell-project', render: task => <ProjectCell project={task.project} /> },
   { label: 'Author', className: 'cell-author', render: task => <AuthorCell author={task.author} /> },
-  { label: 'Status', className: 'cell-status', render: task => <StatusPill status={task.status} /> },
+  { label: 'Status', className: 'cell-status', render: task => <StatusLabel status={task.status} /> },
   { label: 'Created', className: 'cell-created', render: task => <TimeCell ts={task.created} mode="date" /> },
   {
     label: 'Updated',
@@ -179,12 +179,12 @@ const SkeletonRows = ({ columns }: { columns: readonly Column[] }) => (
  * panel row beneath it.
  */
 const TaskRow = ({ task, columns }: { task: Task; columns: readonly Column[] }) => {
-  // A cancelled task's pill already names its only cause, so it earns no panel.
+  // A cancelled task's label already names its only cause, so it earns no panel.
   const summary = statusExplainsItself(task.status) ? null : summariseFailure(task.status_reason);
 
   return (
     <>
-      <TableRow className="task-row" sx={taskRowSx(task)}>
+      <TableRow className="task-row">
         {columns.map(column => (
           <TableCell key={column.className} className={column.className}>
             {column.render(task)}
@@ -193,7 +193,6 @@ const TaskRow = ({ task, columns }: { task: Task; columns: readonly Column[] }) 
       </TableRow>
       {summary && (
         <TaskFailureRow
-          taskId={task.id}
           summary={summary}
           colSpan={columns.length}
           tone={isFailedStatus(task.status) ? 'error' : 'neutral'}
@@ -201,30 +200,6 @@ const TaskRow = ({ task, columns }: { task: Task; columns: readonly Column[] }) 
       )}
     </>
   );
-};
-
-/** Marks a row that needs attention with a 4px edge in its status colour. */
-const taskRowSx = (task: Task): SxProps<Theme> => theme => {
-  const isDark = theme.palette.mode === 'dark';
-  // Cells carry no bottom rule of their own; the divider lives on the row's top
-  // edge, so a row and its reason panel read as one block.
-  const flushCells = { '& .MuiTableCell-root': { borderBottom: 'none' } };
-
-  if (isFailedStatus(task.status)) {
-    return {
-      ...flushCells,
-      borderLeft: `4px solid ${isDark ? tokens.statusFailedFgDark : tokens.statusFailedFg}`,
-      backgroundColor: isDark ? tokens.rowFailedBgDark : tokens.rowFailedBg,
-    };
-  }
-  if (isRunningStatus(task.status)) {
-    return {
-      ...flushCells,
-      borderLeft: `4px solid ${isDark ? tokens.statusRunningFgDark : tokens.statusRunningFg}`,
-      backgroundColor: isDark ? tokens.rowRunningBgDark : tokens.rowRunningBg,
-    };
-  }
-  return { ...flushCells, borderLeft: '4px solid transparent' };
 };
 
 /**
@@ -240,7 +215,6 @@ const scrollBoxSx: SxProps<Theme> = theme => ({
 });
 
 const tableSx: SxProps<Theme> = theme => {
-  const headerBg = theme.palette.mode === 'dark' ? tokens.surface2Dark : tokens.surface2;
   const rowHover = theme.palette.mode === 'dark' ? tokens.rowHoverDark : tokens.rowHoverLight;
 
   return {
@@ -253,24 +227,19 @@ const tableSx: SxProps<Theme> = theme => {
       position: 'sticky',
       top: 0,
       zIndex: 1,
-      backgroundColor: headerBg,
-      textTransform: 'uppercase',
-      fontSize: 11,
-      letterSpacing: 0.8,
-      color: theme.palette.text.secondary,
+      backgroundColor: theme.palette.background.paper,
       // An inset shadow, not a border — including MUI's own TableCell default:
       // border-collapse hands the border to the table, which a sticky cell
       // cannot carry, so it renders in fragments once the header sticks.
       borderBottom: 'none',
       boxShadow: `inset 0 -1px 0 ${theme.palette.divider}`,
-      '&:first-of-type': { borderTopLeftRadius: theme.shape.borderRadius },
-      '&:last-child': { borderTopRightRadius: theme.shape.borderRadius },
     },
     // Each row draws the divider ABOVE itself, not below: a reason panel is not
     // a .task-row, so no line falls between a row and its own panel, while the
     // next task's own top border still closes the block off.
     '& tbody .task-row': {
       borderTop: `1px solid ${theme.palette.divider}`,
+      '& .MuiTableCell-root': { borderBottom: 'none' },
       transition: theme.transitions.create('background-color', {
         duration: theme.transitions.duration.shortest,
       }),
@@ -283,6 +252,7 @@ const tableSx: SxProps<Theme> = theme => {
         borderTop: 'none',
       },
     },
+    '& .cell-app': { paddingLeft: theme.spacing(2) },
     // Definite widths, not min/max: a fixed layout ignores both. On a narrower window
     // Application, Project and Author have none, and share what is left.
     '& .cell-images': { width: 220 },
@@ -306,7 +276,7 @@ const tableSx: SxProps<Theme> = theme => {
       width: 96,
       textAlign: 'right',
       paddingLeft: 0,
-      paddingRight: theme.spacing(1.5),
+      paddingRight: theme.spacing(2),
     },
   };
 };
@@ -325,7 +295,7 @@ const AuthorCell = ({ author }: { author?: string | null }) => {
         display: 'block',
         maxWidth: AUTHOR_MAX_WIDTH,
         fontFamily: tokens.fontMono,
-        fontSize: 11.5,
+        fontSize: 12,
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap',
@@ -404,7 +374,7 @@ const FilteredEmptyState = ({
       <EmptyState
         icon="inbox"
         title="No tasks to show"
-        description="Nothing matches the current view — try adjusting filters above."
+        description="Nothing matches the current view. Try adjusting the filters above."
       />
     );
   }
@@ -424,5 +394,4 @@ export const __testing = {
   ProjectCell,
   ViewButton,
   tableSx,
-  taskRowSx,
 };

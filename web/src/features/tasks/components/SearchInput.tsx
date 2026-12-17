@@ -123,7 +123,7 @@ export const SearchInput = ({
         }}
         sx={{
           width: 36,
-          height: 34,
+          height: 36,
           borderRadius: `${tokens.radiusMd}px`,
           border: `1px solid ${theme.palette.divider}`,
           backgroundColor: theme.palette.background.paper,
@@ -169,7 +169,7 @@ export const SearchInput = ({
                   component="kbd"
                   sx={{
                     fontFamily: tokens.fontMono,
-                    fontSize: 11,
+                    fontSize: 12,
                     padding: '1px 5px',
                     borderRadius: '4px',
                     color: theme.palette.text.secondary,
@@ -181,10 +181,10 @@ export const SearchInput = ({
                 </Box>
               </InputAdornment>
             ),
-          sx: { height: 34, borderRadius: `${tokens.radiusMd}px`, fontSize: 13.5 },
+          sx: { height: 36, borderRadius: `${tokens.radiusMd}px`, fontSize: 14 },
         },
       }}
-      sx={{ minWidth: 220 }}
+      sx={{ width: 272 }}
     />
   );
 };

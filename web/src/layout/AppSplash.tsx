@@ -1,5 +1,5 @@
 import { Alert, AlertTitle, Box, Button, Chip, Link, Stack, Typography } from '@mui/material';
-import { ThemeProvider, alpha, keyframes } from '@mui/material/styles';
+import { ThemeProvider, keyframes } from '@mui/material/styles';
 import type { AuthFailure } from '../auth/authFailure';
 import logoUrl from '../assets/logo.png';
 import { darkTheme } from '../theme';
@@ -55,7 +55,6 @@ export const AppSplash = ({ message, error, onRetry }: AppSplashProps) => (
         alignItems: 'center',
         justifyContent: 'center',
         backgroundColor: tokens.canvasDark,
-        backgroundImage: tokens.appBarGradientDark,
       }}
     >
       {/* Centred, never stretched: the panel keeps the width of its own contents
@@ -79,13 +78,12 @@ export const AppSplash = ({ message, error, onRetry }: AppSplashProps) => (
             py: 4,
             borderRadius: `${tokens.radiusLg}px`,
             border: `1px solid ${theme.palette.divider}`,
-            backgroundColor: alpha(theme.palette.background.paper, 0.6),
-            boxShadow: theme.shadows[8],
+            backgroundColor: theme.palette.background.paper,
           })}
         >
           {/* Decorative: the product name follows as text. */}
           <Box component="img" src={logoUrl} alt="" sx={{ width: 56, height: 'auto' }} />
-          <Typography sx={{ fontSize: 16, fontWeight: 600 }}>Argo Watcher</Typography>
+          <Typography sx={{ fontSize: 16, fontWeight: 500 }}>Argo Watcher</Typography>
           {/* Only the status line is a live region, so assistive technology
               announces the message rather than the whole panel. */}
           <Typography
@@ -135,7 +133,7 @@ export const AppSplash = ({ message, error, onRetry }: AppSplashProps) => (
               // wider than the panel above it.
               boxSizing: 'border-box',
               textAlign: 'left',
-              backgroundColor: alpha(theme.palette.background.paper, 0.6),
+              backgroundColor: theme.palette.background.paper,
             })}
           >
             <AlertTitle sx={{ mb: 1 }}>{error.title}</AlertTitle>

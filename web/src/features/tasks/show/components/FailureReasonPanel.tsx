@@ -3,9 +3,10 @@ import { Box, Button, Collapse, Stack, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { tokens } from '../../../../theme/tokens';
+import { StatusLamp } from '../../../../shared/components/StatusLamp';
 import { useCopyToClipboard } from '../../../../shared/hooks/useCopyToClipboard';
 import type { FailureSummary } from '../../utils/failureReason';
-import { failureTonePalette, type FailureTone } from '../../utils/failureTone';
+import { failureToneColor, type FailureTone } from '../../utils/failureTone';
 
 interface FailureReasonPanelProps {
   readonly summary: FailureSummary;
@@ -23,35 +24,33 @@ export const FailureReasonPanel = ({ summary, tone }: FailureReasonPanelProps) =
   const copy = useCopyToClipboard();
   const [open, setOpen] = useState(false);
   const isError = tone === 'error';
-  const palette = failureTonePalette(tone, theme.palette.mode === 'dark');
+  const isDark = theme.palette.mode === 'dark';
 
   return (
     <Box
       sx={{
-        backgroundColor: palette.panelBg,
-        border: `1px solid ${palette.border}`,
-        borderRadius: `${tokens.radiusMd}px`,
+        backgroundColor: 'background.paper',
+        border: `1px solid ${theme.palette.divider}`,
+        borderRadius: `${tokens.radiusLg}px`,
         padding: 2,
       }}
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
-        <Typography
-          sx={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.8px', color: palette.accent, flexGrow: 1 }}
-        >
-          {isError ? 'WHY IT FAILED' : 'STATUS REASON'}
+        <StatusLamp color={failureToneColor(tone, isDark)} />
+        <Typography component="h2" sx={{ fontSize: 13, color: 'text.secondary', flexGrow: 1 }}>
+          {isError ? 'Why it failed' : 'Status reason'}
         </Typography>
         <Button
           size="small"
           variant="outlined"
           onClick={() => void copy(summary.raw, 'Reason')}
-          sx={{ color: palette.accent, borderColor: palette.accent }}
         >
           Copy reason
         </Button>
       </Stack>
 
       <output aria-live="polite" style={{ display: 'block' }}>
-        <Typography sx={{ fontSize: 16, fontWeight: 600, color: palette.ink, overflowWrap: 'anywhere' }}>
+        <Typography sx={{ fontSize: 16, fontWeight: 500, overflowWrap: 'anywhere' }}>
           {summary.headline}
         </Typography>
       </output>
@@ -65,7 +64,7 @@ export const FailureReasonPanel = ({ summary, tone }: FailureReasonPanelProps) =
             sx={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 150ms' }}
           />
         }
-        sx={{ color: palette.accent, mt: 1, px: 0 }}
+        sx={{ color: 'text.secondary', mt: 1, ml: -0.5 }}
       >
         Full reason from Argo CD ({summary.lineCount} {summary.lineCount === 1 ? 'line' : 'lines'})
       </Button>
@@ -74,10 +73,9 @@ export const FailureReasonPanel = ({ summary, tone }: FailureReasonPanelProps) =
           component="pre"
           sx={{
             fontFamily: tokens.fontMono,
-            fontSize: 11.5,
+            fontSize: 12,
             lineHeight: 1.6,
-            color: palette.ink,
-            backgroundColor: palette.codeBg,
+            backgroundColor: isDark ? tokens.canvasDark : tokens.surface2,
             borderRadius: `${tokens.radiusSm}px`,
             padding: 1.5,
             margin: 0,

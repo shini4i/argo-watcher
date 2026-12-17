@@ -15,6 +15,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import { tokens as designTokens } from '../../theme/tokens';
 import { usePermissions } from '../../auth/useSession';
 import { useNotify } from '../../shared/providers/NotificationProvider';
 import { formatDateTime, hasPrivilegedAccess } from '../../shared/utils';
@@ -91,7 +92,7 @@ export const AppTokensPage = () => {
   }
 
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{ my: 3, mx: 'auto', width: '100%', maxWidth: designTokens.pageMaxWidth, px: { xs: 1, md: 0 } }}>
       <Stack direction="row" sx={{ alignItems: 'center', mb: 2, width: '100%' }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           <Typography variant="h6">Deploy tokens</Typography>
@@ -148,7 +149,7 @@ export const AppTokensPage = () => {
                 tokens.map(token => (
                   <TableRow key={token.id} hover>
                     <TableCell>
-                      <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
+                      <Typography variant="body2" sx={{ fontFamily: designTokens.fontMono }}>
                         awt_…{token.hint}
                       </Typography>
                     </TableCell>

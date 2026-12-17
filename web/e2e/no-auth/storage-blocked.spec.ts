@@ -28,6 +28,6 @@ test('the app works with site data blocked', async ({ page }) => {
   await expect(viewLinks(page)).toHaveCount(25);
 
   await page.getByRole('link', { name: 'Overview', exact: true }).click();
-  await expect(page.getByText('NEEDS ATTENTION')).toBeVisible();
+  await expect(page.getByText('Needs attention')).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -1,22 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AppCell, deriveMonogram, describeProject } from './AppCell';
-
-describe('deriveMonogram', () => {
-  it('returns first letter of each segment for hyphenated names', () => {
-    expect(deriveMonogram('checkout-api')).toBe('CA');
-    expect(deriveMonogram('payments_service')).toBe('PS');
-  });
-
-  it('returns first two letters of a single-segment name', () => {
-    expect(deriveMonogram('argo')).toBe('AR');
-  });
-
-  it('falls back to "?" for empty input', () => {
-    expect(deriveMonogram('')).toBe('?');
-    expect(deriveMonogram('   ')).toBe('?');
-  });
-});
+import { AppCell, describeProject } from './AppCell';
 
 describe('describeProject', () => {
   it('treats non-URL strings as plain labels', () => {
@@ -41,9 +25,8 @@ describe('describeProject', () => {
 });
 
 describe('AppCell', () => {
-  it('renders the monogram and app name', () => {
+  it('renders the app name', () => {
     render(<AppCell app="checkout-api" />);
-    expect(screen.getByText('CA')).toBeInTheDocument();
     expect(screen.getByText('checkout-api')).toBeInTheDocument();
   });
 

@@ -79,9 +79,9 @@ export const ApplicationFilter = ({
                 </InputAdornment>
               ),
               sx: {
-                height: 34,
+                height: 36,
                 borderRadius: `${tokens.radiusMd}px`,
-                fontSize: 13.5,
+                fontSize: 14,
                 py: '0 !important',
               },
             },

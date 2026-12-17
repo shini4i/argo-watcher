@@ -96,11 +96,11 @@ const openFailedList = async (page: Page, request: APIRequestContext, path: stri
   });
   await page.setViewportSize({ width, height: 900 });
   await page.goto(path);
-  await expect(page.getByRole('link', { name: 'Full reason' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy reason' }).first()).toBeVisible();
 };
 
 for (const path of ['/', '/history']) {
-  for (const width of [1106, 1280, 1366, 1440, 1536, 1600, 1671, 1672]) {
+  for (const width of [1106, 1280, 1366, 1440, 1536, 1600, 1703, 1704]) {
     test(`${path} fits a ${width}px window without sideways scrolling`, async ({ page, request }) => {
       await openFailedList(page, request, path, width);
 

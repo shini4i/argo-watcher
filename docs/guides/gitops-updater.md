@@ -166,7 +166,7 @@ Where either of the first two is missing, a presented token is rejected `401` na
 
 ### Issuing one
 
-Open **Workspace Controls → Deploy Tokens → Manage**, then **Issue token**. A token is scoped to either:
+Open **Workspace controls → Deploy tokens → Manage**, then **Issue token**. A token is scoped to either:
 
 - **a list of applications** — the usual choice, one token per pipeline;
 - **application prefixes** — every application whose name starts with one, including those created later. This fits review environments with a random segment: `whatever-review-` covers `whatever-review-x7k2`. A prefix must end with `-`, so `whatever-` never covers `whateverprod`. Names and prefixes can be combined on one token; or

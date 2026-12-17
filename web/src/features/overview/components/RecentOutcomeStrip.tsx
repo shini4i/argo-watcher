@@ -1,60 +1,53 @@
-import { Box, Stack, Tooltip } from '@mui/material';
+import { Box } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import { tokens } from '../../../theme/tokens';
 import { describeTaskStatus } from '../../tasks/utils/statusPresentation';
 import { RECENT_OUTCOME_SLOTS } from '../deriveOverview';
 
 interface RecentOutcomeStripProps {
-  /** Newest first, at most `slots` are drawn. */
+  /** Newest first, at most `RECENT_OUTCOME_SLOTS` are drawn. */
   readonly statuses: readonly string[];
-  readonly slots?: number;
-  readonly size?: number;
+  /** Height in px; the strip fills the width it is given. */
+  readonly height: number;
 }
 
 /**
- * @description The last N outcomes as one square each, oldest on the left so it
+ * @description The last N outcomes as one lamp each, oldest on the left so it
  * reads as a timeline. Empty slots stay drawn, so a young application is
  * visibly young rather than looking like a shorter history of successes.
  */
-export const RecentOutcomeStrip = ({
-  statuses,
-  slots = RECENT_OUTCOME_SLOTS,
-  size = 16,
-}: RecentOutcomeStripProps) => {
+export const RecentOutcomeStrip = ({ statuses, height }: RecentOutcomeStripProps) => {
   const theme = useTheme();
   const isDark = theme.palette.mode === 'dark';
-  const newestFirst = statuses.slice(0, slots);
-  const oldestFirst = [...newestFirst].reverse();
-  const missing = Math.max(0, slots - oldestFirst.length);
+  const oldestFirst = statuses.slice(0, RECENT_OUTCOME_SLOTS).reverse().map(describeTaskStatus);
+  const missing = RECENT_OUTCOME_SLOTS - oldestFirst.length;
+  const slotSx = { height, borderRadius: '2px' };
 
   return (
-    <Stack direction="row" spacing={0.5} aria-label={`Last ${newestFirst.length} outcomes`}>
+    <Box
+      role="img"
+      aria-label={`Last ${oldestFirst.length} outcomes, oldest first: ${oldestFirst
+        .map(outcome => outcome.displayLabel)
+        .join(', ')}`}
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: `repeat(${RECENT_OUTCOME_SLOTS}, 1fr)`,
+        gap: '4px',
+      }}
+    >
       {Array.from({ length: missing }, (_unused, index) => (
         <Box
           key={`empty-${index}`}
-          aria-hidden
-          sx={{
-            width: size,
-            height: size,
-            borderRadius: '3px',
-            backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
-          }}
+          sx={{ ...slotSx, backgroundColor: isDark ? tokens.lampUnlitDark : tokens.lampUnlit }}
         />
       ))}
-      {oldestFirst.map((status, index) => {
-        const descriptor = describeTaskStatus(status);
-        return (
-          <Tooltip key={`${status}-${index}`} title={descriptor.displayLabel}>
-            <Box
-              sx={{
-                width: size,
-                height: size,
-                borderRadius: '3px',
-                backgroundColor: isDark ? descriptor.pillFgDark : descriptor.pillFg,
-              }}
-            />
-          </Tooltip>
-        );
-      })}
-    </Stack>
+      {oldestFirst.map((outcome, index) => (
+        <Box
+          key={`${outcome.label}-${index}`}
+          title={outcome.displayLabel}
+          sx={{ ...slotSx, backgroundColor: isDark ? outcome.lampDark : outcome.lamp }}
+        />
+      ))}
+    </Box>
   );
 };

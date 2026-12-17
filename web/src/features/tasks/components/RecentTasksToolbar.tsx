@@ -207,11 +207,7 @@ export const RecentTasksToolbar = ({ filters }: RecentTasksToolbarProps) => {
           <>
             <StatusTabs value={applied.status} onChange={handleStatusChange} filter={filters.filter} />
             {scopeAvailable && (
-              <ScopeTabs
-                value={effectiveScope}
-                onChange={handleScopeChange}
-                identityEmail={identityEmail}
-              />
+              <ScopeTabs value={effectiveScope} onChange={handleScopeChange} />
             )}
           </>
         }
@@ -220,7 +216,7 @@ export const RecentTasksToolbar = ({ filters }: RecentTasksToolbarProps) => {
             <SearchInput
               value={applied.search}
               onChange={handleSearchChange}
-              placeholder="Search app, author, image…"
+              placeholder="Search app, author, image"
               focusRef={searchFocusRef}
             />
             <RefreshControl onRefresh={handleRefresh} />

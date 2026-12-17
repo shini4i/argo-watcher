@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, IconButton, MenuItem, Select, Stack, Typography } from '@mui/material';
-import { keyframes, useTheme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { tokens } from '../../../theme/tokens';
+import { StatusLamp } from '../../../shared/components/StatusLamp';
 import { useTaskListContext } from './TaskListContext';
 import { getBrowserWindow, safeGetItem, safeSetItem } from '../../../shared/utils';
 
@@ -13,11 +14,6 @@ const REFRESH_OPTIONS: ReadonlyArray<{ readonly label: string; readonly seconds:
   { label: '1m', seconds: 60 },
   { label: '5m', seconds: 300 },
 ];
-
-const pulse = keyframes`
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-`;
 
 interface RefreshControlProps {
   readonly onRefresh: () => void;
@@ -116,10 +112,7 @@ export const RefreshControl = ({ onRefresh, storageKey = 'recentTasks.refreshInt
   }, [onRefresh, markRefetched, intervalSec]);
 
   const isOff = intervalSec === 0;
-  const live = theme.palette.mode === 'dark' ? tokens.liveFgDark : tokens.liveFg;
-  const muted = theme.palette.text.secondary;
-  const dotColor = isOff ? muted : live;
-  const labelColor = isOff ? muted : live;
+  const live = theme.palette.mode === 'dark' ? tokens.statusDeployedFgDark : tokens.statusDeployedFg;
   const liveLabel = paused ? `Live · ${remaining}s (paused)` : `Live · ${remaining}s`;
   const label = isOff ? 'Paused' : liveLabel;
 
@@ -130,7 +123,7 @@ export const RefreshControl = ({ onRefresh, storageKey = 'recentTasks.refreshInt
       aria-label="Refresh control"
       sx={{
         alignItems: 'center',
-        height: 34,
+        height: 36,
         borderRadius: `${tokens.radiusMd}px`,
         border: `1px solid ${theme.palette.divider}`,
         backgroundColor: theme.palette.background.paper,
@@ -138,24 +131,15 @@ export const RefreshControl = ({ onRefresh, storageKey = 'recentTasks.refreshInt
       }}>
       <Stack
         direction="row"
-        spacing={0.75}
+        spacing={1}
         sx={{
           alignItems: 'center',
-          px: 1.25,
+          px: 1.5,
           height: '100%',
           minWidth: 110
         }}>
-        <Box
-          aria-hidden
-          sx={{
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            backgroundColor: dotColor,
-            animation: !paused && !isOff ? `${pulse} 1.4s ease-in-out infinite` : 'none',
-          }}
-        />
-        <Typography variant="caption" sx={{ fontSize: 12, color: labelColor, fontVariantNumeric: 'tabular-nums' }}>
+        <StatusLamp color={isOff ? undefined : live} live={!paused} />
+        <Typography variant="caption" sx={{ fontSize: 12, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
           {label}
         </Typography>
       </Stack>

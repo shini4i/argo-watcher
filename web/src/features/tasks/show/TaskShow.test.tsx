@@ -1,8 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ThemeProvider } from '@mui/material/styles';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TestRouter } from '../../../test/TestRouter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetServerConfigCache } from '../../../data/serverConfig';
 import type { TaskStatus } from '../../../data/types';
+import { darkTheme } from '../../../theme';
+import { tokens } from '../../../theme/tokens';
 import { TaskShow } from './TaskShow';
 
 const mockUseTask = vi.fn();
@@ -126,8 +129,8 @@ describe('TaskShow', () => {
     expect(screen.getByRole('heading', { name: 'demo-app' })).toBeInTheDocument();
     expect(screen.queryByText(/^Task task-1/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /copy task id/i })).toHaveTextContent('task-1');
-    expect(screen.getByText('IMAGES')).toBeInTheDocument();
-    expect(screen.getByText('DEPLOYMENT')).toBeInTheDocument();
+    expect(screen.getByText('Images')).toBeInTheDocument();
+    expect(screen.getByText('Deployment')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Refresh/i })).toBeInTheDocument();
   });
 
@@ -156,7 +159,7 @@ describe('TaskShow', () => {
 
     await renderWithRouter('/task/task-1');
 
-    expect(screen.getByText('WHY IT FAILED')).toBeInTheDocument();
+    expect(screen.getByText('Why it failed')).toBeInTheDocument();
     expect(
       screen.getByText('Application deployment failed. Rollout status is not available'),
     ).toBeInTheDocument();
@@ -193,8 +196,8 @@ describe('TaskShow', () => {
 
     await renderWithRouter('/task/task-1');
 
-    expect(screen.getByText('STATUS REASON')).toBeInTheDocument();
-    expect(screen.queryByText('WHY IT FAILED')).not.toBeInTheDocument();
+    expect(screen.getByText('Status reason')).toBeInTheDocument();
+    expect(screen.queryByText('Why it failed')).not.toBeInTheDocument();
   });
 
   it('omits the reason panel entirely when the task carries no reason', async () => {
@@ -207,8 +210,8 @@ describe('TaskShow', () => {
 
     await renderWithRouter('/task/task-1');
 
-    expect(screen.queryByText('WHY IT FAILED')).not.toBeInTheDocument();
-    expect(screen.queryByText('STATUS REASON')).not.toBeInTheDocument();
+    expect(screen.queryByText('Why it failed')).not.toBeInTheDocument();
+    expect(screen.queryByText('Status reason')).not.toBeInTheDocument();
   });
 
   // Back and Refresh lead the page. Back is the only exit, including from a CI
@@ -646,12 +649,12 @@ describe('TaskShow', () => {
       });
 
       await renderWithRouter('/task/task-1');
-      expect(screen.getByText(/running for < 1 minute/)).toBeInTheDocument();
+      expect(screen.getByText(/running for 50s/)).toBeInTheDocument();
 
       act(() => {
         vi.advanceTimersByTime(75_000);
       });
-      expect(screen.getByText(/running for 2 minutes/)).toBeInTheDocument();
+      expect(screen.getByText(/running for 2m 05s/)).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -669,7 +672,7 @@ describe('TaskShow', () => {
     await renderWithRouter('/task/task-1');
 
     fireEvent.click(screen.getByRole('button', { name: /Deploy this version again/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Yes$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Roll back$/ }));
 
     await waitFor(() => {
       expect(mockHttpClient).toHaveBeenCalledWith('/api/v1/tasks', expect.any(Object));
@@ -783,5 +786,26 @@ describe('TaskShow', () => {
 
     const link = await screen.findByRole('link', { name: /^Argo CD$/ });
     expect(link).toHaveAttribute('href', 'https://argocd.local/platform/applications/demo-app');
+  });
+
+  it('shows a failed task in the dark palette in dark mode', async () => {
+    mockUseTask.mockReturnValue({
+      data: buildTask({ status: 'failed', status_reason: 'Rollout failed' }),
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(
+      <ThemeProvider theme={darkTheme}>
+        <TestRouter initialEntries={['/task/task-1']} pages={{ '/task/$id': TaskShow }} />
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText('Why it failed')).toBeInTheDocument();
+    const panelHeader = screen.getByText('Why it failed').parentElement!;
+    expect(within(panelHeader).getByTestId('status-lamp')).toHaveStyle({
+      backgroundColor: tokens.statusFailedFgDark,
+    });
+    expect(screen.getByText('v1')).toHaveStyle({ backgroundColor: tokens.surface2Dark });
   });
 });

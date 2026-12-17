@@ -35,7 +35,7 @@ export const TimeCell = ({ ts, mode }: TimeCellProps) => {
     return (
       <Typography
         variant="body2"
-        sx={{ fontSize: 12.5, color: 'text.secondary', fontFamily: tokens.fontMono, fontVariantNumeric: 'tabular-nums' }}
+        sx={{ fontSize: 13, color: 'text.secondary', fontFamily: tokens.fontMono, fontVariantNumeric: 'tabular-nums' }}
       >
         {formatRelativeTime(ts)}
       </Typography>

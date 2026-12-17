@@ -219,7 +219,6 @@ export const DateRangePicker = ({ value, onApply }: DateRangePickerProps) => {
         sx={{
           height: 36,
           borderRadius: `${tokens.radiusMd}px`,
-          textTransform: 'none',
           fontSize: 13,
           color: 'text.primary',
           borderColor: theme.palette.divider,
@@ -242,7 +241,7 @@ export const DateRangePicker = ({ value, onApply }: DateRangePickerProps) => {
               width: 540,
               borderRadius: `${tokens.radiusMd}px`,
               border: `1px solid ${theme.palette.divider}`,
-              boxShadow: '0 18px 40px rgba(15, 23, 42, 0.18)',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
               overflow: 'hidden',
             },
           },
@@ -254,7 +253,7 @@ export const DateRangePicker = ({ value, onApply }: DateRangePickerProps) => {
               width: 160,
               backgroundColor:
                 theme.palette.mode === 'dark' ? tokens.surface2Dark : tokens.surface2,
-              padding: '10px 8px',
+              padding: '8px',
               gap: '2px',
               borderRight: `1px solid ${theme.palette.divider}`,
             }}
@@ -265,7 +264,7 @@ export const DateRangePicker = ({ value, onApply }: DateRangePickerProps) => {
               const isActive = matchedPreset === preset.id;
               const isDark = theme.palette.mode === 'dark';
               const activeBg = isDark ? tokens.accentSoftDark : tokens.accentSoft;
-              const activeFg = isDark ? '#A5B4FC' : tokens.accent;
+              const activeFg = isDark ? tokens.accentDark : tokens.accent;
               const idleHoverBg = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
               const hoverBg = isActive ? activeBg : idleHoverBg;
               const showDivider = index === 4; // after Last 30 days, before This week
@@ -281,9 +280,9 @@ export const DateRangePicker = ({ value, onApply }: DateRangePickerProps) => {
                     sx={{
                       width: '100%',
                       justifyContent: 'flex-start',
-                      padding: '7px 10px',
+                      padding: '6px 8px',
                       borderRadius: `${tokens.radiusSm}px`,
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: isActive ? 500 : 400,
                       textAlign: 'left',
                       color: isActive ? activeFg : theme.palette.text.primary,
@@ -330,10 +329,9 @@ export const DateRangePicker = ({ value, onApply }: DateRangePickerProps) => {
                   role="columnheader"
                   sx={{
                     textAlign: 'center',
-                    fontSize: 10.5,
+                    fontSize: 12,
                     color: theme.palette.text.secondary,
-                    fontWeight: 600,
-                    letterSpacing: 0.4,
+                    fontWeight: 500,
                     paddingY: 0.5,
                   }}
                 >
@@ -429,21 +427,18 @@ const CalendarCell = ({
   const isEndpoint = isStart || isEnd;
   const middleOfRange = isInRange && !isEndpoint;
 
+  const accent = theme.palette.secondary.main;
   const rangeBg = isDark ? tokens.accentSoftDark : tokens.accentSoft;
 
   let background = 'transparent';
   if (isEndpoint) {
-    background = tokens.accent;
+    background = accent;
   } else if (middleOfRange) {
     background = rangeBg;
   }
 
-  // In dark mode the in-range strip is a tinted accent, so primary text on it
-  // already reads well; out-of-month cells need a lift from the default
-  // text.disabled (slate-500) which gets lost on the dark surface.
-  const outOfMonthColor = isDark ? '#94A3B8' : theme.palette.text.disabled;
-  let color = isInMonth ? theme.palette.text.primary : outOfMonthColor;
-  if (isEndpoint) color = '#FFFFFF';
+  let color = isInMonth ? theme.palette.text.primary : theme.palette.text.disabled;
+  if (isEndpoint) color = theme.palette.secondary.contrastText;
 
   let borderRadius = '6px';
   if (isStart && !isEnd) borderRadius = '6px 0 0 6px';
@@ -458,7 +453,7 @@ const CalendarCell = ({
       onClick={onClick}
       sx={{
         height: 30,
-        fontSize: 11.5,
+        fontSize: 12,
         fontFamily: tokens.fontMono,
         backgroundColor: background,
         color,
@@ -466,7 +461,7 @@ const CalendarCell = ({
         position: 'relative',
         transition: 'background-color 120ms ease',
         '&:hover': {
-          backgroundColor: isEndpoint ? tokens.accent : 'rgba(91, 124, 250, 0.16)',
+          backgroundColor: isEndpoint ? accent : rangeBg,
         },
       }}
     >
@@ -482,7 +477,7 @@ const CalendarCell = ({
             width: 3,
             height: 3,
             borderRadius: '50%',
-            backgroundColor: isEndpoint ? '#FFFFFF' : tokens.accent,
+            backgroundColor: isEndpoint ? color : accent,
           }}
         />
       )}

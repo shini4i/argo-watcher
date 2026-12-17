@@ -4,112 +4,66 @@
  * and only then be referenced from `theme/index.ts` or component code.
  */
 export const tokens = {
-  ink: '#2E3B55',
-  accent: '#5B7CFA',
-  accentSoft: '#EEF2FF',
+  // the single accent: links, selection and keyboard focus
+  accent: '#1F5FBF',
+  accentDark: '#7FB0F5',
+  accentSoft: 'rgba(31, 95, 191, 0.10)',
+  accentSoftDark: 'rgba(127, 176, 245, 0.16)',
 
-  statusDeployedBg: '#E8F5E9',
-  statusDeployedFg: '#2E7D32',
-  statusFailedBg: '#FDECEA',
-  statusFailedFg: '#D32F2F',
-  statusRunningBg: '#FFF4E5',
-  statusRunningFg: '#ED6C02',
-  statusInfoBg: 'rgba(0, 0, 0, 0.05)',
-  statusInfoFg: '#5A6478',
+  // Status colours, the only other hues in the interface. Each clears 4.5:1 as
+  // text on every surface of its mode; do not lighten (light) or darken (dark).
+  statusDeployedFg: '#197A40',
+  statusDeployedFgDark: '#4CC38A',
+  statusFailedFg: '#C62F2F',
+  statusFailedFgDark: '#F47A78',
+  statusRunningFg: '#A65A00',
+  statusRunningFgDark: '#E9A83E',
+  statusInfoFg: '#67676C',
+  statusInfoFgDark: '#96969C',
 
-  // status pill backgrounds/foregrounds (dark mode — brighter fg, low-alpha tinted bg)
-  statusDeployedBgDark: 'rgba(46, 125, 50, 0.20)',
-  statusDeployedFgDark: '#81C784',
-  statusFailedBgDark: 'rgba(211, 47, 47, 0.22)',
-  statusFailedFgDark: '#EF5350',
-  statusRunningBgDark: 'rgba(237, 108, 2, 0.22)',
-  statusRunningFgDark: '#FFB74D',
-  statusInfoBgDark: 'rgba(255, 255, 255, 0.10)',
-  statusInfoFgDark: '#B0BEC5',
+  // a lamp with nothing to report, and an empty slot in the outcome strip
+  lampUnlit: 'rgba(23, 23, 23, 0.14)',
+  lampUnlitDark: 'rgba(237, 237, 237, 0.16)',
 
-  // accent-soft for chips/highlights (dark mode mirror)
-  accentSoftDark: 'rgba(91, 124, 250, 0.18)',
+  // The app bar is dark in both modes, because the logo is white artwork.
+  appBar: '#1B1B1D',
+  appBarDark: '#0F0F10',
+  appBarText: '#EDEDED',
+  appBarTextSecondary: '#A1A1A6',
+  appBarActive: 'rgba(237, 237, 237, 0.12)',
 
-  // live indicator (refresh control dot + label) — mirrors deployed greens
-  liveFg: '#2E7D32',
-  liveFgDark: '#81C784',
-
-  // monogram swatches (AppCell) — picked by stable hash of the app name. Index N
-  // of both lists must be the same hue: AppCell picks the index, then the mode,
-  // so a mismatch recolours an app's monogram when the theme is toggled.
-  monogramSwatches: [
-    { bg: '#EEF2FF', fg: '#5B7CFA' },
-    { bg: '#FFF4E5', fg: '#ED6C02' },
-    { bg: '#E8F5E9', fg: '#2E7D32' },
-    { bg: '#FBEAFF', fg: '#7B1FA2' },
-    { bg: '#FDECEA', fg: '#D32F2F' },
-  ],
-  monogramSwatchesDark: [
-    { bg: 'rgba(91, 124, 250, 0.20)', fg: '#A5B4FC' },
-    { bg: 'rgba(237, 108, 2, 0.22)', fg: '#FDBA74' },
-    { bg: 'rgba(46, 125, 50, 0.20)', fg: '#86EFAC' },
-    { bg: 'rgba(123, 31, 162, 0.22)', fg: '#D8B4FE' },
-    { bg: 'rgba(211, 47, 47, 0.22)', fg: '#FCA5A5' },
-  ],
-
-  canvas: '#F6F7F9',
+  canvas: '#FAFAFA',
   surface: '#FFFFFF',
-  surface2: '#FAFBFD',
+  surface2: '#F4F4F5',
 
-  // dark-mode surfaces (kept here so the palette stays consistent across modes)
-  canvasDark: '#0B1120',
-  // shared by the dark app bar and the pre-auth loading screen
-  appBarGradientDark: 'linear-gradient(135deg, #1f2937 0%, #111827 100%)',
-  surfaceDark: '#15213B',
-  surface2Dark: '#1A2746',
+  canvasDark: '#141415',
+  surfaceDark: '#19191B',
+  surface2Dark: '#232325',
 
-  divider: 'rgba(46, 59, 85, 0.12)',
-  dividerStrong: 'rgba(46, 59, 85, 0.22)',
-  dividerDark: 'rgba(226, 232, 240, 0.12)',
-  dividerStrongDark: 'rgba(226, 232, 240, 0.22)',
+  divider: 'rgba(23, 23, 23, 0.10)',
+  dividerStrong: 'rgba(23, 23, 23, 0.22)',
+  dividerDark: 'rgba(237, 237, 237, 0.10)',
+  dividerStrongDark: 'rgba(237, 237, 237, 0.22)',
 
-  textPrimary: '#1A2238',
-  textSecondary: '#5A6478',
-  textDisabled: '#8B94A8',
-  textPrimaryDark: '#E2E8F0',
-  textSecondaryDark: '#CBD5F5',
-  textDisabledDark: '#64748B',
+  textPrimary: '#171717',
+  textSecondary: '#525252',
+  textDisabled: '#737373',
+  textPrimaryDark: '#EDEDED',
+  textSecondaryDark: '#A1A1A6',
+  textDisabledDark: '#85858B',
 
-  fontSans: '"Roboto","Helvetica","Arial",sans-serif',
+  fontSans: '"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif',
   fontMono: '"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace',
+
+  /** Widest a page of cards grows, in px, so a row stays readable from end to end. */
+  pageMaxWidth: 1600,
 
   radiusSm: 6,
   radiusMd: 8,
   radiusLg: 12,
-  radiusPill: 999,
 
-  rowHoverLight: '#F9FAFC',
-  rowHoverDark: 'rgba(91, 124, 250, 0.08)',
-
-  // failure-panel inks — darker than statusFailedFg so body text on
-  // statusFailedBg clears 4.5:1; do not lighten either one.
-  failureInk: '#7A1C17',
-  failureInkSecondary: '#8A4B46',
-  failureInkDark: '#FECACA',
-  failureInkSecondaryDark: '#F1A9A4',
-
-  // row tints marking a task that needs attention, paired with a 4px left edge
-  rowFailedBg: '#FFFBFA',
-  rowRunningBg: '#FCFDFF',
-  rowFailedBgDark: 'rgba(211, 47, 47, 0.08)',
-  rowRunningBgDark: 'rgba(237, 108, 2, 0.08)',
-
-  // failure-panel chrome: the border and the raw-reason <pre> backdrop
-  failurePanelBorder: 'rgba(211, 47, 47, 0.25)',
-  failurePanelBorderDark: 'rgba(239, 83, 80, 0.45)',
-  failurePanelCodeBg: 'rgba(122, 28, 23, 0.06)',
-  failurePanelCodeBgDark: 'rgba(0, 0, 0, 0.35)',
-
-  // pinned "My apps" block on the overview
-  pinnedBorder: 'rgba(91, 124, 250, 0.35)',
-  pinnedBg: '#FBFCFF',
-  pinnedBorderDark: 'rgba(91, 124, 250, 0.45)',
-  pinnedBgDark: 'rgba(91, 124, 250, 0.06)',
+  rowHoverLight: '#F7F7F8',
+  rowHoverDark: '#1F1F21',
 } as const;
 
 export type DesignTokens = typeof tokens;

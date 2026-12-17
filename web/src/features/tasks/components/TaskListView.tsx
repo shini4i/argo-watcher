@@ -10,6 +10,7 @@ import {
   type TablePaginationActionsProps,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import { tokens } from '../../../theme/tokens';
 import { describeReadFailure } from '../../../data/readFailure';
 import type { TaskListQueryFilter } from '../../../data/tasks';
 import { useRefreshTaskLists, type TaskListResult } from '../useTaskList';
@@ -51,12 +52,15 @@ export const TaskListView = ({
 
   return (
     <TaskListProvider>
-      <Box sx={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', mt: '1em' }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', mt: { xs: 2, lg: 3 } }}>
         <Card
           sx={theme => ({
             position: 'relative',
-            overflow: 'inherit',
-            [theme.breakpoints.down('sm')]: { boxShadow: 'none' },
+            // Not `hidden`, which would keep the table header from sticking to the page.
+            overflow: 'clip',
+            borderRadius: `${tokens.radiusLg}px`,
+            // A ring, not a border, which would take 2px from the table.
+            boxShadow: `0 0 0 1px ${theme.palette.divider}`,
           })}
         >
           <Stack sx={{ px: 2, py: 1, width: '100%' }} spacing={0.5}>
@@ -182,7 +186,7 @@ const TaskPagination = ({ list }: { list: TaskListResult }) => {
       }
       rowsPerPageOptions={isSmall ? [] : ROWS_PER_PAGE_OPTIONS}
       ActionsComponent={isSmall ? undefined : PageButtons}
-      labelRowsPerPage="Rows per page:"
+      labelRowsPerPage="Rows per page"
       labelDisplayedRows={({ from, to, count }) => `${from}-${to} of ${count}`}
     />
   );

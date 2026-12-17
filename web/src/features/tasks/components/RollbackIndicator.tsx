@@ -5,21 +5,21 @@ import { tokens } from '../../../theme/tokens';
 
 export interface RollbackIndicatorProps {
   readonly isRollback?: boolean;
-  /** `medium` matches StatusPill, for placing the badge beside one. */
+  /** `medium` matches StatusLabel, for placing the badge beside one. */
   readonly size?: 'small' | 'medium';
 }
 
-/** `medium` mirrors StatusPill's metrics so the two read as one row of labels. */
+/** `medium` matches StatusLabel's height so the two read as one row of labels. */
 const SIZES = {
-  small: { height: 18, padding: '0 6px', fontSize: 10.5, iconSize: 12, gap: '3px' },
-  medium: { height: 24, padding: '0 10px', fontSize: 12, iconSize: 14, gap: '4px' },
+  small: { height: 20, padding: '0 6px', iconSize: 12 },
+  medium: { height: 24, padding: '0 8px', iconSize: 14 },
 } as const;
 
 /**
  * @description Chip flagging a deployment that returns to a previously deployed
  * version; renders nothing otherwise. It qualifies the deployment rather than its
  * outcome, so it accompanies the application name rather than the status.
- * @param size `medium` where it sits beside a StatusPill, `small` in a table row
+ * @param size `medium` where it sits beside a StatusLabel, `small` in a table row
  */
 export const RollbackIndicator = ({ isRollback, size = 'small' }: RollbackIndicatorProps) => {
   const theme = useTheme();
@@ -38,14 +38,14 @@ export const RollbackIndicator = ({ isRollback, size = 'small' }: RollbackIndica
         sx={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: metrics.gap,
+          gap: '4px',
           height: metrics.height,
           padding: metrics.padding,
-          borderRadius: tokens.radiusPill,
-          backgroundColor: isDark ? tokens.statusRunningBgDark : tokens.statusRunningBg,
-          color: isDark ? tokens.statusRunningFgDark : tokens.statusRunningFg,
-          fontSize: metrics.fontSize,
-          fontWeight: 600,
+          borderRadius: `${tokens.radiusSm}px`,
+          backgroundColor: isDark ? tokens.surface2Dark : tokens.surface2,
+          color: 'text.secondary',
+          fontSize: 12,
+          fontWeight: 500,
           whiteSpace: 'nowrap',
           flexShrink: 0,
         }}

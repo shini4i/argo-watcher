@@ -18,9 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `DB_DSN` is now used as written. A `$` in it was treated as a variable reference, so a
   password such as `pa$word` was cut short. A `DB_DSN` that refers to other variables, such
   as `${DB_HOST}`, must now contain the values themselves.
+- The web UI has a new visual design in both themes. Surfaces are neutral, and colour is used
+  only for status and links. Navigation entries have text labels, and application initials
+  are gone.
+- Overview shows the recent outcomes of every application, and its time window selector is at
+  the top of the page. Durations read as `1m 04s` instead of `1 minute`.
+- The reason shown under a failed task no longer has a **Full reason** button. It opened the
+  same page as **View**.
 
 ### Fixed
 
+- An aborted deployment now reads `Aborted` in the web UI and is marked red like any other
+  failure. It was shown as a lowercase `aborted` in neutral grey.
 - Signing out, or being signed out by an expired session, no longer clears the pinned
   applications and the time window chosen on Overview. Both are kept under new
   localStorage keys; values saved by earlier releases are moved there on first load.

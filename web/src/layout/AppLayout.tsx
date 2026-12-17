@@ -48,7 +48,7 @@ export const AppLayout = ({ children }: { readonly children: ReactNode }) => (
           flexGrow: 1,
           flexBasis: 0,
           zIndex: 2,
-          px: 1,
+          px: { xs: 1, lg: 3 },
           outline: 'none',
         }}
       >

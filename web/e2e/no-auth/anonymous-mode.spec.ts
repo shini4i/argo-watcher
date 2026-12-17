@@ -16,7 +16,7 @@ test('an anonymous deployment renders without a sign-in and hides privileged con
   await expect(page.getByRole('button', { name: /copy task id/i })).toHaveText(id);
 
   await page.getByRole('button', { name: 'Open configuration drawer' }).click();
-  await expect(page.getByRole('heading', { name: 'Workspace Controls' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Workspace controls' })).toBeVisible();
   // Assert this first: it is the only marker that appears once /api/v1/config has
   // actually resolved to disabled. The absences below are also true while the
   // config is still in flight, so checking them earlier would prove nothing.

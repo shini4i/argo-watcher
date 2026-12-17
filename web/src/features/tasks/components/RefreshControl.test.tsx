@@ -1,6 +1,9 @@
+import { ThemeProvider } from '@mui/material/styles';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { blockStorageAccess } from '../../../test/blockStorage';
+import { darkTheme } from '../../../theme';
+import { tokens } from '../../../theme/tokens';
 import { RefreshControl } from './RefreshControl';
 import { TaskListProvider, usePauseRefresh } from './TaskListContext';
 
@@ -138,5 +141,16 @@ describe('RefreshControl', () => {
     fireEvent.click(screen.getByLabelText('Refresh now'));
     expect(onRefresh).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Live · 5s/)).toBeInTheDocument();
+  });
+
+  it('lights its lamp in the dark palette in dark mode', () => {
+    renderWithProvider(
+      <ThemeProvider theme={darkTheme}>
+        <RefreshControl onRefresh={vi.fn()} />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('status-lamp')).toHaveStyle({
+      backgroundColor: tokens.statusDeployedFgDark,
+    });
   });
 });
