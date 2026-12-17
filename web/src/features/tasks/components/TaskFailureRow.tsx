@@ -1,14 +1,16 @@
-import { Box, Button, Stack, TableCell, TableRow, Typography } from '@mui/material';
+import { Box, IconButton, Stack, TableCell, TableRow, Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { ButtonLink } from '../../../shared/components/links';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { StatusLamp } from '../../../shared/components/StatusLamp';
 import { tokens } from '../../../theme/tokens';
 import { useCopyToClipboard } from '../../../shared/hooks/useCopyToClipboard';
 import type { FailureSummary } from '../utils/failureReason';
 import { failureToneColor, type FailureTone } from '../utils/failureTone';
 
+/** Width of the row's View button, in px, so the copy action is centred beneath it. */
+const VIEW_BUTTON_WIDTH = 64;
+
 interface TaskFailureRowProps {
-  readonly taskId: string;
   readonly summary: FailureSummary;
   readonly colSpan: number;
   /** `neutral` covers a reason that reports an outcome rather than a failure. */
@@ -17,10 +19,11 @@ interface TaskFailureRowProps {
 
 /**
  * @description Full-width panel under a row that carries a status reason: the
- * extracted headline, the raw reason on one truncated line, and copy /
- * drill-down actions. Always open — the reason is why the row is being read.
+ * extracted headline, the raw reason on one truncated line, and a copy action.
+ * Always open — the reason is why the row is being read. The row's own View
+ * button leads to the untruncated text.
  */
-export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: TaskFailureRowProps) => {
+export const TaskFailureRow = ({ summary, colSpan, tone = 'error' }: TaskFailureRowProps) => {
   const theme = useTheme();
   const copy = useCopyToClipboard();
   const isDark = theme.palette.mode === 'dark';
@@ -44,7 +47,7 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
             alignItems: 'center',
             backgroundColor: isDark ? tokens.surface2Dark : tokens.surface2,
             borderRadius: `${tokens.radiusMd}px`,
-            padding: '8px 12px',
+            padding: '8px 0 8px 12px',
           }}
         >
           <StatusLamp color={failureToneColor(tone, isDark)} />
@@ -75,27 +78,21 @@ export const TaskFailureRow = ({ taskId, summary, colSpan, tone = 'error' }: Tas
               </Typography>
             )}
           </Box>
-          <Stack direction="row" spacing={0.75} sx={{ flexShrink: 0 }}>
-            <Button
-              size="small"
-              onClick={event => {
-                event.stopPropagation();
-                void copy(summary.raw, 'Reason');
-              }}
-            >
-              Copy
-            </Button>
-            <ButtonLink
-              to="/task/$id"
-              params={{ id: taskId }}
-              size="small"
-              variant="outlined"
-              onClick={event => event.stopPropagation()}
-              sx={{ whiteSpace: 'nowrap' }}
-            >
-              Full reason
-            </ButtonLink>
-          </Stack>
+          <Box sx={{ width: VIEW_BUTTON_WIDTH, flexShrink: 0, textAlign: 'center' }}>
+            <Tooltip title="Copy reason">
+              <IconButton
+                size="small"
+                aria-label="Copy reason"
+                sx={{ color: 'text.secondary' }}
+                onClick={event => {
+                  event.stopPropagation();
+                  void copy(summary.raw, 'Reason');
+                }}
+              >
+                <ContentCopyIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Tooltip>
+          </Box>
         </Stack>
       </TableCell>
     </TableRow>

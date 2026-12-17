@@ -12,7 +12,7 @@ const renderRow = async (reason: string, tone?: 'error' | 'neutral') => {
     <TestRouter>
       <table>
         <tbody>
-          <TaskFailureRow taskId="task-9" summary={summariseFailure(reason)!} colSpan={6} tone={tone} />
+          <TaskFailureRow summary={summariseFailure(reason)!} colSpan={6} tone={tone} />
         </tbody>
       </table>
     </TestRouter>,
@@ -57,27 +57,8 @@ describe('TaskFailureRow', () => {
     const raw = 'Application deployment failed. Rollout status is not available\n\ntrailing detail';
     await renderRow(raw);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy reason' }));
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(raw);
-  });
-
-  it('links through to the task without letting the click reach the row', async () => {
-    const onRowClick = vi.fn();
-    render(
-      <TestRouter>
-        <table>
-          <tbody onClick={onRowClick}>
-            <TaskFailureRow taskId="task-9" summary={summariseFailure('boom')!} colSpan={6} />
-          </tbody>
-        </table>
-      </TestRouter>,
-    );
-    await routerReady();
-
-    const link = screen.getByRole('link', { name: 'Full reason' });
-    expect(link).toHaveAttribute('href', '/task/task-9');
-    fireEvent.click(link);
-    expect(onRowClick).not.toHaveBeenCalled();
   });
 
   it('spans every data column so the panel reads as one block', async () => {

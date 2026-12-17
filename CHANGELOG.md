@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are gone.
 - Overview shows the recent outcomes of every application, and its time window selector is at
   the top of the page. Durations read as `1m 04s` instead of `1 minute`.
+- The reason shown under a failed task no longer has a **Full reason** button. It opened the
+  same page as **View**.
 
 ### Fixed
 

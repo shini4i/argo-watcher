@@ -193,7 +193,6 @@ const TaskRow = ({ task, columns }: { task: Task; columns: readonly Column[] }) 
       </TableRow>
       {summary && (
         <TaskFailureRow
-          taskId={task.id}
           summary={summary}
           colSpan={columns.length}
           tone={isFailedStatus(task.status) ? 'error' : 'neutral'}

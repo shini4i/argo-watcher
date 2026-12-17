@@ -96,7 +96,7 @@ const openFailedList = async (page: Page, request: APIRequestContext, path: stri
   });
   await page.setViewportSize({ width, height: 900 });
   await page.goto(path);
-  await expect(page.getByRole('link', { name: 'Full reason' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy reason' }).first()).toBeVisible();
 };
 
 for (const path of ['/', '/history']) {

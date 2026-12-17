@@ -203,13 +203,13 @@ describe('TaskTable', () => {
     });
   });
 
-  it('offers the drill-down link from the panel, pointing at its own task', async () => {
+  it('links a failed task once, from its row and not from the panel', async () => {
     await renderTable([FAILED]);
 
-    expect(screen.getByRole('link', { name: 'Full reason' })).toHaveAttribute(
-      'href',
-      '/task/failed-task',
-    );
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveTextContent('View');
+    expect(links[0]).toHaveAttribute('href', '/task/failed-task');
   });
 
   it('shows Created as an absolute date and Updated as a relative one', async () => {
