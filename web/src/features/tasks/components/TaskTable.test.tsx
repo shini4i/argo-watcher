@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { TestRouter, routerReady } from '../../../test/TestRouter';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTheme } from '@mui/material/styles';
 import type { Task } from '../../../data/types';
 import { tokens } from '../../../theme/tokens';
@@ -81,7 +81,19 @@ const panelRows = () =>
 
 const rowOf = (app: string) => screen.getAllByRole('row').find(row => within(row).queryByText(app))!;
 
+/** Answers the `max-width` queries the table makes as a window of `width` px would. */
+const stubWindowWidth = (width: number) =>
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: width <= Number(/max-width:\s*([\d.]+)px/.exec(query)?.[1]),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+
 describe('TaskTable', () => {
+  beforeEach(() => stubWindowWidth(1920));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('renders the full column set, with Project on its own', async () => {
     await renderTable([CLEAN]);
 
@@ -157,6 +169,37 @@ describe('TaskTable', () => {
     const headerCells = screen.getAllByRole('columnheader').length;
     expect(headerCells).toBeGreaterThan(1);
     expect(panelRows()[0].querySelector('td')).toHaveAttribute('colspan', String(headerCells));
+  });
+
+  describe('on a narrower window', () => {
+    it.each([
+      { width: 1536, dropped: [] },
+      { width: 1535, dropped: ['Updated'] },
+      { width: 1366, dropped: ['Updated'] },
+      { width: 1365, dropped: ['Project', 'Updated'] },
+    ])('drops $dropped at $width px, and the panel spans the rest', async ({ width, dropped }) => {
+      stubWindowWidth(width);
+      await renderTable([FAILED]);
+
+      const headers = screen.getAllByRole('columnheader').map(cell => cell.textContent);
+      expect(headers).toHaveLength(9 - dropped.length);
+      for (const label of dropped) {
+        expect(headers).not.toContain(label);
+      }
+      expect(rowOf('payments-worker').querySelectorAll('td')).toHaveLength(headers.length);
+      expect(panelRows()[0].querySelector('td')).toHaveAttribute('colspan', String(headers.length));
+    });
+
+    it('gives the placeholder rows the same columns as the header', async () => {
+      stubWindowWidth(1365);
+      await renderTable(undefined, { isPending: true });
+
+      const [header, ...rows] = screen.getAllByRole('row');
+      expect(header.children).toHaveLength(7);
+      for (const row of rows) {
+        expect(row.children).toHaveLength(7);
+      }
+    });
   });
 
   it('offers the drill-down link from the panel, pointing at its own task', async () => {

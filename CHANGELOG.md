@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Signing out, or being signed out by an expired session, no longer clears the pinned
   applications and the time window chosen on Overview. Both are kept under new
   localStorage keys; values saved by earlier releases are moved there on first load.
+- The Recent and History tables no longer make the whole page scroll sideways on windows
+  narrower than about 1670px. Columns shrink to fit, Updated is hidden below 1536px and
+  Project below 1366px. Below about 1100px the table scrolls inside its own box.
 
 ### Security
 
