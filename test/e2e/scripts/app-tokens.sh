@@ -332,16 +332,21 @@ else
   bad "scope enforcement for ${DENIED_APP}: code=${CODE} reason=${reason} (want 401 naming app and scope)"
 fi
 
-# Application names are Kubernetes object names, so the comparison is exact: neither
-# a different case nor a longer name sharing the prefix may pass.
-for near in "${APP^^}" "${APP}4"; do
-  post_task "$(task_json "$near" v0.0.1)" -H "Authorization: ${SCOPED_SECRET}"
-  if [[ "$CODE" == "401" ]]; then
-    ok "the scope does not stretch to ${near}"
-  else
-    bad "near-miss application ${near}: code=${CODE} body=${BODY} (want 401)"
-  fi
-done
+# Application names are Kubernetes object names, so the comparison is exact: a longer
+# name sharing the prefix is out of scope, and an uppercase one is not a name at all.
+post_task "$(task_json "${APP}4" v0.0.1)" -H "Authorization: ${SCOPED_SECRET}"
+if [[ "$CODE" == "401" ]]; then
+  ok "the scope does not stretch to ${APP}4"
+else
+  bad "near-miss application ${APP}4: code=${CODE} body=${BODY} (want 401)"
+fi
+
+post_task "$(task_json "${APP^^}" v0.0.1)" -H "Authorization: ${SCOPED_SECRET}"
+if [[ "$CODE" == "406" ]]; then
+  ok "${APP^^} is refused as an invalid application name"
+else
+  bad "uppercase application ${APP^^}: code=${CODE} body=${BODY} (want 406)"
+fi
 
 # A token listing several applications covers each of them.
 for app in "$SCOPE_A" "$SCOPE_B"; do

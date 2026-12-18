@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
+
+	"github.com/shini4i/argo-watcher/internal/models"
 )
 
 const (
@@ -17,12 +19,18 @@ const (
 	textContentType = "text/plain; charset=utf-8"
 )
 
-// payloadValidator enforces the `binding:"required"` struct tags on decoded request
-// bodies. The tag name is the one the request models already carry, so the rejection
-// messages clients receive stay unchanged.
+// payloadValidator enforces the `binding` struct tags on decoded request bodies. The tag
+// name is the one the request models already carry, so the rejection messages clients
+// receive stay unchanged. It adds `app_name`, the Argo CD Application name grammar of
+// models.IsValidAppName.
 var payloadValidator = func() *validator.Validate {
 	v := validator.New()
 	v.SetTagName("binding")
+	if err := v.RegisterValidation("app_name", func(field validator.FieldLevel) bool {
+		return models.IsValidAppName(field.Field().String())
+	}); err != nil {
+		panic(err)
+	}
 	return v
 }()
 

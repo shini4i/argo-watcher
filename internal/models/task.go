@@ -32,7 +32,7 @@ type Task struct {
 	Id      string  `json:"id,omitempty"`
 	Created float64 `json:"created,omitempty"`
 	Updated float64 `json:"updated,omitempty"`
-	App     string  `json:"app" binding:"required,max=255" example:"argo-watcher"`
+	App     string  `json:"app" binding:"required,app_name" example:"argo-watcher"`
 	Author  string  `json:"author" binding:"required,max=255" example:"John Doe"`
 	Project string  `json:"project" binding:"required,max=255" example:"Demo"`
 	Images  []Image `json:"images" binding:"required,max=50,dive"`
@@ -86,9 +86,14 @@ func (task *Task) ListImages() []string {
 // ArgoCD 2.6.7 also for an app that does not exist.
 const ArgoPermissionDeniedMessage = "permission denied"
 
+// AppNotFoundMessage is the text Argo CD answers with when it has no application named app.
+func AppNotFoundMessage(app string) string {
+	return fmt.Sprintf("applications.argoproj.io \"%s\" not found", app)
+}
+
 // IsAppNotFoundError reports whether err means ArgoCD does not have this app.
 func (task *Task) IsAppNotFoundError(err error) bool {
-	var appNotFoundError = fmt.Sprintf("applications.argoproj.io \"%s\" not found", task.App)
+	var appNotFoundError = AppNotFoundMessage(task.App)
 
 	// Since ArgoCD 2.6.7 a missing app can also surface as "permission denied"
 	// (argoproj/argo-cd#13000, closed but not actually fixed), so treat both as not-found.
