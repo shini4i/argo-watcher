@@ -70,7 +70,7 @@ Argo Watcher rewrites only the `helm.parameters` entries it manages, leaving the
 
 The write-back fails when:
 
-- the tag is not a valid image tag (`[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}`, optionally followed by `@sha256:<digest>`);
+- the tag is not a valid image tag (`[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}`, optionally followed by `@sha256:<digest>`), or the task gives one image two different tags;
 - the file resolves through a symlink to a path outside the repository, or is a symlink to a missing file.
 
 ### Inline write-back

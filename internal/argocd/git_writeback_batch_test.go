@@ -29,7 +29,7 @@ func batchReqFor(app *models.Application, path string, superseded func() bool) *
 
 func newBatchTestRepo(t *testing.T, handler updater.GitHandler) *updater.GitRepo {
 	t.Helper()
-	repo, err := updater.NewGitRepo("git@example.com:test/repo.git", "main", "", "", t.TempDir(), handler)
+	repo, err := updater.NewGitRepo("git@example.com:test/repo.git", "main", t.TempDir(), handler)
 	require.NoError(t, err)
 	return repo
 }

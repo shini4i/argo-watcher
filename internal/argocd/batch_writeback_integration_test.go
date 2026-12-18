@@ -82,7 +82,7 @@ func TestIntegration_BatchWriteBack_SingleCloneCommitPerApp(t *testing.T) {
 	t.Setenv("GIT_MAX_ATTEMPTS", "3")
 
 	handler := &countingHandler{}
-	repo, err := updater.NewGitRepo(env.DirectRepoURL, "master", "", "", t.TempDir(), handler)
+	repo, err := updater.NewGitRepo(env.DirectRepoURL, "master", t.TempDir(), handler)
 	require.NoError(t, err)
 
 	batch := []*batchWriteRequest{
@@ -119,7 +119,7 @@ func TestIntegration_BatchWriteBack_PartialSupersede(t *testing.T) {
 	t.Setenv("GIT_OP_TIMEOUT", "60s")
 	t.Setenv("GIT_MAX_ATTEMPTS", "3")
 
-	repo, err := updater.NewGitRepo(env.DirectRepoURL, "master", "", "", t.TempDir(), testGitHandler{})
+	repo, err := updater.NewGitRepo(env.DirectRepoURL, "master", t.TempDir(), testGitHandler{})
 	require.NoError(t, err)
 
 	superseded := newBatchReqFor("app-super", "v9", func() bool { return true })
@@ -163,7 +163,7 @@ func TestIntegration_BatchWriteBack_PushRaceRecovery(t *testing.T) {
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		handler := &countingHandler{}
 		// Each attempt uses a fresh cache so the race window is reproducible.
-		repo, rErr := updater.NewGitRepo(env.ProxyRepoURL, "master", "", "", t.TempDir(), handler)
+		repo, rErr := updater.NewGitRepo(env.ProxyRepoURL, "master", t.TempDir(), handler)
 		require.NoError(t, rErr)
 
 		batch := []*batchWriteRequest{

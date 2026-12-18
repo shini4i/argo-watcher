@@ -202,7 +202,7 @@ func TestInMemoryState_GetTasks_EdgeCases(t *testing.T) {
 	})
 }
 
-func TestInMemoryState_ProcessObsoleteTasks(t *testing.T) {
+func TestInMemoryState_SweepObsoleteTasks(t *testing.T) {
 	state := InMemoryState{}
 
 	freshTask, err := state.AddTask(createTestTask("Fresh"))
@@ -219,8 +219,7 @@ func TestInMemoryState_ProcessObsoleteTasks(t *testing.T) {
 	}
 	state.mu.Unlock()
 
-	// Run processing with 1 attempt (will complete immediately)
-	state.ProcessObsoleteTasks(1)
+	require.NoError(t, state.SweepObsoleteTasks())
 
 	retrievedFresh, err := state.GetTask(freshTask.Id)
 	require.NoError(t, err)
@@ -232,10 +231,10 @@ func TestInMemoryState_ProcessObsoleteTasks(t *testing.T) {
 	assert.Equal(t, StaleTaskAbortReason, retrievedStale.StatusReason)
 }
 
-// TestInMemoryState_ProcessObsoleteTasks_RemovesAppNotFound pins the grace period both
+// TestInMemoryState_SweepObsoleteTasks_RemovesAppNotFound pins the grace period both
 // backends give an app-not-found task, so the client that submitted it can still read
 // why it failed. Dropping it on the first sweep answered 404 instead.
-func TestInMemoryState_ProcessObsoleteTasks_RemovesAppNotFound(t *testing.T) {
+func TestInMemoryState_SweepObsoleteTasks_RemovesAppNotFound(t *testing.T) {
 	state := InMemoryState{}
 
 	normalTask, err := state.AddTask(createTestTask("Normal"))
@@ -268,7 +267,7 @@ func TestInMemoryState_ProcessObsoleteTasks_RemovesAppNotFound(t *testing.T) {
 	}
 	state.mu.Unlock()
 
-	state.ProcessObsoleteTasks(1)
+	require.NoError(t, state.SweepObsoleteTasks())
 
 	_, err = state.GetTask(normalTask.Id)
 	assert.NoError(t, err)
@@ -331,11 +330,11 @@ func TestInMemoryState_ConcurrentAccess(t *testing.T) {
 	assert.Len(t, tasks, taskCount)
 }
 
-// TestInMemoryState_ProcessObsoleteTasksSparesALongerTimeout pins that the sweep
+// TestInMemoryState_SweepObsoleteTasksSparesALongerTimeout pins that the sweep
 // gives up only on a task that could not still be running: a rollout whose own
 // window is longer than the staleness threshold is being monitored right now, and
 // the monitor stops polling as soon as it reads "aborted" (issue #562).
-func TestInMemoryState_ProcessObsoleteTasksSparesALongerTimeout(t *testing.T) {
+func TestInMemoryState_SweepObsoleteTasksSparesALongerTimeout(t *testing.T) {
 	state := InMemoryState{}
 
 	longTask := createTestTask("LongRollout")
@@ -351,7 +350,7 @@ func TestInMemoryState_ProcessObsoleteTasksSparesALongerTimeout(t *testing.T) {
 	}
 	state.mu.Unlock()
 
-	state.ProcessObsoleteTasks(1)
+	require.NoError(t, state.SweepObsoleteTasks())
 
 	got, err := state.GetTask(stored.Id)
 	require.NoError(t, err)
@@ -367,7 +366,7 @@ func TestInMemoryState_ProcessObsoleteTasksSparesALongerTimeout(t *testing.T) {
 	}
 	state.mu.Unlock()
 
-	state.ProcessObsoleteTasks(1)
+	require.NoError(t, state.SweepObsoleteTasks())
 
 	got, err = state.GetTask(stored.Id)
 	require.NoError(t, err)
@@ -433,7 +432,7 @@ func TestInMemoryState_GetTasksOrdersByCreatedThenInsertion(t *testing.T) {
 
 // Insertion position is the only recency a same-second tie has, so the sweep that
 // rewrites the store must not reorder what it keeps.
-func TestInMemoryState_ProcessObsoleteTasksKeepsInsertionOrder(t *testing.T) {
+func TestInMemoryState_SweepObsoleteTasksKeepsInsertionOrder(t *testing.T) {
 	state := &InMemoryState{}
 
 	now := float64(time.Now().Unix())
@@ -446,7 +445,7 @@ func TestInMemoryState_ProcessObsoleteTasksKeepsInsertionOrder(t *testing.T) {
 		models.Task{Id: "kept-last", App: "app-a", Status: models.StatusDeployedMessage, Created: now, Updated: now},
 	)
 
-	state.ProcessObsoleteTasks(1)
+	require.NoError(t, state.SweepObsoleteTasks())
 
 	assert.Equal(t, []string{"kept-first", "aborted", "kept-last"},
 		[]string{state.tasks[0].Id, state.tasks[1].Id, state.tasks[2].Id})

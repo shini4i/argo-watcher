@@ -141,21 +141,6 @@ func NewDeploymentMonitor(argo Argo, registryProxyUrl string, retryOptions []ret
 	}
 }
 
-// BeginTracking increments the in-progress task counter.
-func (monitor *DeploymentMonitor) BeginTracking() {
-	monitor.argo.metrics.AddInProgressTask()
-}
-
-// EndTracking decrements the in-progress task counter.
-func (monitor *DeploymentMonitor) EndTracking() {
-	monitor.argo.metrics.RemoveInProgressTask()
-}
-
-// ObserveDeploymentDuration records the wall-clock duration of a successful deployment for the app.
-func (monitor *DeploymentMonitor) ObserveDeploymentDuration(app string, seconds float64) {
-	monitor.argo.metrics.ObserveDeploymentDuration(app, seconds)
-}
-
 // resolveRefresh reports whether this task's status check should request an ArgoCD
 // refresh. A per-task Refresh override wins over the instance-wide default; a nil
 // override (field omitted by the client) keeps the default (issue #334).
@@ -206,28 +191,6 @@ func (monitor *DeploymentMonitor) ConfirmApplication(ctx context.Context, appNam
 	return app, nil
 }
 
-// CountDeploymentOutcome records the terminal state a deployment reached, once per
-// deployment and only for an application ArgoCD confirmed.
-func (monitor *DeploymentMonitor) CountDeploymentOutcome(app, result string) {
-	monitor.argo.metrics.AddDeploymentOutcome(app, result)
-}
-
-// InitDeploymentOutcomes creates app's outcome counters at zero; see the metrics method
-// for why the first deployment is invisible without it.
-func (monitor *DeploymentMonitor) InitDeploymentOutcomes(app string) {
-	monitor.argo.metrics.InitDeploymentOutcomes(app)
-}
-
-// BeginAppRollout keeps app's metrics from expiring until the matching EndAppRollout.
-func (monitor *DeploymentMonitor) BeginAppRollout(app string) {
-	monitor.argo.metrics.BeginAppRollout(app)
-}
-
-// EndAppRollout ends a rollout BeginAppRollout started.
-func (monitor *DeploymentMonitor) EndAppRollout(app string) {
-	monitor.argo.metrics.EndAppRollout(app)
-}
-
 // StoreInitialAppStatus caches the initial rollout status for comparison during monitoring.
 // A resumed task keeps the baseline images hash it carries (issue #633); otherwise the hash
 // is taken from application. Either way it is persisted, best-effort, with the app's
@@ -239,9 +202,7 @@ func (monitor *DeploymentMonitor) StoreInitialAppStatus(task *models.Task, appli
 
 	task.SavedAppStatus.Status = rolloutStatus(application, task.ListImages(), monitor.registryProxyUrl, monitor.acceptSuspended)
 	if task.SavedAppStatus.ImagesHash == nil {
-		// ArgoCD may return images in a different order between calls; sorting keeps the hash stable.
-		normalizedImages := normalizeImages(application.Status.Summary.Images)
-		task.SavedAppStatus.ImagesHash = helpers.GenerateHash(strings.Join(normalizedImages, ","))
+		task.SavedAppStatus.ImagesHash = appImagesHash(application)
 	}
 
 	if err := monitor.argo.State.RecordConfirmedApp(task.Id, task.SavedAppStatus.ImagesHash); err != nil {
@@ -711,6 +672,13 @@ func (monitor *DeploymentMonitor) validateDesiredImages(ctx context.Context, tas
 	return nil
 }
 
+// appImagesHash hashes the images the application runs. The saved baseline and every later
+// check must hash the same way, or a degraded rollout reads as one the task caused. Images
+// are sorted first because ArgoCD may list them in a different order between calls.
+func appImagesHash(application *models.Application) []byte {
+	return helpers.GenerateHash(strings.Join(normalizeImages(application.Status.Summary.Images), ","))
+}
+
 // checkRolloutStatus returns nil when the rollout succeeded, errForceRetry while it is
 // not yet final, and errAppDegraded when it settled Degraded with the task's images
 // already applied — i.e. the image hash moved off the saved initial one.
@@ -718,9 +686,7 @@ func checkRolloutStatus(task models.Task, application *models.Application, statu
 	switch status {
 	case ArgoRolloutAppDegraded:
 		slog.Debug("Application is degraded", "id", task.Id)
-		normalizedImages := normalizeImages(application.Status.Summary.Images)
-		hash := helpers.GenerateHash(strings.Join(normalizedImages, ","))
-		if !bytes.Equal(task.SavedAppStatus.ImagesHash, hash) {
+		if !bytes.Equal(task.SavedAppStatus.ImagesHash, appImagesHash(application)) {
 			return retry.Unrecoverable(errAppDegraded)
 		}
 	case ArgoRolloutAppSuccess:

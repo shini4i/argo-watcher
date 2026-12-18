@@ -17,7 +17,6 @@ vi.mock('./ApplicationFilter', () => ({
       onChange={event => onChange(event.target.value)}
     />
   ),
-  readInitialApplication: () => '',
   normalizeApplicationFilterValue: (value?: string | null) => {
     if (typeof value !== 'string') return '';
     const trimmed = value.trim();

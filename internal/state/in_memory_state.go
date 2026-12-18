@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/avast/retry-go/v5"
 	"github.com/google/uuid"
 
 	"github.com/shini4i/argo-watcher/internal/config"
@@ -207,26 +206,12 @@ func (state *InMemoryState) Check() bool {
 	return true
 }
 
-// ProcessObsoleteTasks runs processInMemoryObsoleteTasks every
-// ObsoleteTaskCheckInterval. retryTimes bounds the number of runs; 0 means run
-// forever (the production case). It is meant to run in its own goroutine.
-func (state *InMemoryState) ProcessObsoleteTasks(retryTimes uint) {
-	slog.Debug("Starting watching for obsolete tasks...")
-	err := retry.New(
-		retry.DelayType(retry.FixedDelay),
-		retry.Delay(ObsoleteTaskCheckInterval),
-		retry.Attempts(retryTimes),
-	).Do(
-		func() error {
-			state.mu.Lock()
-			defer state.mu.Unlock()
-			state.tasks = processInMemoryObsoleteTasks(state.tasks)
-			return errDesiredRetry
-		},
-	)
-	if err != nil {
-		slog.Error("Couldn't process obsolete tasks", "error", err)
-	}
+// SweepObsoleteTasks makes one pass of processInMemoryObsoleteTasks. It never fails.
+func (state *InMemoryState) SweepObsoleteTasks() error {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	state.tasks = processInMemoryObsoleteTasks(state.tasks)
+	return nil
 }
 
 // staleAfterSeconds returns how long an in-progress task may go without an update

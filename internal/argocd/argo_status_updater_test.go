@@ -3075,7 +3075,7 @@ func TestArgoStatusUpdaterStopsBeforeStartingAnAbortedTask(t *testing.T) {
 // TestWaitForRollout_EveryTerminalOutcomeIsPreCreated wires the real collectors in, so the
 // assertion is on the series Prometheus would actually scrape rather than on a mock call.
 // Exactly five series must exist per application whatever the outcome: a sixth means a
-// terminal status reached CountDeploymentOutcome without a matching terminalResults entry,
+// terminal status reached AddDeploymentOutcome without a matching terminalResults entry,
 // which is the counter-born-at-1 bug returning for that outcome alone.
 func TestWaitForRollout_EveryTerminalOutcomeIsPreCreated(t *testing.T) {
 	deployedApp := func() *models.Application {

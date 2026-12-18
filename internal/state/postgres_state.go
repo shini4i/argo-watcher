@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/avast/retry-go/v5"
 	"github.com/google/uuid"
 
 	"gorm.io/datatypes"
@@ -547,31 +546,9 @@ func (state *PostgresState) Check() bool {
 	return true
 }
 
-// ProcessObsoleteTasks runs doProcessPostgresObsoleteTasks every
-// ObsoleteTaskCheckInterval. retryTimes bounds the number of runs; 0 means run
-// forever (the production case). It is meant to run in its own goroutine.
-func (state *PostgresState) ProcessObsoleteTasks(retryTimes uint) {
-	slog.Debug("Starting watching for obsolete tasks...")
-	err := retry.New(
-		retry.DelayType(retry.FixedDelay),
-		retry.Delay(ObsoleteTaskCheckInterval),
-		retry.Attempts(retryTimes),
-	).Do(
-		func() error {
-			if err := state.doProcessPostgresObsoleteTasks(); err != nil {
-				slog.Error("Couldn't process obsolete tasks", "error", err)
-				return err
-			}
-			return errDesiredRetry
-		},
-	)
-
-	if err != nil {
-		slog.Error("Couldn't process obsolete tasks", "error", err)
-	}
-}
-
-func (state *PostgresState) doProcessPostgresObsoleteTasks() error {
+// SweepObsoleteTasks makes one pass: it deletes expired app-not-found tasks and aborts
+// stale in-progress tasks that no replica holds a live lease on.
+func (state *PostgresState) SweepObsoleteTasks() error {
 	slog.Debug("Removing obsolete tasks...")
 
 	slog.Debug("Removing expired app not found tasks from the database...")

@@ -35,7 +35,7 @@ func summaryEnv(
 	ctrl := gomock.NewController(t)
 	repo := mocks.NewMockTaskRepository(ctrl)
 	repo.EXPECT().Connect(gomock.Any()).Return(nil).AnyTimes()
-	repo.EXPECT().ProcessObsoleteTasks(gomock.Any()).AnyTimes()
+	repo.EXPECT().SweepObsoleteTasks().Return(nil).AnyTimes()
 
 	seen := &models.TaskFilter{}
 	repo.EXPECT().GetAppSummaries(gomock.Any()).

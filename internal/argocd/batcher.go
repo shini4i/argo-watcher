@@ -141,10 +141,9 @@ func (b *Batcher) flush(batch []*batchWriteRequest) {
 	repoURL := batch[0].gitopsRepo.RepoUrl
 	branch := batch[0].gitopsRepo.BranchName
 
-	// Path/FileName are empty: in batch mode each app supplies its own via
-	// CommitAppLocal. The clone is keyed by URL+branch only, so one GitRepo serves
-	// every app in the batch.
-	repo, err := updater.NewGitRepo(repoURL, branch, "", "", b.repoCachePath, updater.GitClient{})
+	// The clone is keyed by URL+branch only, so one GitRepo serves every app in the batch;
+	// each app supplies its own path and file to CommitAppLocal.
+	repo, err := updater.NewGitRepo(repoURL, branch, b.repoCachePath, updater.GitClient{})
 	if err != nil {
 		b.deliverAll(batch, err)
 		return

@@ -4,12 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/shini4i/argo-watcher/internal/config"
 	"github.com/shini4i/argo-watcher/internal/models"
 )
-
-var errDesiredRetry = errors.New("desired retry error")
 
 // ErrTaskNotFound is returned by TaskRepository.GetTask and SetTaskStatus when no
 // task exists for the requested id. Callers use errors.Is to distinguish a genuine "not found"
@@ -77,7 +76,9 @@ type TaskRepository interface {
 	// than itself (issue #353); the atomicity stops racing submissions both surviving.
 	SupersedeAndAdd(task models.Task, reason string) (*models.Task, int64, error)
 	Check() bool
-	ProcessObsoleteTasks(retryTimes uint)
+	// SweepObsoleteTasks makes one pass over the stored tasks: it drops expired
+	// app-not-found tasks and aborts in-progress tasks nobody is monitoring any more.
+	SweepObsoleteTasks() error
 
 	// ClaimTask records this instance as the one monitoring the task, for as long
 	// as it keeps renewing the claim.
@@ -122,4 +123,17 @@ func NewState(serverConfig *config.ServerConfig) (TaskRepository, error) {
 	}
 
 	return state, nil
+}
+
+// RunObsoleteTaskSweep sweeps the repository's obsolete tasks now and then every
+// ObsoleteTaskCheckInterval, for as long as the process lives. A failed pass is logged
+// and retried at the next interval. It is meant to run in its own goroutine.
+func RunObsoleteTaskSweep(repo TaskRepository) {
+	slog.Debug("Starting watching for obsolete tasks...")
+	for {
+		if err := repo.SweepObsoleteTasks(); err != nil {
+			slog.Error("Couldn't process obsolete tasks", "error", err)
+		}
+		time.Sleep(ObsoleteTaskCheckInterval)
+	}
 }

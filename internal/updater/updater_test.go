@@ -29,7 +29,7 @@ func newTestRepo(t *testing.T, handler GitHandler) *GitRepo {
 	t.Helper()
 	t.Setenv("SSH_KEY_PATH", "/dev/null")
 
-	repo, err := NewGitRepo("fake-url", "main", "apps", "values.yaml", t.TempDir(), handler)
+	repo, err := NewGitRepo("fake-url", "main", t.TempDir(), handler)
 	require.NoError(t, err)
 	require.NotNil(t, repo)
 	return repo
@@ -38,13 +38,13 @@ func newTestRepo(t *testing.T, handler GitHandler) *GitRepo {
 func TestNewGitRepo(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
 		t.Setenv("SSH_KEY_PATH", "/dev/null")
-		repo, err := NewGitRepo("url", "branch", "path", "file", "cache", &GitClient{})
+		repo, err := NewGitRepo("url", "branch", "cache", &GitClient{})
 		assert.NoError(t, err)
 		assert.NotNil(t, repo)
 	})
 
 	t.Run("Failure", func(t *testing.T) {
-		repo, err := NewGitRepo("url", "branch", "path", "file", "cache", &GitClient{})
+		repo, err := NewGitRepo("url", "branch", "cache", &GitClient{})
 		assert.Error(t, err)
 		assert.Nil(t, repo)
 	})
@@ -54,7 +54,7 @@ func TestGitOpTimeoutAccessor(t *testing.T) {
 	t.Setenv("SSH_KEY_PATH", "/dev/null")
 	t.Setenv("GIT_OP_TIMEOUT", "42s")
 
-	repo, err := NewGitRepo("u", "b", "p", "f", t.TempDir(), &GitClient{})
+	repo, err := NewGitRepo("u", "b", t.TempDir(), &GitClient{})
 	require.NoError(t, err)
 
 	assert.Equal(t, 42*time.Second, repo.GitOpTimeout())
@@ -64,7 +64,7 @@ func TestGitMaxAttemptsAccessor(t *testing.T) {
 	t.Setenv("SSH_KEY_PATH", "/dev/null")
 	t.Setenv("GIT_MAX_ATTEMPTS", "7")
 
-	repo, err := NewGitRepo("u", "b", "p", "f", t.TempDir(), &GitClient{})
+	repo, err := NewGitRepo("u", "b", t.TempDir(), &GitClient{})
 	require.NoError(t, err)
 
 	assert.Equal(t, uint(7), repo.GitMaxAttempts())
@@ -75,7 +75,7 @@ func TestInvalidateCache(t *testing.T) {
 		t.Setenv("SSH_KEY_PATH", "/dev/null")
 		cacheBase := t.TempDir()
 
-		repo, err := NewGitRepo("url", "branch", "path", "file", cacheBase, &GitClient{})
+		repo, err := NewGitRepo("url", "branch", cacheBase, &GitClient{})
 		require.NoError(t, err)
 
 		repo.localRepoPath = filepath.Join(cacheBase, "cached-repo")
@@ -94,7 +94,7 @@ func TestInvalidateCache(t *testing.T) {
 		t.Setenv("SSH_KEY_PATH", "/dev/null")
 
 		cacheBase := t.TempDir()
-		repo, err := NewGitRepo("url", "branch", "path", "file", cacheBase, &GitClient{})
+		repo, err := NewGitRepo("url", "branch", cacheBase, &GitClient{})
 		require.NoError(t, err)
 
 		repo.localRepoPath = filepath.Join(cacheBase, "does-not-exist")
@@ -106,7 +106,7 @@ func TestInvalidateCache(t *testing.T) {
 	t.Run("Removes a cache left by an earlier run before the first Clone", func(t *testing.T) {
 		t.Setenv("SSH_KEY_PATH", "/dev/null")
 
-		repo, err := NewGitRepo("url", "branch", "path", "file", t.TempDir(), &GitClient{})
+		repo, err := NewGitRepo("url", "branch", t.TempDir(), &GitClient{})
 		require.NoError(t, err)
 
 		cached := repo.getRepoCachePath()
@@ -120,7 +120,7 @@ func TestInvalidateCache(t *testing.T) {
 		t.Setenv("SSH_KEY_PATH", "/dev/null")
 		cacheBase := t.TempDir()
 
-		repo, err := NewGitRepo("url", "branch", "path", "file", cacheBase, &GitClient{})
+		repo, err := NewGitRepo("url", "branch", cacheBase, &GitClient{})
 		require.NoError(t, err)
 
 		// Operator-supplied REPO_CACHE_PATH could legitimately have a trailing slash.
@@ -315,10 +315,10 @@ func setupGitForTest(t *testing.T) (sourceRepo, remoteRepo, localRepo *git.Repos
 	return sourceRepo, remoteRepo, localRepo, remotePath, localPath
 }
 
-// commitAppAndPublish commits the override at repo.Path/repo.FileName and pushes it
+// commitAppAndPublish commits the override at apps/values.yaml and pushes it
 // when a commit was made, the same sequence the write-back flow runs.
 func commitAppAndPublish(repo *GitRepo, ctx context.Context, appName string, overrideContent *ArgoOverrideFile, tmplData any) error {
-	committed, err := repo.CommitAppLocal(appName, repo.Path, repo.FileName, overrideContent, tmplData)
+	committed, err := repo.CommitAppLocal(appName, "apps", "values.yaml", overrideContent, tmplData)
 	if err != nil || !committed {
 		return err
 	}
@@ -443,9 +443,6 @@ func TestCommitAppLocalAndPush_MultipleAppsSinglePush(t *testing.T) {
 	repo := newTestRepo(t, &GitClient{})
 	repo.localRepo = localRepo
 	repo.localRepoPath = localPath
-	// Path/FileName on the repo are unused in the batch path — each app supplies its own.
-	repo.Path = ""
-	repo.FileName = ""
 
 	appDir := filepath.Join(localPath, "apps")
 	require.NoError(t, os.MkdirAll(filepath.Join(appDir, "a"), 0755))
@@ -1140,7 +1137,7 @@ func TestInvalidateCache_PathEscapeGuard(t *testing.T) {
 	t.Setenv("SSH_KEY_PATH", "/dev/null")
 
 	cacheBase := t.TempDir()
-	repo, err := NewGitRepo("url", "branch", "path", "file", cacheBase, &GitClient{})
+	repo, err := NewGitRepo("url", "branch", cacheBase, &GitClient{})
 	require.NoError(t, err)
 
 	repo.localRepoPath = "/tmp/dangerous-removal-target"

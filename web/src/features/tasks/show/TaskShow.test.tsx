@@ -615,28 +615,6 @@ describe('TaskShow', () => {
     expect(screen.getByText(/Task not specified/i)).toBeInTheDocument();
   });
 
-  it('automatically refetches every 10 seconds while task is in progress', async () => {
-    vi.useFakeTimers();
-    try {
-      const refetch = vi.fn();
-      mockUseTask.mockReturnValue({
-        data: buildTask({ status: 'in progress' }),
-        isLoading: false,
-        isError: false,
-        refetch,
-      });
-
-      await renderWithRouter('/task/task-1');
-
-      vi.advanceTimersByTime(10_000);
-      expect(refetch).toHaveBeenCalledTimes(1);
-      vi.advanceTimersByTime(10_000);
-      expect(refetch).toHaveBeenCalledTimes(2);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it('keeps the elapsed time moving while polls return unchanged data', async () => {
     vi.useFakeTimers();
     try {
@@ -687,9 +665,8 @@ describe('TaskShow', () => {
     expect((options as { body: Record<string, unknown> }).body).toMatchObject({
       author: 'user@example.com',
     });
-    expect((options as { headers?: Record<string, string> }).headers).toMatchObject({
-      'Oidc-Authorization': 'Bearer token',
-    });
+    // httpClient attaches the session token itself (httpClient.test.ts).
+    expect((options as { headers?: Record<string, string> }).headers).toBeUndefined();
   });
 
   it('disables rollback button when deploy lock active', async () => {

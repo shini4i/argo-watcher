@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   letters, digits, `-` and `.`, or is longer than 253 characters. Such a task used to be
   accepted and end as `app not found`. Deploy token `apps` and `app_prefixes` entries, and
   the JWT `allowed_app_prefixes` claim, are now limited to 253 characters instead of 255.
+- With `STATE_TYPE=postgres` and no `DB_DSN`, the server refuses to start while any of
+  `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` or `DB_NAME` is blank, as
+  `argo-watcher --migrate` already did. A blank setting used to fall back to the driver's
+  default, so the server could connect to a different database.
 
 ### Removed
 
@@ -85,6 +89,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `team-/../victim`. A reply from Argo CD about a different application now ends the task as
   `app not found`.
 - A task's failure reason no longer quotes an Argo CD response that could not be parsed.
+- Override write-back now refuses a task that gives one managed image two different tags, as
+  inline write-back does. It used to write both tags under one parameter name. An image
+  listed twice with the same tag is written once.
+- The task page's start and end times show the clock time only, and the History date range
+  shows dates only. Both used to show a full date and time.
 
 ## [1.8.1] - 2026-12-16
 

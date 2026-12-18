@@ -56,6 +56,21 @@ describe('TimezoneProvider', () => {
     formatSpy.mockRestore();
   });
 
+  it('formats with exactly the fields a caller asks for', () => {
+    const { result } = renderHook(() => useTimezone(), { wrapper });
+    const clock: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+
+    expect(result.current.formatDate(Date.UTC(2025, 0, 2, 3, 4, 5), clock)).toBe('03:04:05');
+    expect(result.current.formatDate(Date.UTC(2025, 0, 2, 3, 4, 5))).toBe('02 Jan 2025, 03:04:05');
+  });
+
+  it('formats with exactly the requested fields outside the provider too', () => {
+    const { result } = renderHook(() => useTimezone());
+    const date: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
+
+    expect(result.current.formatDate(Date.UTC(2025, 0, 2, 3, 4, 5), date)).toBe('02 Jan 2025');
+  });
+
   it('falls back to UTC formatter when used outside provider', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const originalDev = import.meta.env.DEV;

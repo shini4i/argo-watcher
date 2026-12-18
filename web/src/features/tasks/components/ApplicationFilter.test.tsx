@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '../../../data/types';
-import { ApplicationFilter, normalizeApplicationFilterValue, readInitialApplication } from './ApplicationFilter';
+import { ApplicationFilter, normalizeApplicationFilterValue } from './ApplicationFilter';
 
 type AutocompleteProps = {
   options: string[];
@@ -102,12 +102,6 @@ describe('ApplicationFilter', () => {
     expect(normalizeApplicationFilterValue('   ')).toBe('');
     expect(normalizeApplicationFilterValue('null')).toBe('');
     expect(normalizeApplicationFilterValue('frontend')).toBe('frontend');
-  });
-
-  it('reads the initial value from localStorage', () => {
-    localStorageStore.set('custom', 'app-one');
-    expect(readInitialApplication('custom')).toBe('app-one');
-    expect(localStorageStub.getItem).toHaveBeenCalledWith('custom');
   });
 
   it('derives unique sorted options from task records', () => {

@@ -198,8 +198,6 @@ export const DateRangePicker = ({ value, onApply }: DateRangePickerProps) => {
 
   const spanLabel = spanSuffix(draft);
 
-  // formatDate merges over DEFAULT_DATE_FORMAT, which leaks day/hour/minute
-  // into the header. Use Intl directly so we get just "April 2026".
   const monthHeader = useMemo(
     () =>
       new Intl.DateTimeFormat('en-GB', {

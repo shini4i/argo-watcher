@@ -21,37 +21,15 @@ type postgresTestEnv struct {
 	state *PostgresState
 }
 
-// Skips the test automatically when no Postgres configuration is present. Each
-// option adjusts the server config the state connects with, so settings the
-// state reads at connection time are exercised the way the server sets them.
+// newPostgresTestEnv connects a state through connectTestState and empties the tasks
+// table. It skips the test when no Postgres configuration is present.
 func newPostgresTestEnv(t *testing.T, opts ...func(*config.ServerConfig)) *postgresTestEnv {
 	t.Helper()
 
-	if os.Getenv("DB_DSN") == "" && os.Getenv("DB_HOST") == "" {
-		t.Skip("Postgres integration tests require DB_DSN or DB_HOST to be configured")
-	}
-
-	databaseConfig, err := config.NewDatabaseConfig()
-	require.NoError(t, err)
-
-	testConfig := &config.ServerConfig{
-		StateType: "postgres",
-		Db:        databaseConfig,
-	}
-	for _, opt := range opts {
-		opt(testConfig)
-	}
-
-	env := &postgresTestEnv{state: &PostgresState{}}
-	require.NoError(t, env.state.Connect(testConfig))
+	env := &postgresTestEnv{state: connectTestState(t, opts...)}
 
 	db, err := env.state.orm.DB()
 	require.NoError(t, err)
-	// Connect bounds the pool (configurePool), but a state left open still holds up
-	// to maxOpenConns connections past its test, so a long run ends in "too many
-	// clients" rather than a real failure.
-	t.Cleanup(func() { _ = db.Close() })
-
 	_, err = db.Exec("TRUNCATE TABLE tasks")
 	require.NoError(t, err)
 
@@ -64,16 +42,39 @@ func newPostgresTestEnv(t *testing.T, opts ...func(*config.ServerConfig)) *postg
 func newSchemalessState(t *testing.T) *PostgresState {
 	t.Helper()
 
+	return connectTestState(t, func(c *config.ServerConfig) {
+		c.Db.DSN += " search_path=argo_watcher_no_such_schema"
+	})
+}
+
+// connectTestState connects a state to the test database and closes its pool when the
+// test ends. It skips the test when no Postgres configuration is present. Each option
+// adjusts the server config the state connects with, so settings the state reads at
+// connection time are exercised the way the server sets them.
+func connectTestState(t *testing.T, opts ...func(*config.ServerConfig)) *PostgresState {
+	t.Helper()
+
 	if os.Getenv("DB_DSN") == "" && os.Getenv("DB_HOST") == "" {
 		t.Skip("Postgres integration tests require DB_DSN or DB_HOST to be configured")
 	}
 
 	databaseConfig, err := config.NewDatabaseConfig()
 	require.NoError(t, err)
-	databaseConfig.DSN += " search_path=argo_watcher_no_such_schema"
+
+	testConfig := &config.ServerConfig{StateType: "postgres", Db: databaseConfig}
+	for _, opt := range opts {
+		opt(testConfig)
+	}
 
 	state := &PostgresState{}
-	require.NoError(t, state.Connect(&config.ServerConfig{StateType: "postgres", Db: databaseConfig}))
+	require.NoError(t, state.Connect(testConfig))
+
+	db, err := state.orm.DB()
+	require.NoError(t, err)
+	// Connect bounds the pool (configurePool), but a state left open still holds up
+	// to maxOpenConns connections past its test, so a long run ends in "too many
+	// clients" rather than a real failure.
+	t.Cleanup(func() { _ = db.Close() })
 
 	return state
 }
@@ -312,7 +313,7 @@ func TestPostgresState_ValidatedFlagPersists(t *testing.T) {
 	})
 }
 
-func TestPostgresState_ProcessObsoleteTasks(t *testing.T) {
+func TestPostgresState_SweepObsoleteTasks(t *testing.T) {
 	env := newPostgresTestEnv(t)
 
 	obsolete := env.addTask(t, sampleTask("ObsoleteApp"))
@@ -328,7 +329,7 @@ func TestPostgresState_ProcessObsoleteTasks(t *testing.T) {
 	_, err = db.Exec("UPDATE tasks SET status = $1, created = $2 WHERE id = $3", models.StatusAppNotFoundMessage, expired, appNotFound.Id)
 	require.NoError(t, err)
 
-	env.state.ProcessObsoleteTasks(1)
+	require.NoError(t, env.state.SweepObsoleteTasks())
 
 	_, err = env.state.GetTask(appNotFound.Id)
 	assert.Error(t, err)
@@ -340,11 +341,11 @@ func TestPostgresState_ProcessObsoleteTasks(t *testing.T) {
 	assert.Equal(t, StaleTaskAbortReason, task.StatusReason)
 }
 
-// TestPostgresState_ProcessObsoleteTasksSparesLeasedTasks pins that the staleness
+// TestPostgresState_SweepObsoleteTasksSparesLeasedTasks pins that the staleness
 // sweep gives up only on tasks nobody is monitoring. A replica that resumes an
 // abandoned deployment holds a live lease on a row that is already older than the
 // window, and the monitor stops polling as soon as it reads "aborted" (issue #562).
-func TestPostgresState_ProcessObsoleteTasksSparesLeasedTasks(t *testing.T) {
+func TestPostgresState_SweepObsoleteTasksSparesLeasedTasks(t *testing.T) {
 	env := newPostgresTestEnv(t)
 
 	leased := env.addTask(t, sampleTask("LeasedApp"))
@@ -361,7 +362,7 @@ func TestPostgresState_ProcessObsoleteTasksSparesLeasedTasks(t *testing.T) {
 	_, err = db.Exec("UPDATE tasks SET lease_expires_at = now() - interval '1 minute' WHERE id = $1", lapsed.Id)
 	require.NoError(t, err)
 
-	env.state.ProcessObsoleteTasks(1)
+	require.NoError(t, env.state.SweepObsoleteTasks())
 
 	monitored, err := env.state.GetTask(leased.Id)
 	require.NoError(t, err)
@@ -526,7 +527,7 @@ func TestPostgresState_TaskRetentionRunsWithinObsoleteSweep(t *testing.T) {
 	expired := env.addAgedTask(t, "Expired", models.StatusDeployedMessage, 400*day)
 	recent := env.addAgedTask(t, "Recent", models.StatusDeployedMessage, time.Hour)
 
-	env.state.ProcessObsoleteTasks(1)
+	require.NoError(t, env.state.SweepObsoleteTasks())
 
 	assert.False(t, env.taskExists(t, expired.Id))
 	assert.True(t, env.taskExists(t, recent.Id))
@@ -560,7 +561,7 @@ func TestPostgresState_TaskRetentionSparesTaskUnderActiveLease(t *testing.T) {
 	resumed := env.addAgedTask(t, "Resumed", models.StatusInProgressMessage, 400*day)
 	require.NoError(t, env.state.ClaimTask(resumed.Id))
 
-	env.state.ProcessObsoleteTasks(1)
+	require.NoError(t, env.state.SweepObsoleteTasks())
 
 	require.True(t, env.taskExists(t, resumed.Id),
 		"a task under an unexpired lease must survive, however old it is")
@@ -577,7 +578,7 @@ func TestPostgresState_TaskRetentionSparesTaskUnderActiveLease(t *testing.T) {
 	// Once the claim lapses the row is nobody's: the same pass gives up on it and
 	// then collects it.
 	env.expireLease(t, resumed.Id)
-	env.state.ProcessObsoleteTasks(1)
+	require.NoError(t, env.state.SweepObsoleteTasks())
 
 	assert.False(t, env.taskExists(t, resumed.Id),
 		"a lapsed lease no longer protects a task past the window")
@@ -660,7 +661,7 @@ func TestPostgresState_TaskRetentionCollectsUnleasedTaskAbortedByTheSamePass(t *
 
 	unclaimed := env.addAgedTask(t, "Unclaimed", models.StatusInProgressMessage, 400*day)
 
-	env.state.ProcessObsoleteTasks(1)
+	require.NoError(t, env.state.SweepObsoleteTasks())
 
 	assert.False(t, env.taskExists(t, unclaimed.Id),
 		"with no replica holding it, a stale task is aborted and removed by the one sweep")
@@ -772,11 +773,11 @@ func TestPostgresState_SetTaskStatusRefusesToOverwriteATerminalStatus(t *testing
 	assert.Equal(t, "superseded", stored.StatusReason)
 }
 
-// TestPostgresState_ProcessObsoleteTasksHonoursTheAppNotFoundWindow pins the grace
+// TestPostgresState_SweepObsoleteTasksHonoursTheAppNotFoundWindow pins the grace
 // period an app-not-found task gets before the sweep removes it, so the client that
 // submitted it can still read why it failed. The in-memory backend applies the same
-// window (TestInMemoryState_ProcessObsoleteTasks_RemovesAppNotFound).
-func TestPostgresState_ProcessObsoleteTasksHonoursTheAppNotFoundWindow(t *testing.T) {
+// window (TestInMemoryState_SweepObsoleteTasks_RemovesAppNotFound).
+func TestPostgresState_SweepObsoleteTasksHonoursTheAppNotFoundWindow(t *testing.T) {
 	env := newPostgresTestEnv(t)
 
 	recent, err := env.state.AddTask(models.Task{App: "recent", Images: []models.Image{{Image: "app", Tag: "v1"}}})
@@ -793,7 +794,7 @@ func TestPostgresState_ProcessObsoleteTasksHonoursTheAppNotFoundWindow(t *testin
 		"UPDATE tasks SET created = now() - make_interval(secs => ?) WHERE id = ?",
 		AppNotFoundRetention.Seconds()+60, expired.Id).Error)
 
-	require.NoError(t, env.state.doProcessPostgresObsoleteTasks())
+	require.NoError(t, env.state.SweepObsoleteTasks())
 
 	_, err = env.state.GetTask(recent.Id)
 	assert.NoError(t, err, "an app-not-found task within the grace period stays readable")

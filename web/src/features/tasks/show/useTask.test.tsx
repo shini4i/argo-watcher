@@ -30,6 +30,29 @@ describe('useTask', () => {
     expect(fetchTask).toHaveBeenCalledWith('abc');
   });
 
+  it('polls every 10 seconds while the task is in progress, and stops once it is not', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fetchTask
+        .mockResolvedValueOnce({ id: 'abc', status: 'in progress' })
+        .mockResolvedValue({ id: 'abc', status: 'deployed' });
+      const { wrapper } = createQueryClientWrapper();
+
+      const { result } = renderHook(() => useTask('abc'), { wrapper });
+      await waitFor(() => expect(result.current.data?.status).toBe('in progress'));
+      expect(fetchTask).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+      await waitFor(() => expect(result.current.data?.status).toBe('deployed'));
+      expect(fetchTask).toHaveBeenCalledTimes(2);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetchTask).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not query without an id', () => {
     const { wrapper } = createQueryClientWrapper();
 

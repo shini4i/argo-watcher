@@ -87,7 +87,7 @@ func TestClone_WarmFetchDoesNotRedownloadTheTree(t *testing.T) {
 		DoAndReturn(git.PlainCloneContext).AnyTimes()
 
 	t.Setenv("SSH_KEY_PATH", "/dev/null")
-	repo, err := NewGitRepo(remotePath, "master", "", "", t.TempDir(), handler)
+	repo, err := NewGitRepo(remotePath, "master", t.TempDir(), handler)
 	require.NoError(t, err)
 
 	require.NoError(t, repo.Clone(context.Background()), "cold clone")

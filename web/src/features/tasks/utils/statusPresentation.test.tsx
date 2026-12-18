@@ -10,7 +10,7 @@ import {
 
 type StatusExpectation = Pick<
   TaskStatusPresentation,
-  'label' | 'displayLabel' | 'chipColor' | 'timelineDotColor' | 'reasonSeverity'
+  'label' | 'displayLabel'
 >;
 
 interface StatusCase {
@@ -24,9 +24,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'Unknown',
       displayLabel: 'Unknown',
-      chipColor: 'default',
-      timelineDotColor: 'default',
-      reasonSeverity: 'info',
     },
   },
   {
@@ -34,9 +31,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'Deployed',
       displayLabel: 'Deployed',
-      chipColor: 'success',
-      timelineDotColor: 'success',
-      reasonSeverity: 'success',
     },
   },
   {
@@ -44,9 +38,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'Failed',
       displayLabel: 'Failed',
-      chipColor: 'error',
-      timelineDotColor: 'error',
-      reasonSeverity: 'error',
     },
   },
   {
@@ -54,9 +45,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'Aborted',
       displayLabel: 'Aborted',
-      chipColor: 'error',
-      timelineDotColor: 'error',
-      reasonSeverity: 'error',
     },
   },
   {
@@ -64,9 +52,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'In Progress',
       displayLabel: 'Running',
-      chipColor: 'warning',
-      timelineDotColor: 'warning',
-      reasonSeverity: 'warning',
     },
   },
   {
@@ -74,9 +59,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'App Not Found',
       displayLabel: 'Not found',
-      chipColor: 'default',
-      timelineDotColor: 'info',
-      reasonSeverity: 'info',
     },
   },
   {
@@ -84,9 +66,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'Cancelled',
       displayLabel: 'Cancelled',
-      chipColor: 'default',
-      timelineDotColor: 'default',
-      reasonSeverity: 'info',
     },
   },
   {
@@ -94,9 +73,6 @@ const statusCases: StatusCase[] = [
     expected: {
       label: 'custom',
       displayLabel: 'custom',
-      chipColor: 'default',
-      timelineDotColor: 'default',
-      reasonSeverity: 'info',
     },
   },
 ];
@@ -107,9 +83,6 @@ describe('describeTaskStatus', () => {
       const presentation = describeTaskStatus(status ?? undefined);
       expect(presentation.label).toBe(expected.label);
       expect(presentation.displayLabel).toBe(expected.displayLabel);
-      expect(presentation.chipColor).toBe(expected.chipColor);
-      expect(presentation.timelineDotColor).toBe(expected.timelineDotColor);
-      expect(presentation.reasonSeverity).toBe(expected.reasonSeverity);
       expect(presentation.lamp).toMatch(/^(rgba?\(|#)/);
       expect(presentation.lampDark).toMatch(/^(rgba?\(|#)/);
     });
