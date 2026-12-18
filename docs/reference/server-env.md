@@ -79,7 +79,7 @@ Retention deletes deployment history permanently and only applies to `STATE_TYPE
 
 ## Database
 
-Required when `STATE_TYPE=postgres`. The server and `argo-watcher --migrate` both build their DSN from these; `DB_DSN` overrides the result if you need connection parameters the individual variables do not cover.
+Required when `STATE_TYPE=postgres`. The server and `argo-watcher --migrate` both build their DSN from these; `DB_DSN` overrides the result if you need connection parameters the individual variables do not cover. Without `DB_DSN`, the server and the migrator both refuse to start while any of `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` or `DB_NAME` is blank.
 
 | Variable | Description | Default |
 |---|---|---|

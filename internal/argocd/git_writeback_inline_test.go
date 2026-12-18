@@ -263,7 +263,7 @@ func TestRunBatchWriteBack_InlineAppsShareOneFile(t *testing.T) {
 
 	remotePath := newInlineRemote(t)
 	cachePath := t.TempDir()
-	repo, err := updater.NewGitRepo(inlineRepoURL, "master", "", "", cachePath, cloneHandler(t, remotePath))
+	repo, err := updater.NewGitRepo(inlineRepoURL, "master", cachePath, cloneHandler(t, remotePath))
 	require.NoError(t, err)
 
 	reqFor := func(name, tag string) *batchWriteRequest {
@@ -293,7 +293,7 @@ func TestRunBatchWriteBack_InlineRefusalDoesNotBlockOthers(t *testing.T) {
 
 	remotePath := newInlineRemote(t)
 	cachePath := t.TempDir()
-	repo, err := updater.NewGitRepo(inlineRepoURL, "master", "", "", cachePath, cloneHandler(t, remotePath))
+	repo, err := updater.NewGitRepo(inlineRepoURL, "master", cachePath, cloneHandler(t, remotePath))
 	require.NoError(t, err)
 
 	reqFor := func(name, tag string) *batchWriteRequest {

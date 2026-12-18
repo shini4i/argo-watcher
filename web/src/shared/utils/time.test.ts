@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  formatDateTime,
-  formatDuration,
-  formatDurationCompact,
-  formatRelativeTime,
-  relativeTimestamp,
-} from './time';
+import { formatDateTime, formatDuration, formatDurationCompact, formatRelativeTime } from './time';
 
 describe('time utilities', () => {
   beforeEach(() => {
@@ -69,13 +63,5 @@ describe('time utilities', () => {
 
   it('returns placeholder for invalid relative time', () => {
     expect(formatRelativeTime('oops')).toBe('—');
-  });
-
-  it('computes relative timestamps', () => {
-    expect(relativeTimestamp(60)).toBe(1735689540);
-  });
-
-  it('falls back to now when relative timestamp input invalid', () => {
-    expect(relativeTimestamp(-10)).toBe(1735689600);
   });
 });

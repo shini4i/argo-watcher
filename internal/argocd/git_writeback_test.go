@@ -293,6 +293,25 @@ func TestGenerateOverrideFileContent(t *testing.T) {
 		assert.Equal(t, "v1.0.0", override.Helm.Parameters[0].Value)
 	})
 
+	t.Run("Collapses an image listed twice with the same tag", func(t *testing.T) {
+		task := &models.Task{Id: "id", Images: []models.Image{{Image: "myimage", Tag: "v1"}, {Image: "myimage", Tag: "v1"}}}
+
+		override, err := generateOverrideFileContent(newAppWithImages("app").Metadata.Annotations, task)
+
+		require.NoError(t, err)
+		require.NotNil(t, override)
+		require.Len(t, override.Helm.Parameters, 1)
+		assert.Equal(t, "v1", override.Helm.Parameters[0].Value)
+	})
+
+	t.Run("Rejects an image listed twice with different tags", func(t *testing.T) {
+		task := &models.Task{Id: "id", Images: []models.Image{{Image: "myimage", Tag: "v1"}, {Image: "myimage", Tag: "v2"}}}
+
+		_, err := generateOverrideFileContent(newAppWithImages("app").Metadata.Annotations, task)
+
+		assert.ErrorContains(t, err, `image "myimage" is given twice with different tags`)
+	})
+
 	t.Run("Errors when a managed image is missing its tag annotation", func(t *testing.T) {
 		app := &models.Application{
 			Metadata: models.ApplicationMetadata{

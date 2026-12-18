@@ -70,7 +70,7 @@ bs=$(metric_sum gitops_batch_size_sum "$metrics")
 # These two gauges go through metric_raw, not metric_sum: an ABSENT metric must trip
 # their gates rather than read as 0 (see metric_raw in lib.sh).
 au=$(metric_raw argocd_unavailable "$metrics")
-# in_progress_tasks is decremented in a deferred EndTracking that runs AFTER the
+# in_progress_tasks is decremented in a deferred RemoveInProgressTask that runs AFTER the
 # task's terminal status is written, so the gauge can briefly lag the driver's exit.
 # Poll it down to 0 rather than gating on a single scrape (avoids a false FAIL on the
 # last task's decrement window); a stuck-non-zero value is a real drain/leak bug.

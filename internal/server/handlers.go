@@ -165,26 +165,10 @@ func (env *Env) addTask(w http.ResponseWriter, r *http.Request) {
 	// Scoped to the requested application: an application deploy token, and a JWT
 	// carrying allowed_apps or allowed_app_prefixes, authorize only what they cover.
 	tokenValid, err := env.authenticator.ValidateForApp(r, task.App)
-	if errors.Is(err, auth.ErrProviderUnavailable) {
-		// The credential could not be judged at all. Accepting the task as
-		// uncredentialed would skip the write-back and fail the rollout blaming the
-		// image, so refuse and let the client retry.
-		slog.Error("rejecting task: authentication provider unavailable", "app", task.App, "error", err)
-		writeJSON(w, http.StatusServiceUnavailable, models.TaskStatus{
-			Status: providerUnavailableMessage,
-			Error:  err.Error(),
-		})
-		return
-	}
 	if err != nil {
-		// A non-nil error means the strategy was invoked and rejected the
-		// token: a client mistake, not a server failure. Return 401 with
-		// the reason so the client can show something actionable.
-		slog.Warn("rejecting task", "error", err)
-		writeJSON(w, http.StatusUnauthorized, models.TaskStatus{
-			Status: unauthorizedMessage,
-			Error:  err.Error(),
-		})
+		// 503 when the credential could not be judged: accepting the task as
+		// uncredentialed would skip the write-back and blame the image. 401 otherwise.
+		writeAuthRejection(w, r, err, "task", headerCredentialHint, "app", task.App)
 		return
 	}
 
@@ -462,7 +446,7 @@ func (env *Env) requireOIDCAuth(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 
-	valid, err := env.validateToken(r, oidcHeader)
+	valid, err := env.authenticator.ValidateStrategy(r, oidcHeader)
 	if valid {
 		return true
 	}
@@ -545,16 +529,4 @@ func (env *Env) hasCredential(request *http.Request) bool {
 	}
 
 	return false
-}
-
-// validateToken validates the incoming request using the configured authentication strategies.
-// When allowedAuthStrategy is empty, the validation delegates to the default authenticator,
-// which returns the last validation error when no strategies succeed. When allowedAuthStrategy
-// is provided, validation is restricted to that specific strategy header via the authenticator.
-func (env *Env) validateToken(r *http.Request, allowedAuthStrategy string) (bool, error) {
-	if allowedAuthStrategy == "" {
-		return env.authenticator.Validate(r)
-	}
-
-	return env.authenticator.ValidateStrategy(r, allowedAuthStrategy)
 }

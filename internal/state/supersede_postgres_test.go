@@ -2,7 +2,6 @@ package state
 
 import (
 	"context"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -23,20 +22,9 @@ import (
 func newImpatientState(t *testing.T) *PostgresState {
 	t.Helper()
 
-	if os.Getenv("DB_DSN") == "" && os.Getenv("DB_HOST") == "" {
-		t.Skip("Postgres integration tests require DB_DSN or DB_HOST to be configured")
-	}
-
-	databaseConfig, err := config.NewDatabaseConfig()
-	require.NoError(t, err)
-	databaseConfig.DSN += " lock_timeout=200"
-
-	state := &PostgresState{}
-	require.NoError(t, state.Connect(&config.ServerConfig{StateType: "postgres", Db: databaseConfig}))
-
-	db, err := state.orm.DB()
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	state := connectTestState(t, func(c *config.ServerConfig) {
+		c.Db.DSN += " lock_timeout=200"
+	})
 
 	// A DSN that silently dropped the parameter would make the tests below hang
 	// instead of exercising the failure they are about.

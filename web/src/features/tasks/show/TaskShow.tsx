@@ -33,11 +33,10 @@ import { useTask } from './useTask';
 import { useDeployLockState } from '../../deployLock/useDeployLockState';
 import { useNowTicker } from '../../../shared/hooks/useNowTicker';
 import { useOidcEnabled } from '../../../shared/hooks/useOidcEnabled';
-import { getBrowserWindow, hasPrivilegedAccess, normalizeError } from '../../../shared/utils';
+import { hasPrivilegedAccess, normalizeError } from '../../../shared/utils';
 import { httpClient } from '../../../data/httpClient';
 import { useServerConfig, type ServerConfig } from '../../../data/serverConfig';
 import { describeReadFailure } from '../../../data/readFailure';
-import { getAccessToken } from '../../../auth/tokenStore';
 import { useTimezone } from '../../../shared/providers/TimezoneProvider';
 
 const CLOCK_FORMAT: Intl.DateTimeFormatOptions = {
@@ -223,30 +222,6 @@ export const TaskShow = () => {
   const rollbackDisabled = rollbackState.disabled || rollbackLoading;
   const rollbackTooltip = rollbackDisabled && !rollbackLoading ? rollbackState.message : '';
 
-  useEffect(() => {
-    if (!id || status !== 'in progress') {
-      return;
-    }
-
-    const browserWindow = getBrowserWindow();
-    if (!browserWindow) {
-      return undefined;
-    }
-
-    const intervalId = browserWindow.setInterval(() => {
-      const result = refetch();
-      if (result && typeof result.catch === 'function') {
-        result.catch(error => {
-          if (import.meta.env.DEV) {
-            console.warn('TaskShow refetch failed', error);
-          }
-        });
-      }
-    }, 10_000);
-
-    return () => browserWindow.clearInterval(intervalId);
-  }, [id, refetch, status]);
-
   const handleBack = useCallback(() => {
     // A task opened by its own URL has no in-app screen behind it, and stepping
     // out of the SPA forces a fresh OIDC sign-in that lands the user right back here.
@@ -258,14 +233,7 @@ export const TaskShow = () => {
   }, [canGoBack, navigate, router]);
 
   const handleRefresh = useCallback(() => {
-    const result = refetch();
-    if (result && typeof result.catch === 'function') {
-      result.catch(error => {
-        if (import.meta.env.DEV) {
-          console.warn('TaskShow refresh failed', error);
-        }
-      });
-    }
+    void refetch();
   }, [refetch]);
 
   const handleOpenConfirm = useCallback(() => {
@@ -291,15 +259,8 @@ export const TaskShow = () => {
 
     try {
       setRollbackLoading(true);
-      const headers: Record<string, string> = {};
-      const token = getAccessToken();
-      if (oidcEnabled && token) {
-        headers['Oidc-Authorization'] = `Bearer ${token}`;
-      }
-
       await httpClient('/api/v1/tasks', {
         method: 'POST',
-        headers: Object.keys(headers).length > 0 ? headers : undefined,
         body: {
           ...data,
           author: identityEmail,
@@ -315,7 +276,7 @@ export const TaskShow = () => {
     } finally {
       setRollbackLoading(false);
     }
-  }, [data, identityEmail, oidcEnabled, navigate, notify]);
+  }, [data, identityEmail, navigate, notify]);
 
   if (!id) {
     return (

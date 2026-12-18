@@ -83,34 +83,16 @@ func ParseAuthToken(request *http.Request, header string) string {
 	return token
 }
 
-// Validate walks through all registered strategies and validates any matching
-// token on the request.
-//
-// Three return states callers must distinguish:
-//   - (true, nil)  — a valid token was found.
-//   - (false, nil) — no auth header was sent (or all matching headers were
-//     empty); no strategy was actually invoked. Callers should treat this
-//     as "authentication not provided", not "wrong token".
-//   - (false, err) — at least one strategy was invoked and rejected the
-//     token; err is the last strategy's reason and should be surfaced to
-//     the client so it can show something actionable.
-func (a *Authenticator) Validate(request *http.Request) (bool, error) {
-	return a.walk(request, func(strategy AuthStrategy, token string) (bool, error) {
-		return strategy.Validate(token)
-	})
-}
-
-// AuthenticateRequest reports whether the request carries a credential proving
-// the caller is authenticated, without requiring any privilege.
-//
-// It follows the same three return states as Validate, so callers can tell "no
-// credential sent" from "credential rejected".
+// AuthenticateRequest reports whether the request proves an authenticated caller, without
+// requiring privilege. (true, nil): a valid credential. (false, nil): no credential was sent,
+// so no strategy ran. (false, err): a strategy rejected the credential; err is its reason,
+// for the client to show.
 func (a *Authenticator) AuthenticateRequest(request *http.Request) (bool, error) {
 	return a.walk(request, authenticate)
 }
 
 // ValidateForApp reports whether the request carries a credential authorizing a
-// deployment of the named application, with Validate's three return states. Only
+// deployment of the named application, with AuthenticateRequest's three return states. Only
 // application deploy tokens and JWTs carrying allowed_apps or allowed_app_prefixes
 // narrow their answer by application; every other credential authorizes every one.
 func (a *Authenticator) ValidateForApp(request *http.Request, app string) (bool, error) {
@@ -179,7 +161,7 @@ func validateForApp(strategy AuthStrategy, token, app string) (bool, error) {
 // walk applies check to every strategy whose header carries a token, returning on
 // the first acceptance. When no strategy accepts, it returns a nil error if no
 // strategy was invoked at all — the "authentication not provided" state described
-// on Validate — and otherwise the failure of the invoked strategies.
+// on AuthenticateRequest — and otherwise the failure of the invoked strategies.
 //
 // A request may carry several credentials at once — the Web UI sends its OIDC token in
 // both Authorization and Oidc-Authorization, and the JWT strategy rejects that copy —
@@ -265,16 +247,6 @@ func (a *Authenticator) ValidateStrategy(request *http.Request, allowedHeader st
 	}
 
 	return strategy.Validate(token)
-}
-
-// Strategy returns a specific AuthStrategy by header key if it exists.
-func (a *Authenticator) Strategy(header string) (AuthStrategy, bool) {
-	if a == nil {
-		return nil, false
-	}
-
-	strategy, ok := a.strategies[header]
-	return strategy, ok
 }
 
 // NewOIDCAuthService initializes an OIDC authentication service from the given server config.

@@ -26,51 +26,31 @@ const (
 )
 
 // generateOverrideFileContent builds the Helm override file for the task's managed
-// images. It returns nil (no error) when no managed images are declared. It rejects
-// a managed image's tag outside the OCI grammar, digest allowed: the value reaches
-// Helm, where other characters could set more than the tag.
+// images. It returns nil (no error) when no task image is managed. It rejects a managed
+// image's tag outside the OCI grammar, digest allowed: the value reaches Helm, where
+// other characters could set more than the tag. It also rejects an image given two tags.
 func generateOverrideFileContent(annotations map[string]string, task *models.Task) (*updater.ArgoOverrideFile, error) {
-	overrideFileContent := updater.ArgoOverrideFile{}
-	managedImages, err := extractManagedImages(annotations)
-	if err != nil {
+	updates, err := managedTagUpdates(annotations, task, updater.ValidatePinnedImageTag)
+	if err != nil || updates == nil {
 		return nil, err
 	}
 
-	if len(managedImages) == 0 {
-		slog.Warn("annotation not found, skipping image update", "annotation", managedImagesAnnotation)
-		return nil, nil
-	}
-
-	for _, image := range task.Images {
-		for appAlias, appImage := range managedImages {
-			if image.Image == appImage {
-				if err := updater.ValidatePinnedImageTag(image.Tag); err != nil {
-					return nil, err
-				}
-				tagAnnotation := fmt.Sprintf(managedImageTagPattern, appAlias)
-				tagPath, exists := annotations[tagAnnotation]
-				if !exists {
-					// Without the tag-path annotation we cannot know which Helm value to
-					// override. Silently skipping would let the write-back report success
-					// while never updating git, so fail loudly instead.
-					return nil, fmt.Errorf("managed image %q (alias %q) is missing its %s annotation", appImage, appAlias, tagAnnotation)
-				}
-				overrideFileContent.Helm.Parameters = append(overrideFileContent.Helm.Parameters, updater.ArgoParameterOverride{
-					Name:        tagPath,
-					Value:       image.Tag,
-					ForceString: true,
-				})
-			}
+	overrideFileContent := updater.ArgoOverrideFile{}
+	for _, update := range updates {
+		tagAnnotation := fmt.Sprintf(managedImageTagPattern, update.Alias)
+		tagPath, exists := annotations[tagAnnotation]
+		if !exists {
+			// Without the tag-path annotation we cannot know which Helm value to
+			// override. Silently skipping would let the write-back report success
+			// while never updating git, so fail loudly instead.
+			return nil, fmt.Errorf("managed image %q (alias %q) is missing its %s annotation",
+				update.Image, update.Alias, tagAnnotation)
 		}
-	}
-
-	// No image the task carries is managed by this application, so there is no tag
-	// to write. Returning the empty override would clone the repository to write
-	// nothing, and create an override file holding an empty parameter list.
-	if len(overrideFileContent.Helm.Parameters) == 0 {
-		slog.Warn("no task image matches a managed image, skipping write-back",
-			"annotation", managedImagesAnnotation, "id", task.Id)
-		return nil, nil
+		overrideFileContent.Helm.Parameters = append(overrideFileContent.Helm.Parameters, updater.ArgoParameterOverride{
+			Name:        tagPath,
+			Value:       update.Tag,
+			ForceString: true,
+		})
 	}
 
 	return &overrideFileContent, nil
@@ -80,6 +60,30 @@ func generateOverrideFileContent(annotations map[string]string, task *models.Tas
 // returns nil (no error) when no task image is managed. It rejects, before anything
 // is cloned, a tag outside the OCI grammar and an image given two different tags.
 func generateInlineTagUpdates(annotations map[string]string, task *models.Task) ([]updater.InlineTagUpdate, error) {
+	updates, err := managedTagUpdates(annotations, task, updater.ValidateImageTag)
+	if err != nil || updates == nil {
+		return nil, err
+	}
+
+	inline := make([]updater.InlineTagUpdate, 0, len(updates))
+	for _, update := range updates {
+		inline = append(inline, updater.InlineTagUpdate{Alias: update.Alias, Tag: update.Tag})
+	}
+	return inline, nil
+}
+
+// managedTagUpdate is the tag the task sets for one managed alias.
+type managedTagUpdate struct {
+	Alias string
+	Image string
+	Tag   string
+}
+
+// managedTagUpdates matches the task's images against the application's managed
+// images, one update per alias in task order. It returns nil (no error) when nothing
+// is managed. Each matched tag must pass validate. An image listed twice with the
+// same tag collapses into one update; with different tags it is an error.
+func managedTagUpdates(annotations map[string]string, task *models.Task, validate func(string) error) ([]managedTagUpdate, error) {
 	managedImages, err := extractManagedImages(annotations)
 	if err != nil {
 		return nil, err
@@ -90,14 +94,14 @@ func generateInlineTagUpdates(annotations map[string]string, task *models.Task) 
 		return nil, nil
 	}
 
-	var updates []updater.InlineTagUpdate
+	var updates []managedTagUpdate
 	tagByAlias := map[string]string{}
 	for _, image := range task.Images {
 		for appAlias, appImage := range managedImages {
 			if image.Image != appImage {
 				continue
 			}
-			if err := updater.ValidateImageTag(image.Tag); err != nil {
+			if err := validate(image.Tag); err != nil {
 				return nil, err
 			}
 			if seen, ok := tagByAlias[appAlias]; ok {
@@ -107,10 +111,12 @@ func generateInlineTagUpdates(annotations map[string]string, task *models.Task) 
 				continue
 			}
 			tagByAlias[appAlias] = image.Tag
-			updates = append(updates, updater.InlineTagUpdate{Alias: appAlias, Tag: image.Tag})
+			updates = append(updates, managedTagUpdate{Alias: appAlias, Image: appImage, Tag: image.Tag})
 		}
 	}
 
+	// No image the task carries is managed by this application, so there is no tag to
+	// write. Going on would clone the repository to write nothing.
 	if len(updates) == 0 {
 		slog.Warn("no task image matches a managed image, skipping write-back",
 			"annotation", managedImagesAnnotation, "id", task.Id)
@@ -184,7 +190,7 @@ func UpdateGitImageTag(ctx context.Context, app *models.Application, task *model
 		return nil
 	}
 
-	repo, err := updater.NewGitRepo(gitopsRepo.RepoUrl, gitopsRepo.BranchName, gitopsRepo.Path, gitopsRepo.Filename, gitopsRepo.RepoCachePath, gitHandler)
+	repo, err := updater.NewGitRepo(gitopsRepo.RepoUrl, gitopsRepo.BranchName, gitopsRepo.RepoCachePath, gitHandler)
 	if err != nil {
 		slog.Error("Failed to create git repo instance", "url", gitopsRepo.RepoUrl, "error", err, "id", task.Id)
 		return err

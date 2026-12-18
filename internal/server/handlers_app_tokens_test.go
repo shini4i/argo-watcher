@@ -431,8 +431,8 @@ func TestAppTokenScopesTaskSubmission(t *testing.T) {
 
 // TestAppTokenAuthorizesAnInScopeSubmission is the feature's central assertion: an
 // in-scope token produces an accepted, *validated* task, which is what
-// git_updater.go gates the write-back on. Without it, reverting addTask to the
-// unscoped validateToken leaves the whole suite green — every app-token deployment
+// git_updater.go gates the write-back on. Without it, reverting addTask to an
+// unscoped credential check leaves the whole suite green — every app-token deployment
 // would 401 and only the negative case would still pass.
 func TestAppTokenAuthorizesAnInScopeSubmission(t *testing.T) {
 	tests := []struct {

@@ -71,7 +71,7 @@ func TestNewJWTAuthService(t *testing.T) {
 	assert.Equal(t, jwtAuthService.secretKey, []byte(secret))
 }
 
-func TestAuthenticatorValidate(t *testing.T) {
+func TestAuthenticatorValidateForApp(t *testing.T) {
 	request, err := http.NewRequest(http.MethodGet, "http://example.com", http.NoBody)
 	assert.NoError(t, err)
 
@@ -81,13 +81,13 @@ func TestAuthenticatorValidate(t *testing.T) {
 		"ARGO_WATCHER_DEPLOY_TOKEN": NewDeployTokenAuthService("valid"),
 	})
 
-	valid, validateErr := authenticator.Validate(request)
+	valid, validateErr := authenticator.ValidateForApp(request, "app")
 
 	assert.True(t, valid)
 	assert.NoError(t, validateErr)
 }
 
-func TestAuthenticatorValidateWithBearerPrefix(t *testing.T) {
+func TestAuthenticatorValidateForAppWithBearerPrefix(t *testing.T) {
 	request, err := http.NewRequest(http.MethodGet, "http://example.com", http.NoBody)
 	assert.NoError(t, err)
 
@@ -100,13 +100,13 @@ func TestAuthenticatorValidateWithBearerPrefix(t *testing.T) {
 		"Authorization": strategy,
 	})
 
-	valid, validateErr := authenticator.Validate(request)
+	valid, validateErr := authenticator.ValidateForApp(request, "app")
 
 	assert.True(t, valid)
 	assert.NoError(t, validateErr)
 }
 
-func TestAuthenticatorValidateReturnsLastError(t *testing.T) {
+func TestAuthenticatorValidateForAppReturnsLastError(t *testing.T) {
 	request, err := http.NewRequest(http.MethodGet, "http://example.com", http.NoBody)
 	assert.NoError(t, err)
 
@@ -120,7 +120,7 @@ func TestAuthenticatorValidateReturnsLastError(t *testing.T) {
 		"Authorization": strategy,
 	})
 
-	valid, validateErr := authenticator.Validate(request)
+	valid, validateErr := authenticator.ValidateForApp(request, "app")
 
 	assert.False(t, valid)
 	assert.EqualError(t, validateErr, "strategy error")
@@ -178,7 +178,7 @@ func TestAuthenticatorAuthenticateRequest(t *testing.T) {
 		assert.True(t, valid)
 		assert.NoError(t, err)
 
-		valid, err = authenticator.Validate(request)
+		valid, err = authenticator.ValidateForApp(request, "app")
 		assert.False(t, valid)
 		assert.Error(t, err)
 	})
@@ -345,21 +345,6 @@ func TestAuthenticatorAuthenticateToken(t *testing.T) {
 	})
 }
 
-func TestAuthenticatorStrategyLookup(t *testing.T) {
-	strategy := NewDeployTokenAuthService("valid")
-	authenticator := NewAuthenticator(map[string]AuthStrategy{
-		"ARGO_WATCHER_DEPLOY_TOKEN": strategy,
-	})
-
-	resolved, ok := authenticator.Strategy("ARGO_WATCHER_DEPLOY_TOKEN")
-	assert.True(t, ok)
-	assert.Equal(t, strategy, resolved)
-
-	resolved, ok = authenticator.Strategy("missing")
-	assert.False(t, ok)
-	assert.Nil(t, resolved)
-}
-
 func TestAuthenticatorValidateStrategy(t *testing.T) {
 	t.Run("returns false when authenticator is nil", func(t *testing.T) {
 		var authenticator *Authenticator
@@ -503,7 +488,7 @@ func TestAuthenticatorValidateStrategy(t *testing.T) {
 	})
 }
 
-func TestAuthenticatorValidateBearerOnlyPrefix(t *testing.T) {
+func TestAuthenticatorValidateForAppBearerOnlyPrefix(t *testing.T) {
 	authenticator := NewAuthenticator(map[string]AuthStrategy{
 		"Authorization": acceptAnyToken(t),
 	})
@@ -512,16 +497,16 @@ func TestAuthenticatorValidateBearerOnlyPrefix(t *testing.T) {
 	assert.NoError(t, err)
 	request.Header.Set("Authorization", "Bearer ")
 
-	valid, validateErr := authenticator.Validate(request)
+	valid, validateErr := authenticator.ValidateForApp(request, "app")
 	assert.False(t, valid)
 	assert.NoError(t, validateErr)
 }
 
-// TestAuthenticatorValidateJWTWithAndWithoutBearerPrefix proves that the
+// TestAuthenticatorValidateForAppJWTWithAndWithoutBearerPrefix proves that the
 // "Bearer " prefix is optional: a raw JWT on the Authorization header
 // validates identically to a "Bearer <jwt>" value. The raw form is what makes
 // the token maskable as a GitLab CI variable (no space in the value).
-func TestAuthenticatorValidateJWTWithAndWithoutBearerPrefix(t *testing.T) {
+func TestAuthenticatorValidateForAppJWTWithAndWithoutBearerPrefix(t *testing.T) {
 	secret := "test_secret_key"
 	claims := jwt.MapClaims{"exp": float64(time.Now().Add(time.Hour).Unix())}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
@@ -542,7 +527,7 @@ func TestAuthenticatorValidateJWTWithAndWithoutBearerPrefix(t *testing.T) {
 			assert.NoError(t, reqErr)
 			request.Header.Set("Authorization", headerValue)
 
-			valid, validateErr := authenticator.Validate(request)
+			valid, validateErr := authenticator.ValidateForApp(request, "app")
 			assert.True(t, valid)
 			assert.NoError(t, validateErr)
 		})
@@ -555,39 +540,31 @@ func TestNewAuthenticatorSkipsNilStrategies(t *testing.T) {
 		"ARGO_WATCHER_DEPLOY_TOKEN": NewDeployTokenAuthService("token"),
 	})
 
-	_, found := authenticator.Strategy("Authorization")
+	_, found := authenticator.strategies["Authorization"]
 	assert.False(t, found)
 
-	_, found = authenticator.Strategy("ARGO_WATCHER_DEPLOY_TOKEN")
+	_, found = authenticator.strategies["ARGO_WATCHER_DEPLOY_TOKEN"]
 	assert.True(t, found)
 }
 
-func TestAuthenticatorValidateNilReceiver(t *testing.T) {
+func TestAuthenticatorValidateForAppNilReceiver(t *testing.T) {
 	var authenticator *Authenticator
 	request, err := http.NewRequest(http.MethodGet, "http://example.com", http.NoBody)
 	assert.NoError(t, err)
 
-	valid, validateErr := authenticator.Validate(request)
+	valid, validateErr := authenticator.ValidateForApp(request, "app")
 	assert.False(t, valid)
 	assert.NoError(t, validateErr)
 }
 
-func TestAuthenticatorValidateNilRequest(t *testing.T) {
+func TestAuthenticatorValidateForAppNilRequest(t *testing.T) {
 	authenticator := NewAuthenticator(map[string]AuthStrategy{
 		"Authorization": acceptAnyToken(t),
 	})
 
-	valid, validateErr := authenticator.Validate(nil)
+	valid, validateErr := authenticator.ValidateForApp(nil, "app")
 	assert.False(t, valid)
 	assert.NoError(t, validateErr)
-}
-
-func TestAuthenticatorStrategyNilReceiver(t *testing.T) {
-	var authenticator *Authenticator
-
-	strategy, ok := authenticator.Strategy("Authorization")
-	assert.Nil(t, strategy)
-	assert.False(t, ok)
 }
 
 // TestAuthenticateTokenRejectsABareBearerPrefix pins the WS transport against sending

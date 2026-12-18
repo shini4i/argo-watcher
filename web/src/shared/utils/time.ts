@@ -125,12 +125,3 @@ export const formatRelativeTime = (value: SupportedTimestamp) => {
   const differenceSeconds = Math.max(0, Math.round((now - date.getTime()) / 1000));
   return `${formatDuration(differenceSeconds)} ago`;
 };
-
-/** UNIX seconds `offsetSeconds` in the past; a negative or non-finite offset yields now. */
-export const relativeTimestamp = (offsetSeconds: number) => {
-  if (!Number.isFinite(offsetSeconds) || offsetSeconds < 0) {
-    return Math.floor(Date.now() / 1000);
-  }
-
-  return Math.floor(Date.now() / 1000) - Math.floor(offsetSeconds);
-};

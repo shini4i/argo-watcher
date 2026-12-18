@@ -17,9 +17,7 @@ import (
 
 func TestNewServerConfig(t *testing.T) {
 	t.Run("Success", func(t *testing.T) {
-		t.Setenv("ARGO_URL", "https://example.com")
-		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresEnv(t)
 
 		cfg, err := NewServerConfig()
 
@@ -48,7 +46,7 @@ func TestNewServerConfig(t *testing.T) {
 		t.Setenv("JWT_SECRET", "  jwt-secret\n")
 		t.Setenv("JWT_ISSUER", "  https://ci.example.com\n")
 		t.Setenv("JWT_AUDIENCE", "  argo-watcher\n")
-		t.Setenv("STATE_TYPE", "postgres")
+		t.Setenv("STATE_TYPE", "in-memory")
 
 		cfg, err := NewServerConfig()
 
@@ -63,7 +61,7 @@ func TestNewServerConfig(t *testing.T) {
 	t.Run("OIDC issuer and client id are trimmed", func(t *testing.T) {
 		t.Setenv("ARGO_URL", "https://example.com")
 		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresState(t)
 		t.Setenv("OIDC_ENABLED", "true")
 		t.Setenv("OIDC_ISSUER_URL", "  https://idp.example.com/realms/x\n")
 		t.Setenv("OIDC_CLIENT_ID", "  argo-watcher\n")
@@ -84,7 +82,7 @@ func TestNewServerConfig(t *testing.T) {
 			t.Run(binding, func(t *testing.T) {
 				t.Setenv("ARGO_URL", "https://example.com")
 				t.Setenv("ARGO_TOKEN", "secret-token")
-				t.Setenv("STATE_TYPE", "postgres")
+				setPostgresState(t)
 				t.Setenv(binding, "value")
 				logs := captureWarnings(t)
 
@@ -99,7 +97,7 @@ func TestNewServerConfig(t *testing.T) {
 	t.Run("a claim binding with JWT_SECRET does not warn", func(t *testing.T) {
 		t.Setenv("ARGO_URL", "https://example.com")
 		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresState(t)
 		t.Setenv("JWT_SECRET", "jwt-secret")
 		t.Setenv("JWT_ISSUER", "https://ci.example.com")
 		logs := captureWarnings(t)
@@ -113,7 +111,7 @@ func TestNewServerConfig(t *testing.T) {
 	t.Run("JWT claim bindings are unset by default", func(t *testing.T) {
 		t.Setenv("ARGO_URL", "https://example.com")
 		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresState(t)
 
 		cfg, err := NewServerConfig()
 
@@ -129,7 +127,7 @@ func TestNewServerConfig_DatabaseConnectTimeout(t *testing.T) {
 	t.Run("Default", func(t *testing.T) {
 		t.Setenv("ARGO_URL", "https://example.com")
 		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresState(t)
 
 		cfg, err := NewServerConfig()
 
@@ -141,7 +139,7 @@ func TestNewServerConfig_DatabaseConnectTimeout(t *testing.T) {
 	t.Run("Override", func(t *testing.T) {
 		t.Setenv("ARGO_URL", "https://example.com")
 		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresState(t)
 		t.Setenv("DB_CONNECT_TIMEOUT", "3")
 
 		cfg, err := NewServerConfig()
@@ -158,7 +156,7 @@ func TestNewServerConfig_ConnectTimeoutInjectedIntoCustomDSN(t *testing.T) {
 	base := func(t *testing.T) {
 		t.Setenv("ARGO_URL", "https://example.com")
 		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresState(t)
 	}
 
 	t.Run("Keyword/value DSN without connect_timeout", func(t *testing.T) {
@@ -200,7 +198,7 @@ func TestNewServerConfig_ConnectTimeoutValidation(t *testing.T) {
 		t.Run(value, func(t *testing.T) {
 			t.Setenv("ARGO_URL", "https://example.com")
 			t.Setenv("ARGO_TOKEN", "secret-token")
-			t.Setenv("STATE_TYPE", "postgres")
+			setPostgresState(t)
 			t.Setenv("DB_CONNECT_TIMEOUT", value)
 
 			cfg, err := NewServerConfig()
@@ -242,7 +240,7 @@ func TestNewServerConfig_InvalidStateType_IsReadable(t *testing.T) {
 func TestNewServerConfig_InvalidArgoApiRetries_IsReadable(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
+	setPostgresState(t)
 	t.Setenv("ARGO_API_RETRIES", "11")
 
 	_, err := NewServerConfig()
@@ -278,7 +276,7 @@ func TestServerConfig_GetRetryAttempts(t *testing.T) {
 func TestNewServerConfig_ArgoApiRetriesDefault(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
+	setPostgresState(t)
 
 	cfg, err := NewServerConfig()
 	assert.NoError(t, err)
@@ -288,7 +286,7 @@ func TestNewServerConfig_ArgoApiRetriesDefault(t *testing.T) {
 func TestNewServerConfig_ArgoApiRetriesCustom(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
+	setPostgresState(t)
 	t.Setenv("ARGO_API_RETRIES", "5")
 
 	cfg, err := NewServerConfig()
@@ -300,7 +298,7 @@ func TestNewServerConfig_ArgoApiRetriesCustom(t *testing.T) {
 func TestNewServerConfig_ArgoApiRetriesZeroRejected(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
+	setPostgresState(t)
 	t.Setenv("ARGO_API_RETRIES", "0")
 
 	_, err := NewServerConfig()
@@ -311,7 +309,7 @@ func TestNewServerConfig_ArgoApiRetriesZeroRejected(t *testing.T) {
 func TestNewServerConfig_ArgoApiRetriesTooHighRejected(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
+	setPostgresState(t)
 	t.Setenv("ARGO_API_RETRIES", "11")
 
 	_, err := NewServerConfig()
@@ -591,7 +589,7 @@ func TestNewServerConfig_TaskRetention(t *testing.T) {
 		t.Helper()
 		t.Setenv("ARGO_URL", "https://example.com")
 		t.Setenv("ARGO_TOKEN", "secret-token")
-		t.Setenv("STATE_TYPE", "postgres")
+		setPostgresState(t)
 	}
 
 	t.Run("defaults to off with a one year window", func(t *testing.T) {
@@ -836,7 +834,7 @@ func TestNewServerConfig_CredentialsSurviveTheDefaultDSN(t *testing.T) {
 
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
+	setPostgresState(t)
 	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_PORT", "5432")
@@ -865,7 +863,7 @@ func TestNewServerConfig_CredentialsSurviveTheDefaultDSN(t *testing.T) {
 func TestNewServerConfig_TimeZoneStaysUnquotedForGorm(t *testing.T) {
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
+	setPostgresState(t)
 	t.Setenv("DB_DSN", "")
 	t.Setenv("DB_HOST", "localhost")
 	t.Setenv("DB_TIMEZONE", "Europe/Riga")
@@ -937,6 +935,43 @@ func TestNewDatabaseConfig_NonNumericConnectTimeoutRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "ConnectTimeout")
 }
 
+// The server refuses a postgres deployment with a blank connection setting, as the
+// migrator does: the driver would replace it with its own default and connect elsewhere.
+func TestNewServerConfig_PostgresRequiresConnectionSettings(t *testing.T) {
+	setPostgresEnv(t)
+	t.Setenv("DB_HOST", "")
+
+	_, err := NewServerConfig()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "DB_HOST: must be set")
+}
+
+// Behind DB_DSN the individual connection settings are not needed.
+func TestNewServerConfig_PostgresDSNNeedsNoConnectionSettings(t *testing.T) {
+	setPostgresEnv(t)
+	for _, name := range []string{"DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("DB_DSN", "host=db user=u")
+
+	cfg, err := NewServerConfig()
+
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(cfg.Db.DSN, "host=db user=u"))
+}
+
+// The in-memory state needs no database, so blank DB_* settings are fine.
+func TestNewServerConfig_InMemoryIgnoresConnectionSettings(t *testing.T) {
+	setPostgresEnv(t)
+	t.Setenv("STATE_TYPE", "in-memory")
+	t.Setenv("DB_HOST", "")
+
+	_, err := NewServerConfig()
+
+	require.NoError(t, err)
+}
+
 // A "$" in an operator's DSN is data, not a variable reference: expanding it would cut
 // the password short and fail authentication without naming the cause.
 func TestNewServerConfig_CustomDSNIsNotExpanded(t *testing.T) {
@@ -958,12 +993,7 @@ func setPostgresEnv(t *testing.T) {
 
 	t.Setenv("ARGO_URL", "https://example.com")
 	t.Setenv("ARGO_TOKEN", "secret-token")
-	t.Setenv("STATE_TYPE", "postgres")
-	t.Setenv("DB_HOST", "db.example.com")
-	t.Setenv("DB_PORT", "5432")
-	t.Setenv("DB_USER", "watcher")
-	t.Setenv("DB_PASSWORD", "dummy-not-a-real-secret")
-	t.Setenv("DB_NAME", "watcher")
+	setPostgresState(t)
 	// Cleared, not merely unset: these are exactly the variables under test, and a
 	// developer shell or a sourced compose env carries them. Empty reads as unset on
 	// both sides — caarlos0/env leaves the field "", and pgconn records a PG* variable
@@ -1272,4 +1302,16 @@ func TestNewServerConfig_MetricsAppExpiry(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "MetricsAppExpiryInterval")
 	})
+}
+
+// setPostgresState selects the postgres state with every connection setting it requires.
+func setPostgresState(t *testing.T) {
+	t.Helper()
+
+	t.Setenv("STATE_TYPE", "postgres")
+	t.Setenv("DB_HOST", "db.example.com")
+	t.Setenv("DB_PORT", "5432")
+	t.Setenv("DB_USER", "watcher")
+	t.Setenv("DB_PASSWORD", "dummy-not-a-real-secret")
+	t.Setenv("DB_NAME", "watcher")
 }

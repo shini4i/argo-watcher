@@ -121,13 +121,19 @@ func NewDatabaseConfig() (DatabaseConfig, error) {
 		return DatabaseConfig{}, helpers.PrettifyEnvError(err, leadIn)
 	}
 
-	if problems := append(db.missingSettings(), db.problems()...); len(problems) > 0 {
+	if problems := db.validate(); len(problems) > 0 {
 		return DatabaseConfig{}, errors.New(leadIn + "\n" + strings.Join(problems, "\n"))
 	}
 
 	db.resolveDSN()
 
 	return db, nil
+}
+
+// validate reports every problem with the settings: each blank connection setting, then
+// each value that cannot work.
+func (db DatabaseConfig) validate() []string {
+	return append(db.missingSettings(), db.problems()...)
 }
 
 // missingSettings reports each blank connection setting. None is needed behind DB_DSN.
@@ -481,18 +487,17 @@ func oidcProblems(config *ServerConfig) []string {
 	return problems
 }
 
-// validateServerConfig checks the semantic rules that env parsing cannot
-// express (allowed enum values, numeric ranges). It reports every violation in
-// one grouped message — mirroring helpers.PrettifyEnvError — so an operator can
-// fix all of them in a single pass. Required-ness and non-emptiness are handled
-// by the env `,required,notEmpty` tags during parsing, not here.
+// validateServerConfig checks the rules env parsing cannot express: enum values, ranges,
+// and the DB_* settings a postgres state needs without DB_DSN. It reports every violation
+// in one grouped message, as helpers.PrettifyEnvError does, so an operator fixes all at once.
+// Other required settings are enforced by the env `,required,notEmpty` tags.
 func validateServerConfig(config *ServerConfig) error {
 	var problems []string
 	if config.StateType != "postgres" && config.StateType != "in-memory" {
 		problems = append(problems, fmt.Sprintf("  - StateType: must be one of [postgres in-memory], got %q", config.StateType))
 	}
 	if config.StateType == "postgres" {
-		problems = append(problems, config.Db.problems()...)
+		problems = append(problems, config.Db.validate()...)
 	}
 	problems = append(problems, argoApiProblems(config)...)
 	problems = append(problems, oidcProblems(config)...)

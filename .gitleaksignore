@@ -4,3 +4,6 @@ f90419abf5a35b0d1518af1b71060c1b369e0a3c:internal/apptoken/token_test.go:generic
 fcbd070d5f83e6aab7457353b0d68e308967b34f:pkg/updater/updater_test.go:private-key:460
 fcbd070d5f83e6aab7457353b0d68e308967b34f:pkg/updater/updater_test.go:private-key:477
 0c5078626dd02475cc3fe759e5152d07d026bc0f:internal/helpers/helpers_test.go:curl-auth-header:73
+# Throwaway SSH keys in updater tests; the key sits inside a raw string, so no inline allow.
+internal/updater/updater_test.go:private-key:1207
+internal/updater/updater_test.go:private-key:1224

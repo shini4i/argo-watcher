@@ -3,7 +3,7 @@ import { useTheme } from '@mui/material/styles';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import { useMemo } from 'react';
 import type { Task } from '../../../data/types';
-import { safeGetItem, safeRemoveItem, safeSetItem } from '../../../shared/utils';
+import { safeRemoveItem, safeSetItem } from '../../../shared/utils';
 import { tokens } from '../../../theme/tokens';
 
 const DEFAULT_STORAGE_KEY = 'recentTasks.app';
@@ -24,9 +24,6 @@ export const normalizeApplicationFilterValue = (value?: string | null): string =
 
   return value;
 };
-
-const readStoredApp = (storageKey: string) =>
-  normalizeApplicationFilterValue(safeGetItem(storageKey));
 
 export const ApplicationFilter = ({
   records,
@@ -94,7 +91,3 @@ export const ApplicationFilter = ({
     />
   );
 };
-
-/** The persisted filter, normalised; "" when nothing usable is stored. */
-export const readInitialApplication = (storageKey: string = DEFAULT_STORAGE_KEY): string =>
-  readStoredApp(storageKey);

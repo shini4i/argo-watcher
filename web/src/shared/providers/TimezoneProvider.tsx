@@ -7,6 +7,7 @@ export type TimezoneMode = 'local' | 'utc';
 interface TimezoneContextValue {
   timezone: TimezoneMode;
   setTimezone: (mode: TimezoneMode) => void;
+  /** Formats with exactly the given fields, or DEFAULT_DATE_FORMAT when none are given. */
   formatDate: (value: Parameters<typeof formatDateTime>[0], options?: Intl.DateTimeFormatOptions) => string;
 }
 
@@ -31,9 +32,8 @@ export const TimezoneProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const formatDate = useCallback(
-    (value: Parameters<typeof formatDateTime>[0], options: Intl.DateTimeFormatOptions = {}) => {
-      const baseOptions = { ...DEFAULT_DATE_FORMAT, ...options };
-      const finalOptions = timezone === 'utc' ? { ...baseOptions, timeZone: 'UTC' } : baseOptions;
+    (value: Parameters<typeof formatDateTime>[0], options: Intl.DateTimeFormatOptions = DEFAULT_DATE_FORMAT) => {
+      const finalOptions = timezone === 'utc' ? { ...options, timeZone: 'UTC' } : options;
       return formatDateTime(value, undefined, finalOptions);
     },
     [timezone],
@@ -62,8 +62,8 @@ export const useTimezone = () => {
           console.warn('useTimezone fallback: provider missing; defaulting to UTC.');
         }
       },
-      formatDate: (value: Parameters<typeof formatDateTime>[0], options: Intl.DateTimeFormatOptions = {}) =>
-        formatDateTime(value, undefined, { ...DEFAULT_DATE_FORMAT, ...options, timeZone: 'UTC' }),
+      formatDate: (value: Parameters<typeof formatDateTime>[0], options: Intl.DateTimeFormatOptions = DEFAULT_DATE_FORMAT) =>
+        formatDateTime(value, undefined, { ...options, timeZone: 'UTC' }),
     } satisfies TimezoneContextValue;
   }
   return context;

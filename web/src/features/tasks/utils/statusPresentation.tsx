@@ -1,13 +1,8 @@
-import type { AlertColor } from '@mui/material/Alert';
-import type { ChipProps } from '@mui/material/Chip';
 import { tokens } from '../../../theme/tokens';
 
 export interface TaskStatusPresentation {
   readonly label: string;
   readonly displayLabel: string;
-  readonly chipColor: ChipProps['color'];
-  readonly timelineDotColor: 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning';
-  readonly reasonSeverity: AlertColor;
   /** Colour of the status lamp, in the light and the dark theme. */
   readonly lamp: string;
   readonly lampDark: string;
@@ -16,9 +11,6 @@ export interface TaskStatusPresentation {
 const DEFAULT_PRESENTATION: TaskStatusPresentation = {
   label: 'Unknown',
   displayLabel: 'Unknown',
-  chipColor: 'default',
-  timelineDotColor: 'default',
-  reasonSeverity: 'info',
   lamp: tokens.statusInfoFg,
   lampDark: tokens.statusInfoFgDark,
 };
@@ -37,9 +29,6 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
       return {
         label: 'Deployed',
         displayLabel: 'Deployed',
-        chipColor: 'success',
-        timelineDotColor: 'success',
-        reasonSeverity: 'success',
         lamp: tokens.statusDeployedFg,
         lampDark: tokens.statusDeployedFgDark,
       };
@@ -47,9 +36,6 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
       return {
         label: 'Failed',
         displayLabel: 'Failed',
-        chipColor: 'error',
-        timelineDotColor: 'error',
-        reasonSeverity: 'error',
         lamp: tokens.statusFailedFg,
         lampDark: tokens.statusFailedFgDark,
       };
@@ -57,9 +43,6 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
       return {
         label: 'Aborted',
         displayLabel: 'Aborted',
-        chipColor: 'error',
-        timelineDotColor: 'error',
-        reasonSeverity: 'error',
         lamp: tokens.statusFailedFg,
         lampDark: tokens.statusFailedFgDark,
       };
@@ -67,9 +50,6 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
       return {
         label: 'In Progress',
         displayLabel: 'Running',
-        chipColor: 'warning',
-        timelineDotColor: 'warning',
-        reasonSeverity: 'warning',
         lamp: tokens.statusRunningFg,
         lampDark: tokens.statusRunningFgDark,
       };
@@ -77,9 +57,6 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
       return {
         label: 'Cancelled',
         displayLabel: 'Cancelled',
-        chipColor: 'default',
-        timelineDotColor: 'default',
-        reasonSeverity: 'info',
         lamp: tokens.statusInfoFg,
         lampDark: tokens.statusInfoFgDark,
       };
@@ -87,9 +64,6 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
       return {
         label: 'App Not Found',
         displayLabel: 'Not found',
-        chipColor: 'default',
-        timelineDotColor: 'info',
-        reasonSeverity: 'info',
         lamp: tokens.statusInfoFg,
         lampDark: tokens.statusInfoFgDark,
       };
@@ -97,9 +71,6 @@ export const describeTaskStatus = (status?: string | null): TaskStatusPresentati
       return {
         label: status,
         displayLabel: status,
-        chipColor: 'default',
-        timelineDotColor: 'default',
-        reasonSeverity: 'info',
         lamp: isFailedStatus(status) ? tokens.statusFailedFg : tokens.statusInfoFg,
         lampDark: isFailedStatus(status) ? tokens.statusFailedFgDark : tokens.statusInfoFgDark,
       };

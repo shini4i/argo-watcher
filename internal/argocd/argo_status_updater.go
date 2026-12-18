@@ -119,8 +119,8 @@ func (updater *ArgoStatusUpdater) Close(ctx context.Context) {
 // another replica takes the task over, or when draining reports shutdown has begun.
 // resumed marks a task already announced as started by the replica that accepted it.
 func (updater *ArgoStatusUpdater) WaitForRollout(task models.Task, resumed bool, draining func() bool) {
-	updater.monitor.BeginTracking()
-	defer updater.monitor.EndTracking()
+	updater.monitor.argo.metrics.AddInProgressTask()
+	defer updater.monitor.argo.metrics.RemoveInProgressTask()
 
 	// Renewing the claim for as long as this replica polls the rollout is what keeps
 	// a sweep on another replica from taking over a deployment that is being watched.
@@ -228,14 +228,14 @@ func (updater *ArgoStatusUpdater) WaitForRollout(task models.Task, resumed bool,
 	// Counted once: the branches that return early leave the outcome to the replica that
 	// resumes the task. Only for an application ArgoCD confirmed (issue #552).
 	if confirmed {
-		updater.monitor.CountDeploymentOutcome(task.App, task.Status)
+		updater.monitor.argo.metrics.AddDeploymentOutcome(task.App, task.Status)
 	}
 
 	// Only the deployed state is timed: a failure/abort/supersession is not a completed
 	// deployment and its wall-clock is dominated by the timeout, so it would distort
 	// the histogram.
 	if task.Status == models.StatusDeployedMessage {
-		updater.monitor.ObserveDeploymentDuration(task.App, time.Since(start).Seconds())
+		updater.monitor.argo.metrics.ObserveDeploymentDuration(task.App, time.Since(start).Seconds())
 	}
 
 	sendNotification(task, updater.notifier)
@@ -269,17 +269,17 @@ func (updater *ArgoStatusUpdater) waitForApplicationDeployment(task models.Task,
 		return nil, 0, false, err
 	}
 
-	// Done here rather than next to CountDeploymentOutcome: the zero samples must be scraped
+	// Done here rather than next to AddDeploymentOutcome: the zero samples must be scraped
 	// during the rollout that follows. A deployment finishing inside one scrape interval —
 	// fire-and-forget, or an app already in the desired state — still lands its first outcome
 	// on an unscraped zero and stays invisible to increase().
-	updater.monitor.InitDeploymentOutcomes(task.App)
+	updater.monitor.argo.metrics.InitDeploymentOutcomes(task.App)
 
 	// Keeps the app's series from expiring while the rollout waits, which may record
 	// nothing for as long as the task's timeout. Ends before the outcome is recorded,
 	// which marks the app active again.
-	updater.monitor.BeginAppRollout(task.App)
-	defer updater.monitor.EndAppRollout(task.App)
+	updater.monitor.argo.metrics.BeginAppRollout(task.App)
+	defer updater.monitor.argo.metrics.EndAppRollout(task.App)
 
 	if err := updater.monitor.StoreInitialAppStatus(&task, app); err != nil {
 		return nil, 0, true, err

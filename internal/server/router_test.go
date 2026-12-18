@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -66,7 +67,7 @@ func newRepo(ctrl *gomock.Controller) (*mocks.MockTaskRepository, *repoCapture) 
 			return []models.AppSummary{}, nil
 		}).AnyTimes()
 	repo.EXPECT().SetTaskStatus(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	repo.EXPECT().ProcessObsoleteTasks(gomock.Any()).AnyTimes()
+	repo.EXPECT().SweepObsoleteTasks().Return(nil).AnyTimes()
 	return repo, capture
 }
 
@@ -1587,40 +1588,6 @@ func TestGetTaskStatusEndpoint(t *testing.T) {
 	})
 }
 
-func TestValidateTokenWithStrategies(t *testing.T) {
-
-	t.Run("returns result from authenticator when no allowed strategy", func(t *testing.T) {
-		strategies := make(map[string]auth.AuthStrategy)
-		mockAuth := auth.NewAuthenticator(strategies)
-
-		env := &Env{
-			authenticator: mockAuth,
-			strategies:    strategies,
-		}
-
-		req, _ := http.NewRequest(http.MethodPost, "/test", nil)
-
-		valid, err := env.validateToken(req, "")
-		assert.False(t, valid)
-		assert.NoError(t, err)
-	})
-
-	t.Run("skips non-matching strategy headers", func(t *testing.T) {
-		strategies := make(map[string]auth.AuthStrategy)
-		env := &Env{
-			strategies:    strategies,
-			authenticator: auth.NewAuthenticator(strategies),
-		}
-
-		req, _ := http.NewRequest(http.MethodPost, "/test", nil)
-		req.Header.Set("Authorization", "Bearer test-token")
-
-		valid, err := env.validateToken(req, "X-Unregistered-Auth")
-		assert.False(t, valid)
-		assert.NoError(t, err)
-	})
-}
-
 func TestAddTaskEndpoint(t *testing.T) {
 
 	t.Run("returns error for invalid JSON payload", func(t *testing.T) {
@@ -1713,6 +1680,44 @@ func TestAddTaskEndpoint(t *testing.T) {
 
 		assert.Equal(t, http.StatusUnauthorized, w.Code)
 		assert.Contains(t, w.Body.String(), "deploy token is invalid")
+	})
+
+	// A credential that could not be judged must not be accepted as uncredentialed:
+	// that would skip the write-back. 503, not 401, so the Web UI keeps its session.
+	t.Run("returns 503 and stores nothing when the auth provider is unavailable", func(t *testing.T) {
+		lockdown, _ := NewLockdown("", lock.NewInMemoryDeployLockStore())
+		strategies := map[string]auth.AuthStrategy{
+			"Authorization": newAuthStrategy(t, false, fmt.Errorf("keycloak down: %w", auth.ErrProviderUnavailable)),
+		}
+
+		ctrl := gomock.NewController(t)
+		repo, _ := newRepo(ctrl) // no expectations: storing the task fails the test
+		argo := &argocd.Argo{}
+		argo.Init(repo, newArgoAPI(ctrl), newMetrics(ctrl))
+
+		env := &Env{
+			lockdown:      lockdown,
+			strategies:    strategies,
+			authenticator: auth.NewAuthenticator(strategies),
+			argo:          argo,
+			config:        &config.ServerConfig{DeploymentTimeout: 900},
+		}
+
+		router := chi.NewRouter()
+		router.Post("/api/v1/tasks", env.addTask)
+
+		taskJSON := `{"app": "test-app", "author": "test-author", "project": "test-project", "images": [{"image": "test", "tag": "v1"}]}`
+		req, _ := http.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(taskJSON))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer test-token")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+		var status models.TaskStatus
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &status))
+		assert.Equal(t, providerUnavailableMessage, status.Status)
+		assert.Contains(t, status.Error, auth.ErrProviderUnavailable.Error())
 	})
 
 	t.Run("returns error when argo.AddTask fails", func(t *testing.T) {
@@ -2114,79 +2119,6 @@ func TestReleaseDeployLockWithKeycloak(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), "deploy lock is released")
 		assert.False(t, lockdown.IsLocked())
-	})
-}
-
-func TestValidateTokenWithAllowedStrategy(t *testing.T) {
-
-	t.Run("validates successfully with matching strategy", func(t *testing.T) {
-		strategies := make(map[string]auth.AuthStrategy)
-		strategies[oidcHeader] = newAuthStrategy(t, true, nil)
-
-		env := &Env{
-			strategies:    strategies,
-			authenticator: auth.NewAuthenticator(strategies),
-		}
-
-		req, _ := http.NewRequest(http.MethodPost, "/test", nil)
-		req.Header.Set(oidcHeader, "Bearer valid-token")
-
-		valid, err := env.validateToken(req, oidcHeader)
-		assert.True(t, valid)
-		assert.NoError(t, err)
-	})
-
-	t.Run("strips Bearer prefix from token", func(t *testing.T) {
-		strategies := make(map[string]auth.AuthStrategy)
-		strategies[oidcHeader] = newAuthStrategy(t, true, nil)
-
-		env := &Env{
-			strategies:    strategies,
-			authenticator: auth.NewAuthenticator(strategies),
-		}
-
-		req, _ := http.NewRequest(http.MethodPost, "/test", nil)
-		req.Header.Set(oidcHeader, "Bearer my-token")
-
-		valid, err := env.validateToken(req, oidcHeader)
-		assert.True(t, valid)
-		assert.NoError(t, err)
-	})
-
-	t.Run("returns error from strategy validation", func(t *testing.T) {
-		expectedErr := fmt.Errorf("token expired")
-		strategies := make(map[string]auth.AuthStrategy)
-		strategies[oidcHeader] = newAuthStrategy(t, false, expectedErr)
-
-		env := &Env{
-			strategies:    strategies,
-			authenticator: auth.NewAuthenticator(strategies),
-		}
-
-		req, _ := http.NewRequest(http.MethodPost, "/test", nil)
-		req.Header.Set(oidcHeader, "Bearer expired-token")
-
-		valid, err := env.validateToken(req, oidcHeader)
-		assert.False(t, valid)
-		assert.Equal(t, expectedErr, err)
-	})
-
-	t.Run("skips strategies with non-matching headers", func(t *testing.T) {
-		strategies := make(map[string]auth.AuthStrategy)
-		strategies["Authorization"] = newAuthStrategy(t, true, nil)
-		strategies[oidcHeader] = newAuthStrategy(t, false, nil)
-
-		env := &Env{
-			strategies:    strategies,
-			authenticator: auth.NewAuthenticator(strategies),
-		}
-
-		req, _ := http.NewRequest(http.MethodPost, "/test", nil)
-		req.Header.Set("Authorization", "Bearer token")
-
-		valid, err := env.validateToken(req, oidcHeader)
-		assert.False(t, valid)
-		assert.NoError(t, err)
 	})
 }
 

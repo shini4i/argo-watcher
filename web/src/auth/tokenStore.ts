@@ -10,5 +10,3 @@ export const getAccessToken = () => accessToken;
 export const clearAccessToken = () => {
   accessToken = null;
 };
-
-export const isAuthenticated = () => accessToken !== null;

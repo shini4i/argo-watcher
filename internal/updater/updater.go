@@ -43,11 +43,8 @@ type ArgoParameterOverride struct {
 // GitRepo holds the state for operations on a single Git repository branch.
 type GitRepo struct {
 	// RepoURL is the SSH URL of the repository to be cloned.
-	RepoURL    string
-	BranchName string
-	// Path is the directory within the repository where the manifest file is located.
-	Path          string
-	FileName      string
+	RepoURL       string
+	BranchName    string
 	repoCachePath string
 	// localRepoPath is the full path to the cached clone of this specific repository and branch.
 	localRepoPath string
@@ -479,7 +476,7 @@ func mergeParameters(existing, newContent *ArgoOverrideFile) {
 }
 
 // NewGitRepo constructs a GitRepo, loading the git configuration from the environment.
-func NewGitRepo(repoURL, branchName, path, fileName, repoCachePath string, gitHandler GitHandler) (*GitRepo, error) {
+func NewGitRepo(repoURL, branchName, repoCachePath string, gitHandler GitHandler) (*GitRepo, error) {
 	gitConfig, err := NewGitConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load git config: %w", err)
@@ -488,8 +485,6 @@ func NewGitRepo(repoURL, branchName, path, fileName, repoCachePath string, gitHa
 	repo := &GitRepo{
 		RepoURL:       repoURL,
 		BranchName:    branchName,
-		Path:          path,
-		FileName:      fileName,
 		gitConfig:     gitConfig,
 		GitHandler:    gitHandler,
 		repoCachePath: repoCachePath,
