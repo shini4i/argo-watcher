@@ -195,7 +195,8 @@ func (api *ArgoApi) GetUserInfo() (*models.Userinfo, error) {
 
 // GetApplication fetches the named ArgoCD application. When refresh is true the request asks
 // ArgoCD to reconcile the app first (?refresh=normal). The context bounds the request and its
-// retry loop so a caller polling under a deadline is never blocked past that deadline.
+// retry loop so a caller polling under a deadline is never blocked past that deadline. A reply
+// whose metadata.name is not app is returned as an ArgoAPIError carrying Argo CD's not-found text.
 func (api *ArgoApi) GetApplication(ctx context.Context, app string, refresh bool) (*models.Application, error) {
 	apiUrl := fmt.Sprintf("%s/api/v1/applications/%s", api.baseUrl.String(), url.PathEscape(app))
 
@@ -215,7 +216,16 @@ func (api *ArgoApi) GetApplication(ctx context.Context, app string, refresh bool
 
 	var argoApp models.Application
 	if err = json.Unmarshal(body, &argoApp); err != nil {
-		return nil, fmt.Errorf("could not parse json response: %s", body)
+		return nil, fmt.Errorf("could not parse json response: %w", err)
+	}
+
+	// An answer about any other application is treated as Argo CD's not-found reply, so
+	// one application's state never stands in for another's.
+	if argoApp.Metadata.Name != app {
+		return nil, &ArgoAPIError{
+			StatusCode: http.StatusNotFound,
+			Message:    models.AppNotFoundMessage(app),
+		}
 	}
 
 	return &argoApp, nil

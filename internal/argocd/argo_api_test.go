@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -329,6 +330,7 @@ func TestArgoApiGetUserInfoErrors(t *testing.T) {
 
 func TestArgoApiGetApplicationSuccess(t *testing.T) {
 	app := models.Application{}
+	app.Metadata.Name = "demo"
 	app.Status.Health.Status = "Healthy"
 	app.Status.Sync.Status = "Synced"
 	app.Status.Summary.Images = []string{"example.com/image:v1.0.0"}
@@ -354,6 +356,69 @@ func TestArgoApiGetApplicationSuccess(t *testing.T) {
 	assert.Equal(t, app.Status.Health.Status, result.Status.Health.Status)
 	assert.Equal(t, app.Status.Sync.Status, result.Status.Sync.Status)
 	assert.Equal(t, app.Status.Summary.Images, result.Status.Summary.Images)
+}
+
+// namedApp returns an application as Argo CD serves it, with metadata.name set.
+func namedApp(name string) models.Application {
+	app := models.Application{}
+	app.Metadata.Name = name
+	return app
+}
+
+// TestArgoApiGetApplicationRejectsAnotherApplication pins that an answer about another
+// application, or one with no name, is reported as Argo CD's own not-found error.
+func TestArgoApiGetApplicationRejectsAnotherApplication(t *testing.T) {
+	for _, served := range []string{"victim", ""} {
+		t.Run(fmt.Sprintf("served %q", served), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				require.NoError(t, json.NewEncoder(w).Encode(namedApp(served)))
+			}))
+			defer server.Close()
+
+			parsedURL, err := url.Parse(server.URL)
+			require.NoError(t, err)
+
+			api := NewArgoApi()
+			api.baseUrl = *parsedURL
+			api.client = server.Client()
+			api.maxRetries = 1
+
+			app, err := api.GetApplication(context.Background(), "demo", false)
+
+			require.Error(t, err)
+			assert.Nil(t, app)
+			var apiErr *ArgoAPIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, http.StatusNotFound, apiErr.StatusCode)
+			task := models.Task{App: "demo"}
+			assert.True(t, task.IsAppNotFoundError(err))
+		})
+	}
+}
+
+// TestArgoApiGetApplicationKeepsTheBodyOutOfParseErrors pins that an unparsable 200 is not
+// quoted into the error, which becomes a status reason the open task lookup serves.
+func TestArgoApiGetApplicationKeepsTheBodyOutOfParseErrors(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("pod log line: secret-value"))
+	}))
+	defer server.Close()
+
+	parsedURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+
+	api := NewArgoApi()
+	api.baseUrl = *parsedURL
+	api.client = server.Client()
+	api.maxRetries = 1
+
+	_, err = api.GetApplication(context.Background(), "demo", false)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "could not parse json response")
+	assert.NotContains(t, err.Error(), "secret-value")
 }
 
 // TestArgoApiGetResourceTreeSuccess covers the resource-tree endpoint — the only place
@@ -556,7 +621,7 @@ func TestArgoApiGetApplicationEscapesAppName(t *testing.T) {
 				// Use EscapedPath to verify percent-encoding is preserved
 				assert.Equal(t, tc.expectedURL, r.URL.EscapedPath())
 				w.Header().Set("Content-Type", "application/json")
-				require.NoError(t, json.NewEncoder(w).Encode(models.Application{}))
+				require.NoError(t, json.NewEncoder(w).Encode(namedApp(tc.appName)))
 			}))
 			defer server.Close()
 
@@ -624,7 +689,7 @@ func TestArgoApiGetApplicationAddsRefreshQuery(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, tc.wantQuery, r.URL.RawQuery)
 				w.Header().Set("Content-Type", "application/json")
-				require.NoError(t, json.NewEncoder(w).Encode(models.Application{}))
+				require.NoError(t, json.NewEncoder(w).Encode(namedApp("demo")))
 			}))
 			defer server.Close()
 
@@ -829,6 +894,7 @@ func TestArgoApiGetApplicationErrors(t *testing.T) {
 				a.client = &http.Client{
 					Transport: roundTripperFunc(func(*http.Request) (*http.Response, error) {
 						app := models.Application{}
+						app.Metadata.Name = "demo"
 						app.Status.Health.Status = "Healthy"
 						app.Status.Sync.Status = "Synced"
 						data, _ := json.Marshal(app)

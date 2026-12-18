@@ -188,7 +188,7 @@ func TestScopeValidate(t *testing.T) {
 		{
 			name:  "rejects an oversized prefix",
 			scope: Scope{AppPrefixes: []string{strings.Repeat("a", MaxAppNameLength) + "-"}},
-			error: "an application prefix must be at most 255 characters",
+			error: "an application prefix must be at most 253 characters",
 		},
 		{
 			name:  "rejects names and prefixes together longer than the cap",
@@ -213,7 +213,7 @@ func TestScopeValidate(t *testing.T) {
 		{
 			name:  "rejects an oversized application name",
 			scope: Scope{Apps: []string{strings.Repeat("a", MaxAppNameLength+1)}},
-			error: "at most 255 characters",
+			error: "at most 253 characters",
 		},
 		{
 			name:  "rejects a list longer than the cap",
@@ -333,5 +333,5 @@ func TestValidatePrefix(t *testing.T) {
 	require.ErrorContains(t, ValidatePrefix("whatever"), `must end with "-"`)
 	require.ErrorContains(t, ValidatePrefix("*-"), `must not contain "*"`)
 	require.NoError(t, ValidatePrefix(strings.Repeat("a", MaxAppNameLength-1)+"-"))
-	require.ErrorContains(t, ValidatePrefix(strings.Repeat("a", MaxAppNameLength)+"-"), "at most 255 characters")
+	require.ErrorContains(t, ValidatePrefix(strings.Repeat("a", MaxAppNameLength)+"-"), "at most 253 characters")
 }

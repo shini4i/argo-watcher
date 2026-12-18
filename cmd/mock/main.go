@@ -84,6 +84,7 @@ func mockReturnAppStatus(w http.ResponseWriter, r *http.Request) {
 		appStatus.Status.Sync.Status = "OutOfSync"
 	}
 
+	appStatus.Metadata.Name = app
 	appStatus.Status.Summary.Images = []string{"app:v0.0.1", "nginx:1.21.6", "migrations:v0.0.1"}
 
 	if app == "app4" && requestsCount < 5 {

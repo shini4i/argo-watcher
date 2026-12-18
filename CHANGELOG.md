@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the top of the page. Durations read as `1m 04s` instead of `1 minute`.
 - The reason shown under a failed task no longer has a **Full reason** button. It opened the
   same page as **View**.
+- `POST /api/v1/tasks` answers `406 invalid payload` for an `app` that is not lowercase
+  letters, digits, `-` and `.`, or is longer than 253 characters. Such a task used to be
+  accepted and end as `app not found`. Deploy token `apps` and `app_prefixes` entries, and
+  the JWT `allowed_app_prefixes` claim, are now limited to 253 characters instead of 255.
 
 ### Fixed
 
@@ -71,6 +75,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and block write-backs until the process restarted.
 - A submission the database refuses now answers with a generic error instead of the
   database's own message. The cause is in the server log.
+- A submission is refused unless `app` is a valid Kubernetes object name. A prefix-scoped
+  deploy token could otherwise reach another application through a name such as
+  `team-/../victim`. A reply from Argo CD about a different application now ends the task as
+  `app not found`.
+- A task's failure reason no longer quotes an Argo CD response that could not be parsed.
 
 ## [1.8.1] - 2026-12-16
 

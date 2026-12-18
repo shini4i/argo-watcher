@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/shini4i/argo-watcher/internal/models"
 )
 
 // Prefix marks a string as an application deploy token. It is what lets a single
@@ -38,10 +40,9 @@ const hintLength = 4
 // field that is read back on every request.
 const MaxApps = 200
 
-// MaxAppNameLength bounds a single entry of the application list. It matches
-// models.MaxTaskFieldLength, since the entries are compared against a task's
-// application name.
-const MaxAppNameLength = 255
+// MaxAppNameLength bounds a single entry of the application list. It is the task
+// application-name cap, since the entries are compared against a task's application name.
+const MaxAppNameLength = models.MaxAppNameLength
 
 // ErrNotFound reports that no token matches the presented secret. Callers must
 // treat it as a rejection, never as a backend failure.

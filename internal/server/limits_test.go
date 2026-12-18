@@ -73,13 +73,14 @@ func submitTask(t *testing.T, body string, opts ...func(*config.ServerConfig)) (
 // The body limit has to stay above it, or a legitimate deployment is refused.
 func maxSizedPayload() string {
 	name := strings.Repeat("i", models.MaxTaskFieldLength)
+	app := strings.Repeat("a", models.MaxAppNameLength)
 	images := make([]string, models.MaxTaskImages)
 	for i := range images {
 		images[i] = fmt.Sprintf(`{"image": %q, "tag": %q}`, name, name)
 	}
 
 	return fmt.Sprintf(`{"app": %q, "author": %q, "project": %q, "images": [%s]}`,
-		name, name, name, strings.Join(images, ","))
+		app, name, name, strings.Join(images, ","))
 }
 
 func taskPayload(fields string) string {
@@ -144,7 +145,7 @@ func TestAddTaskAcceptsThePayloadAtEveryCap(t *testing.T) {
 
 	require.Equal(t, http.StatusServiceUnavailable, w.Code, "the insert is failed on purpose, so anything else is a rejection")
 	assert.Len(t, stored.Images, models.MaxTaskImages)
-	assert.Len(t, stored.App, models.MaxTaskFieldLength)
+	assert.Len(t, stored.App, models.MaxAppNameLength)
 	assert.Len(t, stored.Images[0].Image, models.MaxTaskFieldLength)
 	assert.Len(t, stored.Images[0].Tag, models.MaxTaskFieldLength)
 }
@@ -171,6 +172,25 @@ func TestAddTaskRejectsOverlongFields(t *testing.T) {
 
 			assert.Equal(t, http.StatusNotAcceptable, w.Code)
 			assert.Empty(t, stored.App, "an over-long field must not reach the state backend")
+		})
+	}
+}
+
+// TestAddTaskRejectsInvalidAppNames pins the name check at the only place an app name
+// enters the server. A prefix-scoped credential authorizes "team-" followed by
+// anything, so without it "team-/../victim" passes the scope and reaches another
+// application's Argo CD path.
+func TestAddTaskRejectsInvalidAppNames(t *testing.T) {
+	overlong := strings.Repeat("a", models.MaxAppNameLength+1)
+	for _, app := range []string{"team-/../victim", "team/app", "..", "Checkout", "app_v2", "app?refresh=hard", overlong} {
+		t.Run(fmt.Sprintf("%.20s", app), func(t *testing.T) {
+			body := fmt.Sprintf(`{"app": %q, "author": "a", "project": "p", "images": [{"image": "i", "tag": "v1"}]}`, app)
+
+			stored, w := submitTask(t, body)
+
+			assert.Equal(t, http.StatusNotAcceptable, w.Code)
+			assert.Contains(t, w.Body.String(), "invalid payload")
+			assert.Empty(t, stored.App, "an invalid app name must not reach the state backend")
 		})
 	}
 }
