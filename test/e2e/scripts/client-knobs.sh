@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
-# Exercise client env-var knobs that no other phase covers, in a single real
-# deploy through the actual cmd/client binary:
-#   - TASK_REFRESH=false : per-task override of the server's refresh default
-#     (issue #334). Assertion: the deploy still reaches "deployed" (client exit 0),
-#     proving the server honours the override path instead of erroring on it.
-#   - DEBUG=true         : the client logs an equivalent cURL command for
-#     troubleshooting. Assertion: the auth header is shown as "<redacted>" and the
-#     real deploy-token value never appears in the output (commit 38d86ec) — this
-#     output routinely lands in CI job logs, so a leak here is a real exposure.
-#
+# One real deploy through cmd/client with knobs no other phase covers.
+# TASK_REFRESH=false (issue #334) must still reach "deployed" (exit 0).
+# DEBUG=true must never print the deploy token: this output lands in CI job logs.
 # Usage: client-knobs.sh [app] [tag]
 set -euo pipefail
 
@@ -32,7 +25,7 @@ wait_service || die "argo-watcher never answered on ${AW_URL}"
 echo "deploying ${APP} -> ${IMAGE}:${TAG} with TASK_REFRESH=false DEBUG=true"
 
 # Capture combined output AND exit code: the exit code is the TASK_REFRESH
-# assertion, the output is the DEBUG-redaction assertion.
+# assertion, the output is the DEBUG no-leak assertion.
 set +e
 out=$(run_client "$APP" "$TAG" \
   ARGO_WATCHER_DEPLOY_TOKEN="$DEPLOY_TOKEN" \
@@ -48,12 +41,10 @@ else
   bad "client exited ${rc} with TASK_REFRESH=false (did not reach 'deployed')"
 fi
 
-# Go canonicalises the header key on Header.Set, so it appears as
-# "Argo_watcher_deploy_token" in the log — match case-insensitively.
-if grep -qiE "argo_watcher_deploy_token: <redacted>" <<<"$out"; then
-  ok "DEBUG cURL log redacts the deploy-token header"
+if grep -qF "Got the following configuration:" <<<"$out"; then
+  ok "DEBUG=true printed the client configuration"
 else
-  bad "DEBUG cURL log did not show the redacted deploy-token header"
+  bad "DEBUG=true did not print the client configuration"
 fi
 if grep -qF "$DEPLOY_TOKEN" <<<"$out"; then
   bad "deploy token leaked verbatim into client output"

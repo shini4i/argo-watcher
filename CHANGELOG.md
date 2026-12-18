@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepted and end as `app not found`. Deploy token `apps` and `app_prefixes` entries, and
   the JWT `allowed_app_prefixes` claim, are now limited to 253 characters instead of 255.
 
+### Removed
+
+- The client no longer logs an equivalent cURL command for each submission when `DEBUG` is
+  set. `DEBUG` still prints the configuration the client read.
+
 ### Fixed
 
 - An aborted deployment now reads `Aborted` in the web UI and is marked red like any other

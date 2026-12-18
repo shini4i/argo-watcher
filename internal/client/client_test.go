@@ -357,12 +357,10 @@ func TestAddTaskDeployTokenHeader(t *testing.T) {
 	}
 }
 
-// TestAddTaskDebugLogRedactsToken guards the actual leak site fixed for the
-// go/clear-text-logging alert: with debug mode on, addTask logs an equivalent
-// cURL command, and the auth credential (JWT or deploy token) must be redacted
-// there. This pins the redaction arguments at the call site so dropping them
-// (which would silently reintroduce the leak) fails the suite.
-func TestAddTaskDebugLogRedactsToken(t *testing.T) {
+// TestAddTaskDebugLogOmitsRequest guards that debug mode never writes the submitted
+// request to the log: the client runs in CI, whose job output is persisted and widely
+// readable, so neither a request dump nor the credential may appear there.
+func TestAddTaskDebugLogOmitsRequest(t *testing.T) {
 	cases := []struct {
 		name   string
 		config *Config
@@ -394,9 +392,8 @@ func TestAddTaskDebugLogRedactsToken(t *testing.T) {
 			assert.NoError(t, err)
 
 			logged := logBuf.String()
-			assert.Contains(t, logged, "Equivalent cURL command", "debug mode must log the cURL command")
 			assert.NotContains(t, logged, tc.token, "auth credential must not appear in logs")
-			assert.Contains(t, logged, "<redacted>", "auth header value must be redacted")
+			assert.Empty(t, logged, "a successful submission must log nothing, debug mode included")
 		})
 	}
 }
