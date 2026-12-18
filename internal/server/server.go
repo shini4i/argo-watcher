@@ -68,7 +68,7 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 	if err != nil {
 		return nil, err
 	}
-	go state.RunObsoleteTaskSweep(s)
+	go state.RunObsoleteTaskSweep(s, state.ObsoleteTaskCheckInterval)
 
 	argo := &argocd.Argo{}
 	argo.Init(s, api, metrics)

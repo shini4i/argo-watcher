@@ -125,15 +125,15 @@ func NewState(serverConfig *config.ServerConfig) (TaskRepository, error) {
 	return state, nil
 }
 
-// RunObsoleteTaskSweep sweeps the repository's obsolete tasks now and then every
-// ObsoleteTaskCheckInterval, for as long as the process lives. A failed pass is logged
-// and retried at the next interval. It is meant to run in its own goroutine.
-func RunObsoleteTaskSweep(repo TaskRepository) {
+// RunObsoleteTaskSweep sweeps the repository's obsolete tasks now and then every interval
+// (ObsoleteTaskCheckInterval in production), for as long as the process lives. A failed
+// pass is logged and retried at the next interval. Run it in its own goroutine.
+func RunObsoleteTaskSweep(repo TaskRepository, interval time.Duration) {
 	slog.Debug("Starting watching for obsolete tasks...")
 	for {
 		if err := repo.SweepObsoleteTasks(); err != nil {
 			slog.Error("Couldn't process obsolete tasks", "error", err)
 		}
-		time.Sleep(ObsoleteTaskCheckInterval)
+		time.Sleep(interval)
 	}
 }
