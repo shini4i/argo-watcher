@@ -1,0 +1,6 @@
+# Fake credentials in test fixtures, kept in git history.
+f90419abf5a35b0d1518af1b71060c1b369e0a3c:internal/apptoken/token_test.go:generic-api-key:162
+7c020ca1cb90f6eb5697ee0a1027456b447e958b:internal/apptoken/token_test.go:generic-api-key:162
+fcbd070d5f83e6aab7457353b0d68e308967b34f:pkg/updater/updater_test.go:private-key:460
+fcbd070d5f83e6aab7457353b0d68e308967b34f:pkg/updater/updater_test.go:private-key:477
+0c5078626dd02475cc3fe759e5152d07d026bc0f:internal/helpers/helpers_test.go:curl-auth-header:73

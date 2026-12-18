@@ -181,15 +181,6 @@ func (watcher *Watcher) addTask(ctx context.Context, task models.Task) (string, 
 	request.Header.Set("Content-Type", "application/json; charset=UTF-8")
 	watcher.auth.apply(request)
 
-	// Print the equivalent cURL command for troubleshooting. Redact the auth
-	// headers so the JWT / deploy token is never written to logs (e.g. CI job
-	// output), which are often persisted and widely readable.
-	if curlCommand, err := helpers.CurlCommandFromRequest(request, jwtHeader, deployTokenHeader); err != nil {
-		log.Printf("Couldn't get cURL command. Got the following error: %s", err)
-	} else if watcher.debugMode {
-		log.Printf("Adding task to argo-watcher. Equivalent cURL command: %s\n", curlCommand)
-	}
-
 	response, err := watcher.client.Do(request)
 	if err != nil {
 		return "", err

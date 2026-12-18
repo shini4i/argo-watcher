@@ -164,7 +164,7 @@ Pin a release tag rather than `latest`.
                 ghcr.io/shini4i/argo-watcher-client:<VERSION>
     ```
 
-Set `DEBUG=1` while wiring this up: the client then logs the equivalent cURL commands, with credentials redacted.
+Set `DEBUG=1` while wiring this up: the client then prints the configuration it read.
 
 ## Next steps
 

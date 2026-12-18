@@ -77,7 +77,7 @@ phase() {
   phase smoke-deploy.sh
 }
 
-@test "client-knobs: TASK_REFRESH override deploys, DEBUG log redacts the token" {
+@test "client-knobs: TASK_REFRESH override deploys, DEBUG output never shows the token" {
   phase client-knobs.sh
 }
 

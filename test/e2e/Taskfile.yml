@@ -215,7 +215,7 @@ tasks:
       - DEPLOY_TOKEN={{.DEPLOY_TOKEN}} ./scripts/smoke-deploy.sh
 
   client-knobs:
-    desc: "Assert client env knobs: TASK_REFRESH override deploys, DEBUG cURL log redacts the token"
+    desc: "Assert client env knobs: TASK_REFRESH override deploys, DEBUG output never shows the token"
     cmds:
       - DEPLOY_TOKEN={{.DEPLOY_TOKEN}} ./scripts/client-knobs.sh
 

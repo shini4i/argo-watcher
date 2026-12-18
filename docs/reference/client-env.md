@@ -24,7 +24,7 @@ The client is a small CLI shipped as [`ghcr.io/shini4i/argo-watcher-client`](htt
 | `TASK_TIMEOUT` | Seconds the server should wait for this deployment; unset keeps the server's `DEPLOYMENT_TIMEOUT`, and anything above 86400 is clamped to it | |
 | `TASK_REFRESH` | `true`/`false` override of the server's `ARGO_REFRESH_APP` for this deployment | |
 | `EXPECTED_DEPLOY_TIME` | After this long, the client's log line changes to "taking longer than expected". Nothing else changes. | `15m` |
-| `DEBUG` | Log the equivalent cURL commands, with credentials redacted | `false` |
+| `DEBUG` | Print the configuration the client read | `false` |
 
 Set `BEARER_TOKEN` to the raw token (`eyJhbGci...`) so CI can mask it; a legacy `Bearer <token>` value is still accepted.
 
