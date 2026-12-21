@@ -34,7 +34,7 @@ func imageName(reference string) string {
 
 // normalizeImages returns a sorted copy, leaving the original untouched.
 func normalizeImages(images []string) []string {
-	copied := append([]string(nil), images...)
+	copied := slices.Clone(images)
 	slices.Sort(copied)
 	return copied
 }

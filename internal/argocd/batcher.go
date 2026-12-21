@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -51,11 +52,14 @@ type Batcher struct {
 	drainCh chan struct{}
 }
 
-// NewBatcher creates a Batcher. maxBatchSize bounds how many apps are committed in
-// a single flush; the pending queue keeps accumulating across flushes until
-// drained, so this caps one flush's commit count, not total in-flight work.
+// NewBatcher creates a Batcher. maxBatchSize caps one flush's commit count, not total
+// in-flight work: the pending queue keeps accumulating across flushes until drained.
+// A maxBatchSize of 0 is treated as 1, since an empty flush never drains the queue.
 // metrics may be nil.
 func NewBatcher(locker lock.Locker, repoCachePath string, maxBatchSize uint, metrics prometheus.MetricsInterface) *Batcher {
+	if maxBatchSize == 0 {
+		maxBatchSize = 1
+	}
 	b := &Batcher{
 		locker:        locker,
 		repoCachePath: repoCachePath,
@@ -119,7 +123,7 @@ func (b *Batcher) flushLoop(key string) {
 		batch := queue[:n]
 		// Reassign the remainder to a fresh slice so future appends by Submit do
 		// not touch the backing array the current batch still references.
-		b.pending[key] = append([]*batchWriteRequest(nil), queue[n:]...)
+		b.pending[key] = slices.Clone(queue[n:])
 		b.mu.Unlock()
 
 		b.flushFn(batch)

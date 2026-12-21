@@ -139,26 +139,23 @@ type ApplicationSource struct {
 
 // IsManagedByWatcher reports whether the app carries the "argo-watcher/managed=true" annotation.
 func (app *Application) IsManagedByWatcher() bool {
-	if app.Metadata.Annotations == nil {
-		return false
-	}
-	return app.Metadata.Annotations[managedAnnotation] == "true"
+	return app.annotationIsTrue(managedAnnotation)
 }
 
 // IsFireAndForgetModeActive reports whether the app carries "argo-watcher/fire-and-forget=true".
 func (app *Application) IsFireAndForgetModeActive() bool {
-	if app.Metadata.Annotations == nil {
-		return false
-	}
-	return app.Metadata.Annotations[fireAndForgetAnnotation] == "true"
+	return app.annotationIsTrue(fireAndForgetAnnotation)
 }
 
 // IsImageValidationSkipped reports whether the app carries the skip-image-validation annotation.
 func (app *Application) IsImageValidationSkipped() bool {
-	if app.Metadata.Annotations == nil {
-		return false
-	}
-	return app.Metadata.Annotations[skipImageValidationAnnotation] == "true"
+	return app.annotationIsTrue(skipImageValidationAnnotation)
+}
+
+// annotationIsTrue reports whether the annotation key is set to exactly "true". A nil
+// annotations map reads as unset.
+func (app *Application) annotationIsTrue(key string) bool {
+	return app.Metadata.Annotations[key] == "true"
 }
 
 type Userinfo struct {

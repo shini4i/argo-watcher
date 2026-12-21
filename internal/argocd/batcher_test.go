@@ -146,6 +146,45 @@ func TestBatcher_SizeCapBoundsFlush(t *testing.T) {
 	}
 }
 
+func TestBatcher_ZeroSizeCapStillFlushes(t *testing.T) {
+	b := NewBatcher(nil, "", 0, nil)
+	key := batchKey(&models.GitopsRepo{RepoUrl: "repo", BranchName: "main"})
+
+	started := make(chan int, 3)
+	release := make(chan struct{})
+	b.flushFn = gatedFlush(started, release, nil)
+
+	done := make(chan error, 3)
+	go func() { done <- b.Submit(newBatchReq("repo", "main")) }()
+	nextFlushSize := func() int {
+		select {
+		case size := <-started:
+			return size
+		case <-time.After(2 * time.Second):
+			t.Fatal("a zero cap must not leave requests unflushed")
+			return 0
+		}
+	}
+	require.Equal(t, 1, nextFlushSize(), "a zero cap must flush one request at a time")
+
+	// Queue two more behind the held flush, so a cap above 1 would coalesce them.
+	go func() { done <- b.Submit(newBatchReq("repo", "main")) }()
+	go func() { done <- b.Submit(newBatchReq("repo", "main")) }()
+	waitForPendingLen(t, b, key, 2)
+
+	close(release)
+	assert.Equal(t, 1, nextFlushSize(), "a zero cap must flush one request at a time")
+	assert.Equal(t, 1, nextFlushSize(), "a zero cap must flush one request at a time")
+	for i := 0; i < 3; i++ {
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-time.After(2 * time.Second):
+			t.Fatal("a zero cap must deliver every request's outcome")
+		}
+	}
+}
+
 func TestBatcher_FanOutDeliversPerRequestOutcome(t *testing.T) {
 	b := NewBatcher(nil, "", 20, nil)
 	key := batchKey(&models.GitopsRepo{RepoUrl: "repo", BranchName: "main"})
