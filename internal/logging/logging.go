@@ -21,7 +21,7 @@ func Init(level string) {
 		slog.Warn("couldn't parse log level, using default", "error", err)
 	} else {
 		levelVar.Set(lvl)
-		slog.Debug("configured log level", "level", lvl)
+		slog.Debug("configured log level", "log_level", lvl)
 	}
 }
 

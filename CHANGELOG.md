@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The server logs its configured log level once at startup instead of twice. The entry now
+  carries the level as `log_level`, so the JSON object no longer holds two `level` keys.
+
 ## [1.9.0] - 2026-12-21
 
 ### Changed

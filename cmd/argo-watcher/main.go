@@ -19,8 +19,7 @@ import (
 // @BasePath /
 func main() {
 	// Configure structured logging up front so both the --migrate and server
-	// paths emit consistent JSON, including early startup failures. NewServer
-	// re-applies this once the full config is loaded.
+	// paths emit consistent JSON, including early startup failures.
 	logging.Init(os.Getenv("LOG_LEVEL"))
 
 	migrateFlag := flag.Bool("migrate", false, "Run database migrations and exit.")

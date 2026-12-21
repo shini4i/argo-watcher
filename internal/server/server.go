@@ -16,7 +16,6 @@ import (
 	"github.com/shini4i/argo-watcher/internal/argocd"
 	"github.com/shini4i/argo-watcher/internal/config"
 	"github.com/shini4i/argo-watcher/internal/lock"
-	"github.com/shini4i/argo-watcher/internal/logging"
 	prom "github.com/shini4i/argo-watcher/internal/prometheus"
 	"github.com/shini4i/argo-watcher/internal/state"
 	"github.com/shini4i/argo-watcher/internal/updater"
@@ -56,7 +55,6 @@ type Server struct {
 
 // NewServer creates a new server instance with the given configuration and prometheus registerer.
 func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*Server, error) {
-	logging.Init(serverConfig.LogLevel)
 	metrics := prom.NewMetrics(reg)
 
 	api := argocd.NewArgoApi()

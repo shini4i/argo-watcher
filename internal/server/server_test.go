@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -38,6 +40,31 @@ func TestNewServer_Success(t *testing.T) {
 	// dropped wiring line would be caught before the lab.
 	assert.Equal(t, readinessDrainDelay, s.drainDelay)
 	assert.Nil(t, s.closeLockPool, "in-memory state opens no advisory-lock pool")
+}
+
+// NewServer must leave the global logger alone: main configures it once, and
+// re-initialising it here logs the configured level twice at startup.
+func TestNewServer_KeepsCallersLogger(t *testing.T) {
+	argoURL, err := url.Parse("https://argo.example.com")
+	require.NoError(t, err)
+	cfg := &config.ServerConfig{
+		ArgoUrl:   config.URL{URL: *argoURL},
+		ArgoToken: "test-token",
+		StateType: "in-memory",
+		LogLevel:  "debug",
+	}
+
+	origLogger := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(origLogger) })
+	var buf bytes.Buffer
+	sentinel := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	slog.SetDefault(sentinel)
+
+	_, err = NewServer(cfg, prometheus.NewRegistry())
+
+	require.NoError(t, err)
+	assert.Same(t, sentinel, slog.Default())
+	assert.NotContains(t, buf.String(), "configured log level")
 }
 
 // A Postgres-backed server must build its locker on a pool of its own. Sharing the
