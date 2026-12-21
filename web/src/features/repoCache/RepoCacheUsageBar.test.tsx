@@ -1,13 +1,19 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RepoCacheUsageBar, formatBytes } from './RepoCacheUsageBar';
-import { getRepoCacheUsage } from './repoCacheService';
+import { getRepoCacheUsage, type RepoCacheUsage } from './repoCacheService';
 
 vi.mock('./repoCacheService', () => ({
   getRepoCacheUsage: vi.fn(),
 }));
 
 const GiB = 1024 ** 3;
+
+/** Settles a usage read the test holds open. */
+interface Settle {
+  resolve: (usage: RepoCacheUsage) => void;
+  reject: (error: Error) => void;
+}
 
 describe('formatBytes', () => {
   it.each([
@@ -92,6 +98,26 @@ describe('RepoCacheUsageBar', () => {
 
     expect(await screen.findByText('Volume usage is unavailable.')).toBeInTheDocument();
     expect(screen.queryByRole('progressbar', { name: 'Repository cache volume usage' })).toBeNull();
+  });
+
+  it.each([
+    ['answers', (settle: Settle) => settle.resolve({ total_bytes: GiB, used_bytes: 0, available_bytes: GiB, repos: 9 })],
+    ['fails', (settle: Settle) => settle.reject(new Error('internal error'))],
+  ])('ignores an earlier read that %s after a newer one', async (_name, finishEarlier) => {
+    let earlier: Settle = { resolve: () => undefined, reject: () => undefined };
+    vi.mocked(getRepoCacheUsage)
+      .mockReturnValueOnce(new Promise((resolve, reject) => { earlier = { resolve, reject }; }))
+      .mockResolvedValueOnce({ total_bytes: GiB, used_bytes: 0, available_bytes: GiB, repos: 2 });
+
+    const { rerender } = render(<RepoCacheUsageBar refreshKey={0} />);
+    rerender(<RepoCacheUsageBar refreshKey={1} />);
+    await screen.findByText(/2 cached repositories/);
+
+    finishEarlier(earlier);
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(screen.getByText(/2 cached repositories/)).toBeInTheDocument();
+    expect(screen.queryByText('Volume usage is unavailable.')).toBeNull();
   });
 
   it('reads the usage again when the refresh key changes', async () => {

@@ -70,3 +70,20 @@ describe('getRepoCacheUsage', () => {
     await expect(getRepoCacheUsage()).rejects.toThrow();
   });
 });
+
+describe('getRepoCacheUsage without a body', () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    vi.stubGlobal('fetch', mockFetch);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects instead of returning nothing', async () => {
+    mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(getRepoCacheUsage()).rejects.toThrow('The server returned no repository cache usage.');
+  });
+});
