@@ -5,7 +5,7 @@ import { TextLink } from '../../../../shared/components/links';
 import type { Image, Task, TaskStatus } from '../../../../data/types';
 import { tokens } from '../../../../theme/tokens';
 import { describeProject } from '../../components/AppCell';
-import { formatRelativeTime } from '../../../../shared/utils/time';
+import { RelativeTime } from '../../../../shared/components/RelativeTime';
 import { CopyChip } from './CopyChip';
 
 /** Cap on rendered image rows, so a task with hundreds does not stall the page. */
@@ -96,7 +96,7 @@ export const TaskDeploymentCard = ({ task, previousDeploy }: DeploymentCardProps
       <Field label="Previous deploy">
         {previousDeploy ? (
           <TextLink to="/task/$id" params={{ id: previousDeploy.id }} underline="hover" color="secondary">
-            {previousDeploy.id.slice(0, 8)} · {formatRelativeTime(previousDeploy.created)}
+            {previousDeploy.id.slice(0, 8)} · <RelativeTime value={previousDeploy.created} />
           </TextLink>
         ) : (
           'None found'

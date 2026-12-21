@@ -1,6 +1,6 @@
 import { Typography } from '@mui/material';
 import { useTimezone } from '../../../shared/providers/TimezoneProvider';
-import { formatRelativeTime } from '../../../shared/utils/time';
+import { RelativeTime } from '../../../shared/components/RelativeTime';
 import { tokens } from '../../../theme/tokens';
 import { EmptyCell } from './EmptyCell';
 
@@ -22,8 +22,8 @@ const FULL_FORMAT: Intl.DateTimeFormatOptions = {
 };
 
 /**
- * The Created column passes `mode="date"`; the Updated column passes
- * `mode="relative"`.
+ * `mode="date"` shows the full date (the Created column); `mode="relative"`
+ * shows a live "<duration> ago" (the Updated column). A missing `ts` shows "—".
  */
 export const TimeCell = ({ ts, mode }: TimeCellProps) => {
   const { formatDate } = useTimezone();
@@ -37,7 +37,7 @@ export const TimeCell = ({ ts, mode }: TimeCellProps) => {
         variant="body2"
         sx={{ fontSize: 13, color: 'text.secondary', fontFamily: tokens.fontMono, fontVariantNumeric: 'tabular-nums' }}
       >
-        {formatRelativeTime(ts)}
+        <RelativeTime value={ts} />
       </Typography>
     );
   }

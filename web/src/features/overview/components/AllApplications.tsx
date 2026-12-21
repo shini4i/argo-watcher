@@ -5,7 +5,8 @@ import SearchIcon from '@mui/icons-material/Search';
 import { BlockLink } from '../../../shared/components/links';
 import { StatusLamp } from '../../../shared/components/StatusLamp';
 import { tokens } from '../../../theme/tokens';
-import { formatDurationCompact, formatRelativeTime } from '../../../shared/utils/time';
+import { RelativeTime } from '../../../shared/components/RelativeTime';
+import { formatDurationCompact } from '../../../shared/utils/time';
 import { describeTaskStatus, isRunningStatus } from '../../tasks/utils/statusPresentation';
 import { deriveAppState } from '../deriveOverview';
 import { historySearch } from '../historySearch';
@@ -71,7 +72,7 @@ const Row = ({ summary, range }: { summary: AppSummary; range: TimeRange }) => {
         {summary.total} {summary.total === 1 ? 'run' : 'runs'} · {summary.failed} failed
       </Typography>
       <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
-        {descriptor.displayLabel} {formatRelativeTime(summary.last_created)}
+        {descriptor.displayLabel} <RelativeTime value={summary.last_created} />
       </Typography>
       <Typography
         noWrap
