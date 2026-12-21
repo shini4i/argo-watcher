@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"slices"
 	"strings"
 	"time"
 
@@ -332,7 +333,7 @@ func rolloutStateAlreadyObserved(err error) bool {
 // deadline caps the elapsed time so that slow API responses cannot stretch the loop past the
 // intended timeout (see WaitRollout).
 func (monitor *DeploymentMonitor) configureRetryOptions(task models.Task) ([]retry.Option, time.Duration) {
-	retryOptions := append([]retry.Option{}, monitor.retryOptions...)
+	retryOptions := slices.Clone(monitor.retryOptions)
 
 	delay := monitor.resolvedDelay()
 
