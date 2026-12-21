@@ -112,7 +112,7 @@ On `SIGTERM` the server fails `/readyz` immediately, then keeps serving normally
 
 ### Repository cache
 
-`GET /api/v1/repo-cache` reports how full the cache volume is on the replica that serves the request: `{"total_bytes", "used_bytes", "available_bytes", "repos"}`. The byte counts are those of the filesystem holding `REPO_CACHE_PATH`. `available_bytes` leaves out the blocks reserved for root, which argo-watcher cannot write. `repos` counts the cached clones. It follows the same registration and privilege rules as the purge below. The Web UI shows it as a usage bar above **Purge**.
+`GET /api/v1/repo-cache` reports how full the cache volume is on the replica that serves the request: `{"total_bytes", "used_bytes", "available_bytes", "repos"}`. The byte counts are those of the filesystem holding `REPO_CACHE_PATH`, or of its nearest existing parent before the first clone creates it. `available_bytes` leaves out the blocks reserved for root, which argo-watcher cannot write. `repos` counts the cached clones. It follows the same registration and privilege rules as the purge below. The Web UI shows it as a usage bar above **Purge**.
 
 `DELETE /api/v1/repo-cache` deletes every cached GitOps clone under `REPO_CACHE_PATH`. Like the deploy lock, it is **registered only when OIDC is enabled** and needs a session in one of the `OIDC_PRIVILEGED_GROUPS`. The Web UI offers it as **Purge** in the drawer that opens from the logo.
 

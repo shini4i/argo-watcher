@@ -68,10 +68,16 @@ test.describe('privileged control gating', () => {
     });
     expect(locked.status(), 'a privileged user may set the lock').toBe(200);
 
+    await expect(page.getByRole('progressbar', { name: 'Repository cache volume usage' })).toBeVisible();
+
     // The purge needs no in-progress deployment; the seeded task is already deployed.
     await page.getByRole('button', { name: 'Purge', exact: true }).click();
+    const usageReread = page.waitForResponse(
+      response => response.url().endsWith('/api/v1/repo-cache') && response.request().method() === 'GET',
+    );
     await page.getByRole('button', { name: 'Purge cache' }).click();
     await expect(page.getByText(/Repository cache purged: \d+ cached repositories removed\./)).toBeVisible();
+    expect((await usageReread).status(), 'the usage is read again after the purge').toBe(200);
   });
 
   test('a regular user gets no privileged control, and the server agrees', async ({ page, request }) => {
@@ -104,6 +110,11 @@ test.describe('privileged control gating', () => {
       headers: { 'Oidc-Authorization': `Bearer ${token}` },
     });
     expect(purge.status(), 'a regular user must not be able to purge the cache').toBe(401);
+
+    const usage = await request.get('/api/v1/repo-cache', {
+      headers: { 'Oidc-Authorization': `Bearer ${token}` },
+    });
+    expect(usage.status(), 'a regular user must not be able to read the cache usage').toBe(401);
   });
 
   // The lock is server-global and the servers outlive each test, so a failure

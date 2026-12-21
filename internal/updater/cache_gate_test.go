@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/shini4i/argo-watcher/internal/lock"
+	"github.com/shini4i/argo-watcher/internal/models"
 )
 
 func noActiveTasks() (bool, error) { return false, nil }
@@ -203,29 +203,31 @@ func TestRepoCacheGate_UsageCountsOnlyCacheDirectories(t *testing.T) {
 	assert.LessOrEqual(t, usage.AvailableBytes, usage.TotalBytes)
 }
 
-func TestRepoCacheGate_UsageReportsAMissingRoot(t *testing.T) {
-	_, err := NewRepoCacheGate(filepath.Join(t.TempDir(), "missing")).Usage()
+func TestRepoCacheGate_UsageReadsTheVolumeOfACacheNotCreatedYet(t *testing.T) {
+	usage, err := NewRepoCacheGate(filepath.Join(t.TempDir(), "missing", "repos")).Usage()
 
-	require.ErrorContains(t, err, "failed to read the repository cache volume")
+	require.NoError(t, err)
+	assert.Zero(t, usage.Repos)
+	assert.Positive(t, usage.TotalBytes, "the volume that will hold the cache is still reported")
 }
 
 func TestVolumeUsage(t *testing.T) {
 	t.Run("counts blocks in fragment-size units", func(t *testing.T) {
-		usage, err := volumeUsage(syscall.Statfs_t{Bsize: 4096, Frsize: 1024, Blocks: 100, Bfree: 40, Bavail: 30})
+		usage, err := volumeUsage(volumeStat{fragmentSize: 1024, blockSize: 4096, blocks: 100, free: 40, available: 30})
 
 		require.NoError(t, err)
-		assert.Equal(t, RepoCacheUsage{TotalBytes: 102400, UsedBytes: 61440, AvailableBytes: 30720}, usage)
+		assert.Equal(t, models.RepoCacheUsage{TotalBytes: 102400, UsedBytes: 61440, AvailableBytes: 30720}, usage)
 	})
 
 	t.Run("falls back to the block size when the fragment size is unset", func(t *testing.T) {
-		usage, err := volumeUsage(syscall.Statfs_t{Bsize: 4096, Blocks: 10, Bfree: 10, Bavail: 10})
+		usage, err := volumeUsage(volumeStat{blockSize: 4096, blocks: 10, free: 10, available: 10})
 
 		require.NoError(t, err)
 		assert.Equal(t, uint64(40960), usage.TotalBytes)
 	})
 
 	t.Run("rejects a volume without a positive block size", func(t *testing.T) {
-		_, err := volumeUsage(syscall.Statfs_t{Bsize: -1, Blocks: 10})
+		_, err := volumeUsage(volumeStat{blockSize: -1, blocks: 10})
 
 		require.ErrorContains(t, err, "invalid block size")
 	})

@@ -252,7 +252,7 @@ func TestGetRepoCacheUsage(t *testing.T) {
 		w := usageRequest(fixture.env, nil)
 
 		require.Equal(t, http.StatusOK, w.Code)
-		var usage updater.RepoCacheUsage
+		var usage models.RepoCacheUsage
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &usage))
 		assert.Equal(t, 1, usage.Repos)
 		assert.Positive(t, usage.TotalBytes)
@@ -261,7 +261,9 @@ func TestGetRepoCacheUsage(t *testing.T) {
 
 	t.Run("hides the cause of a failure", func(t *testing.T) {
 		fixture := privilegedRepoCacheFixture(t)
-		fixture.env.repoCache = updater.NewRepoCacheGate(filepath.Join(fixture.root, "missing"))
+		notADirectory := filepath.Join(fixture.root, "file")
+		require.NoError(t, os.WriteFile(notADirectory, []byte("x"), 0o600))
+		fixture.env.repoCache = updater.NewRepoCacheGate(notADirectory)
 
 		w := usageRequest(fixture.env, nil)
 

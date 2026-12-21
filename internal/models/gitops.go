@@ -116,3 +116,12 @@ func extractGitOverrides(annotations map[string]string, app *Application, isSour
 
 	return gr, nil
 }
+
+// RepoCacheUsage describes the filesystem holding the repository cache on one replica
+// and how many cached clones it holds. AvailableBytes excludes blocks reserved for root.
+type RepoCacheUsage struct {
+	TotalBytes     uint64 `json:"total_bytes"`
+	UsedBytes      uint64 `json:"used_bytes"`
+	AvailableBytes uint64 `json:"available_bytes"`
+	Repos          int    `json:"repos"`
+}

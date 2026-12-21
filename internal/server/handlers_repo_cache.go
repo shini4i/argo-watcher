@@ -64,7 +64,7 @@ func (env *Env) purgeRepoCache(w http.ResponseWriter, r *http.Request) {
 // @Description Only available when OIDC auth is enabled; requires a privileged session.
 // @Tags frontend
 // @Produce json
-// @Success 200 {object} updater.RepoCacheUsage
+// @Success 200 {object} models.RepoCacheUsage
 // @Failure 401 {object} models.TaskStatus
 // @Failure 500 {object} models.TaskStatus
 // @Router /api/v1/repo-cache [get]

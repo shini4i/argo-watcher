@@ -8,9 +8,9 @@ import (
 	"regexp"
 	"sync"
 	"sync/atomic"
-	"syscall"
 
 	"github.com/shini4i/argo-watcher/internal/lock"
+	"github.com/shini4i/argo-watcher/internal/models"
 )
 
 // ErrActiveTasks is returned by Purge while a deployment with a valid credential runs.
@@ -82,60 +82,70 @@ func (g *RepoCacheGate) Purge(hasActiveTasks func() (bool, error)) (int, error) 
 	return removed, errors.Join(errs...)
 }
 
-// RepoCacheUsage describes the volume holding the cache and how many clones it holds.
-// The byte counts cover the whole filesystem under the root, which on a dedicated
-// volume is the cache itself.
-type RepoCacheUsage struct {
-	TotalBytes     uint64 `json:"total_bytes"`
-	UsedBytes      uint64 `json:"used_bytes"`
-	AvailableBytes uint64 `json:"available_bytes"`
-	Repos          int    `json:"repos"`
+// volumeStat holds the statfs fields Usage needs. A fragmentSize of 0 means the platform
+// counts blocks in blockSize units.
+type volumeStat struct {
+	fragmentSize int64
+	blockSize    int64
+	blocks       uint64
+	free         uint64
+	available    uint64
 }
 
 // Usage reports the size of the filesystem holding the cache and the number of cached
-// clones. AvailableBytes is what an unprivileged process can still write, so it leaves
-// out the blocks the filesystem reserves for root. It reads one statfs and the top-level
-// directory names only, so it costs the same whatever the clones hold.
-func (g *RepoCacheGate) Usage() (RepoCacheUsage, error) {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(g.root, &stat); err != nil {
-		return RepoCacheUsage{}, fmt.Errorf("failed to read the repository cache volume: %w", err)
+// clones. AvailableBytes leaves out the blocks the filesystem reserves for root. A root
+// not created yet holds no clones; its nearest existing parent gives the volume.
+// It reads one statfs and the top-level directory names, whatever the clones hold.
+func (g *RepoCacheGate) Usage() (models.RepoCacheUsage, error) {
+	stat, err := statNearestVolume(g.root)
+	if err != nil {
+		return models.RepoCacheUsage{}, fmt.Errorf("failed to read the repository cache volume: %w", err)
+	}
+	usage, err := volumeUsage(stat)
+	if err != nil {
+		return models.RepoCacheUsage{}, err
 	}
 
 	entries, err := os.ReadDir(g.root)
-	if err != nil {
-		return RepoCacheUsage{}, fmt.Errorf("failed to list the repository cache: %w", err)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return models.RepoCacheUsage{}, fmt.Errorf("failed to list the repository cache: %w", err)
 	}
-	repos := 0
 	for _, entry := range entries {
 		if entry.IsDir() && cacheDirName.MatchString(entry.Name()) {
-			repos++
+			usage.Repos++
 		}
 	}
-
-	usage, err := volumeUsage(stat)
-	if err != nil {
-		return RepoCacheUsage{}, err
-	}
-	usage.Repos = repos
 	return usage, nil
+}
+
+// statNearestVolume reads the filesystem holding path, or its nearest existing parent
+// when path does not exist yet.
+func statNearestVolume(path string) (volumeStat, error) {
+	for {
+		stat, err := statVolume(path)
+		parent := filepath.Dir(path)
+		if !errors.Is(err, os.ErrNotExist) || parent == path {
+			return stat, err
+		}
+		path = parent
+	}
 }
 
 // volumeUsage converts a statfs result to bytes. The block counts are in fragment-size
 // units (statfs(2)); a filesystem that leaves the fragment size unset uses the block size.
-func volumeUsage(stat syscall.Statfs_t) (RepoCacheUsage, error) {
-	size := stat.Frsize
+func volumeUsage(stat volumeStat) (models.RepoCacheUsage, error) {
+	size := stat.fragmentSize
 	if size == 0 {
-		size = stat.Bsize
+		size = stat.blockSize
 	}
 	if size <= 0 {
-		return RepoCacheUsage{}, fmt.Errorf("the repository cache volume reports an invalid block size: %d", size)
+		return models.RepoCacheUsage{}, fmt.Errorf("the repository cache volume reports an invalid block size: %d", size)
 	}
-	blockSize := uint64(size)
-	return RepoCacheUsage{
-		TotalBytes:     stat.Blocks * blockSize,
-		UsedBytes:      (stat.Blocks - stat.Bfree) * blockSize,
-		AvailableBytes: stat.Bavail * blockSize,
+	unit := uint64(size)
+	return models.RepoCacheUsage{
+		TotalBytes:     stat.blocks * unit,
+		UsedBytes:      (stat.blocks - stat.free) * unit,
+		AvailableBytes: stat.available * unit,
 	}, nil
 }
 
