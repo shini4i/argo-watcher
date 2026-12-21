@@ -23,6 +23,21 @@ describe('useNowTicker', () => {
     expect(result.current).toBe(start + 1000);
   });
 
+  it('advances at a custom interval', () => {
+    const { result } = renderHook(() => useNowTicker(true, 10_000));
+    const start = result.current;
+
+    act(() => {
+      vi.advanceTimersByTime(9_999);
+    });
+    expect(result.current).toBe(start);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current).toBe(start + 10_000);
+  });
+
   it('keeps the last value while disabled', () => {
     const { result } = renderHook(() => useNowTicker(false));
     const start = result.current;

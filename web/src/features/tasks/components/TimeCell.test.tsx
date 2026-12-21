@@ -61,9 +61,9 @@ describe('TimeCell', () => {
     expect(screen.getByText(`relative-${ts}-at-${before}`)).toBeInTheDocument();
 
     act(() => {
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(10_000);
     });
 
-    expect(screen.getByText(`relative-${ts}-at-${before + 1000}`)).toBeInTheDocument();
+    expect(screen.getByText(`relative-${ts}-at-${before + 10_000}`)).toBeInTheDocument();
   });
 });

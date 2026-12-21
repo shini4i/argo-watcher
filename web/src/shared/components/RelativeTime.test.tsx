@@ -28,4 +28,20 @@ describe('RelativeTime', () => {
 
     expect(screen.getByText('5 minutes ago')).toBeInTheDocument();
   });
+
+  it('refreshes every ten seconds, not every second', () => {
+    const ts = Math.floor(new Date('2026-04-27T11:55:05Z').getTime() / 1000);
+    render(<RelativeTime value={ts} />);
+    expect(screen.getByText('4 minutes ago')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(screen.getByText('4 minutes ago')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(screen.getByText('5 minutes ago')).toBeInTheDocument();
+  });
 });
