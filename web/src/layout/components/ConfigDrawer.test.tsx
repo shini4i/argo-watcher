@@ -14,7 +14,7 @@ import { ConfigDrawer } from './ConfigDrawer';
 import { deployLockService } from '../../features/deployLock/deployLockService';
 import { DeployLockProvider } from '../../features/deployLock/DeployLockProvider';
 import { TimezoneProvider } from '../../shared/providers/TimezoneProvider';
-import { purgeRepoCache } from '../../features/repoCache/repoCacheService';
+import { getRepoCacheUsage, purgeRepoCache } from '../../features/repoCache/repoCacheService';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 
@@ -34,6 +34,8 @@ vi.mock('../../features/deployLock/deployLockService', () => ({
 
 vi.mock('../../features/repoCache/repoCacheService', () => ({
   purgeRepoCache: vi.fn(),
+  // Never settles unless a test resolves it, so drawers outside the cache tests stay quiet.
+  getRepoCacheUsage: vi.fn(() => new Promise(() => undefined)),
 }));
 
 vi.mock('../../shared/hooks/useOidcEnabled', () => ({
@@ -313,6 +315,38 @@ describe('ConfigDrawer repository cache section', () => {
     oidcEnabledMock.mockReturnValue(true);
     appTokensAvailableMock.mockReturnValue(false);
     permissionsMock.mockReturnValue(privileged);
+    vi.mocked(getRepoCacheUsage).mockResolvedValue({
+      total_bytes: 1024 ** 3,
+      used_bytes: 0,
+      available_bytes: 1024 ** 3,
+      repos: 1,
+    });
+  });
+
+  it('shows the volume usage and reads it again after a purge', async () => {
+    vi.mocked(purgeRepoCache).mockResolvedValue(1);
+    const user = userEvent.setup();
+    await renderDrawer();
+
+    expect(await screen.findByRole('progressbar', { name: 'Repository cache volume usage' })).toBeInTheDocument();
+    expect(getRepoCacheUsage).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Purge' }));
+    await user.click(screen.getByRole('button', { name: 'Purge cache' }));
+
+    await waitFor(() => expect(getRepoCacheUsage).toHaveBeenCalledTimes(2));
+  });
+
+  it('reads the usage again after a refused purge', async () => {
+    vi.mocked(purgeRepoCache).mockRejectedValue(new Error('purge refused: deployments are in progress'));
+    const user = userEvent.setup();
+    await renderDrawer();
+
+    await screen.findByRole('progressbar', { name: 'Repository cache volume usage' });
+    await user.click(screen.getByRole('button', { name: 'Purge' }));
+    await user.click(screen.getByRole('button', { name: 'Purge cache' }));
+
+    await waitFor(() => expect(getRepoCacheUsage).toHaveBeenCalledTimes(2));
   });
 
   it('purges the cache after the user confirms', async () => {
@@ -404,5 +438,6 @@ describe('ConfigDrawer repository cache section', () => {
     expect(await screen.findByText('Workspace controls')).toBeInTheDocument();
     expect(screen.queryByText('Repository cache')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Purge' })).not.toBeInTheDocument();
+    expect(getRepoCacheUsage).not.toHaveBeenCalled();
   });
 });

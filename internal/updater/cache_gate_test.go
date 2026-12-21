@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -183,4 +184,58 @@ func TestRepoCacheGate_GuardedLockerReturnsTheCallbackError(t *testing.T) {
 	err := locker.WithLock("repo", func() error { return callbackErr })
 
 	assert.ErrorIs(t, err, callbackErr)
+}
+
+func TestRepoCacheGate_UsageCountsOnlyCacheDirectories(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"1a2b3c4d5e6f7081", "ff"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, name, ".git"), 0o700))
+	}
+	require.NoError(t, os.Mkdir(filepath.Join(root, "lost+found"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "abc"), []byte("x"), 0o600))
+
+	usage, err := NewRepoCacheGate(root).Usage()
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, usage.Repos)
+	assert.Positive(t, usage.TotalBytes)
+	assert.LessOrEqual(t, usage.UsedBytes, usage.TotalBytes)
+	assert.LessOrEqual(t, usage.AvailableBytes, usage.TotalBytes)
+}
+
+func TestRepoCacheGate_UsageReportsAMissingRoot(t *testing.T) {
+	_, err := NewRepoCacheGate(filepath.Join(t.TempDir(), "missing")).Usage()
+
+	require.ErrorContains(t, err, "failed to read the repository cache volume")
+}
+
+func TestVolumeUsage(t *testing.T) {
+	t.Run("counts blocks in fragment-size units", func(t *testing.T) {
+		usage, err := volumeUsage(syscall.Statfs_t{Bsize: 4096, Frsize: 1024, Blocks: 100, Bfree: 40, Bavail: 30})
+
+		require.NoError(t, err)
+		assert.Equal(t, RepoCacheUsage{TotalBytes: 102400, UsedBytes: 61440, AvailableBytes: 30720}, usage)
+	})
+
+	t.Run("falls back to the block size when the fragment size is unset", func(t *testing.T) {
+		usage, err := volumeUsage(syscall.Statfs_t{Bsize: 4096, Blocks: 10, Bfree: 10, Bavail: 10})
+
+		require.NoError(t, err)
+		assert.Equal(t, uint64(40960), usage.TotalBytes)
+	})
+
+	t.Run("rejects a volume without a positive block size", func(t *testing.T) {
+		_, err := volumeUsage(syscall.Statfs_t{Bsize: -1, Blocks: 10})
+
+		require.ErrorContains(t, err, "invalid block size")
+	})
+}
+
+func TestRepoCacheGate_UsageReportsARootThatIsNotADirectory(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(root, []byte("x"), 0o600))
+
+	_, err := NewRepoCacheGate(root).Usage()
+
+	require.ErrorContains(t, err, "failed to list the repository cache")
 }

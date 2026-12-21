@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sync"
 	"sync/atomic"
+	"syscall"
 
 	"github.com/shini4i/argo-watcher/internal/lock"
 )
@@ -79,6 +80,63 @@ func (g *RepoCacheGate) Purge(hasActiveTasks func() (bool, error)) (int, error) 
 	}
 
 	return removed, errors.Join(errs...)
+}
+
+// RepoCacheUsage describes the volume holding the cache and how many clones it holds.
+// The byte counts cover the whole filesystem under the root, which on a dedicated
+// volume is the cache itself.
+type RepoCacheUsage struct {
+	TotalBytes     uint64 `json:"total_bytes"`
+	UsedBytes      uint64 `json:"used_bytes"`
+	AvailableBytes uint64 `json:"available_bytes"`
+	Repos          int    `json:"repos"`
+}
+
+// Usage reports the size of the filesystem holding the cache and the number of cached
+// clones. AvailableBytes is what an unprivileged process can still write, so it leaves
+// out the blocks the filesystem reserves for root. It reads one statfs and the top-level
+// directory names only, so it costs the same whatever the clones hold.
+func (g *RepoCacheGate) Usage() (RepoCacheUsage, error) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(g.root, &stat); err != nil {
+		return RepoCacheUsage{}, fmt.Errorf("failed to read the repository cache volume: %w", err)
+	}
+
+	entries, err := os.ReadDir(g.root)
+	if err != nil {
+		return RepoCacheUsage{}, fmt.Errorf("failed to list the repository cache: %w", err)
+	}
+	repos := 0
+	for _, entry := range entries {
+		if entry.IsDir() && cacheDirName.MatchString(entry.Name()) {
+			repos++
+		}
+	}
+
+	usage, err := volumeUsage(stat)
+	if err != nil {
+		return RepoCacheUsage{}, err
+	}
+	usage.Repos = repos
+	return usage, nil
+}
+
+// volumeUsage converts a statfs result to bytes. The block counts are in fragment-size
+// units (statfs(2)); a filesystem that leaves the fragment size unset uses the block size.
+func volumeUsage(stat syscall.Statfs_t) (RepoCacheUsage, error) {
+	size := stat.Frsize
+	if size == 0 {
+		size = stat.Bsize
+	}
+	if size <= 0 {
+		return RepoCacheUsage{}, fmt.Errorf("the repository cache volume reports an invalid block size: %d", size)
+	}
+	blockSize := uint64(size)
+	return RepoCacheUsage{
+		TotalBytes:     stat.Blocks * blockSize,
+		UsedBytes:      (stat.Blocks - stat.Bfree) * blockSize,
+		AvailableBytes: stat.Bavail * blockSize,
+	}, nil
 }
 
 // Guard wraps inner so that every callback it runs also holds the cache gate shared.

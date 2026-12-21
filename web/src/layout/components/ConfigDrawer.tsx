@@ -30,6 +30,7 @@ import { useOidcEnabled } from '../../shared/hooks/useOidcEnabled';
 import { useAppTokensAvailable } from '../../shared/hooks/useAppTokensAvailable';
 import { hasPrivilegedAccess } from '../../shared/utils/permissions';
 import { purgeRepoCache } from '../../features/repoCache/repoCacheService';
+import { RepoCacheUsageBar } from '../../features/repoCache/RepoCacheUsageBar';
 import { useTimezone } from '../../shared/providers/TimezoneProvider';
 import { UserBadge } from './UserBadge';
 
@@ -46,6 +47,8 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
   const [lockUpdating, setLockUpdating] = useState(false);
   const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
   const [purging, setPurging] = useState(false);
+  // Bumped after each purge attempt so the usage bar reads the volume again.
+  const [cacheUsageKey, setCacheUsageKey] = useState(0);
   const { mode, toggleMode } = useThemeMode();
   const { timezone, setTimezone } = useTimezone();
   const browserZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'local', []);
@@ -111,6 +114,7 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
     } finally {
       setPurging(false);
       setPurgeConfirmOpen(false);
+      setCacheUsageKey(key => key + 1);
     }
   }, [notify]);
 
@@ -271,6 +275,7 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
                 }}>
                   <span id="drawer-repo-cache">Repository cache</span>
                 </Typography>
+                <RepoCacheUsageBar refreshKey={cacheUsageKey} />
                 <Stack
                   direction="row"
                   sx={{
