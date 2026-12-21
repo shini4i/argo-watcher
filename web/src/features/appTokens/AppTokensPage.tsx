@@ -20,6 +20,7 @@ import { usePermissions } from '../../auth/useSession';
 import { useNotify } from '../../shared/providers/NotificationProvider';
 import { formatDateTime, hasPrivilegedAccess } from '../../shared/utils';
 import { useAppTokensAvailable } from '../../shared/hooks/useAppTokensAvailable';
+import { useNowTicker } from '../../shared/hooks/useNowTicker';
 import { type AppToken, describeScope, isTokenActive } from './appTokensService';
 import { useAppTokens } from './useAppTokens';
 import { IssueTokenDialog } from './IssueTokenDialog';
@@ -28,11 +29,13 @@ import { SecretRevealDialog } from './SecretRevealDialog';
 /** Renders a timestamp, or an em dash where the server sent none. */
 const timestamp = (value?: number): string => (value ? formatDateTime(value) : '—');
 
+/** Revoked, Expired or Active; re-checks expiry every second while the page is open. */
 const StatusChip = ({ token }: { token: AppToken }) => {
+  const now = useNowTicker(!token.revoked_at && token.expires_at != null);
   if (token.revoked_at) {
     return <Chip label="Revoked" size="small" color="error" variant="outlined" />;
   }
-  if (!isTokenActive(token)) {
+  if (!isTokenActive(token, now)) {
     return <Chip label="Expired" size="small" color="warning" variant="outlined" />;
   }
   return <Chip label="Active" size="small" color="success" variant="outlined" />;

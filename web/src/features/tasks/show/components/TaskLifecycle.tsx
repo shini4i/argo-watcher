@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react';
 import { Box, Stack, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { tokens } from '../../../../theme/tokens';
 import { StatusLamp } from '../../../../shared/components/StatusLamp';
-import { formatDurationCompact, formatRelativeTime } from '../../../../shared/utils/time';
+import { RelativeTime } from '../../../../shared/components/RelativeTime';
+import { formatDurationCompact } from '../../../../shared/utils/time';
 
 interface TaskLifecycleProps {
   readonly createdLabel: string;
@@ -26,12 +28,19 @@ const describeTerminalStop = (
   time: string | undefined,
   timestamp: number | null | undefined,
   isRunning: boolean,
-): string => {
+): ReactNode => {
   if (isRunning || !time) {
     return 'in progress';
   }
 
-  return timestamp ? `${time} · ${formatRelativeTime(timestamp)}` : time;
+  if (!timestamp) {
+    return time;
+  }
+  return (
+    <>
+      {time} · <RelativeTime value={timestamp} />
+    </>
+  );
 };
 
 /**
@@ -68,7 +77,7 @@ export const TaskLifecycle = ({
         <Box>
           <Typography sx={{ fontSize: 13, fontWeight: 500 }}>Task created</Typography>
           <Typography sx={{ fontFamily: tokens.fontMono, fontSize: 12, color: 'text.secondary' }}>
-            {createdLabel} · {formatRelativeTime(created)}
+            {createdLabel} · <RelativeTime value={created} />
           </Typography>
         </Box>
       </Stack>

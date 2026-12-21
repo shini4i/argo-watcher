@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppTokensPage } from './AppTokensPage';
@@ -88,6 +88,25 @@ describe('AppTokensPage', () => {
 
     // A revoked token cannot be revoked again, so it carries no action.
     expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(2);
+  });
+
+  it('marks a token expired once its expiry passes while the page is open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      listMock.mockResolvedValue([token({ expires_at: Date.now() + 2_000 })]);
+
+      render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
+      expect(await screen.findByText('Active')).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(3_000);
+      });
+
+      expect(screen.getByText('Expired')).toBeInTheDocument();
+      expect(screen.queryByText('Active')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says so when nothing has been issued', async () => {

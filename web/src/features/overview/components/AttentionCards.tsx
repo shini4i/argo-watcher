@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import { Box, Skeleton, Stack, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { BlockLink } from '../../../shared/components/links';
 import { tokens } from '../../../theme/tokens';
 import { StatusLamp } from '../../../shared/components/StatusLamp';
-import { formatDurationCompact, formatRelativeTime } from '../../../shared/utils/time';
+import { RelativeTime } from '../../../shared/components/RelativeTime';
+import { formatDurationCompact } from '../../../shared/utils/time';
 import { describeTaskStatus } from '../../tasks/utils/statusPresentation';
 import { summariseFailure } from '../../tasks/utils/failureReason';
 import { deriveAppState, type AppState } from '../deriveOverview';
@@ -29,13 +31,17 @@ const STATE_TEXT: Readonly<Record<AppState, string>> = {
 };
 
 /** The last-event line names the failure when there is one; that is the point. */
-const lastEventText = (summary: AppSummary): string => {
+const lastEventText = (summary: AppSummary): ReactNode => {
   const failure = summariseFailure(summary.last_status_reason);
   if (failure) {
     return failure.headline;
   }
   const descriptor = describeTaskStatus(summary.last_status);
-  return `${descriptor.displayLabel} ${formatRelativeTime(summary.last_created)}`;
+  return (
+    <>
+      {descriptor.displayLabel} <RelativeTime value={summary.last_created} />
+    </>
+  );
 };
 
 const AttentionCard = ({ summary, range }: { summary: AppSummary; range: TimeRange }) => {

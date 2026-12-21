@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The server logs its configured log level once at startup instead of twice. The entry now
   carries the level as `log_level`, so the JSON object no longer holds two `level` keys.
+- Relative times in the web UI, such as "4 minutes ago", now keep counting while a page
+  stays open. They froze until a full reload on the task list, the overview and the task
+  page.
+- The app tokens page marks a token as expired when its expiry passes. It kept showing
+  the token as active until the page was reloaded.
 
 ## [1.9.0] - 2026-12-21
 

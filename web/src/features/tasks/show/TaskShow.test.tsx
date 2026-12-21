@@ -638,6 +638,31 @@ describe('TaskShow', () => {
     }
   });
 
+  it('keeps the relative times moving on a finished task', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      mockUseTask.mockReturnValue({
+        data: buildTask({ status: 'deployed', created: now - 240, updated: now - 180 }),
+        isLoading: false,
+        isError: false,
+        refetch: vi.fn(),
+      });
+
+      await renderWithRouter('/task/task-1');
+      expect(screen.getByText(/· 4 minutes ago/)).toBeInTheDocument();
+      expect(screen.getByText(/· 3 minutes ago/)).toBeInTheDocument();
+
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByText(/· 5 minutes ago/)).toBeInTheDocument();
+      expect(screen.getByText(/· 4 minutes ago/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('triggers rollback request when confirmed', async () => {
     const refetch = vi.fn();
     mockUseTask.mockReturnValue({
