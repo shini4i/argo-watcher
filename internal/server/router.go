@@ -105,6 +105,7 @@ func (env *Env) CreateRouter() *chi.Mux {
 			r.Post(deployLockEndpoint, env.SetDeployLock)
 			r.Delete(deployLockEndpoint, env.ReleaseDeployLock)
 			if env.repoCache != nil {
+				r.Get(repoCacheEndpoint, env.getRepoCacheUsage)
 				r.Delete(repoCacheEndpoint, env.purgeRepoCache)
 			}
 

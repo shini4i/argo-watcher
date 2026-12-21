@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -150,7 +151,8 @@ func TestPurgeRepoCache(t *testing.T) {
 
 // The purge destroys shared state, so only a privileged OIDC session may run it: an
 // authenticated user outside the privileged groups, or a CI credential, must not.
-func TestPurgeRepoCacheRequiresPrivilege(t *testing.T) {
+// The volume usage is limited to the same sessions.
+func TestRepoCacheRequiresPrivilege(t *testing.T) {
 	tests := []struct {
 		name       string
 		strategies map[string]auth.AuthStrategy
@@ -193,6 +195,15 @@ func TestPurgeRepoCacheRequiresPrivilege(t *testing.T) {
 			assert.DirExists(t, filepath.Join(fixture.root, "abc123"))
 			assert.Zero(t, fixture.counted, "a refused caller must not reach the purge")
 		})
+
+		t.Run(test.name+" reading the usage", func(t *testing.T) {
+			fixture := newRepoCacheFixture(t, test.strategies)
+
+			w := usageRequest(fixture.env, test.headers)
+
+			assert.Equal(t, test.status, w.Code)
+			assert.NotContains(t, w.Body.String(), "total_bytes", "a refused caller must not see the volume")
+		})
 	}
 }
 
@@ -215,4 +226,48 @@ func TestRepoCacheEndpointRegistration(t *testing.T) {
 	assert.True(t, routeExists(t, newRouter(t, true), http.MethodDelete, repoCachePath))
 	assert.False(t, routeExists(t, newRouter(t, false), http.MethodDelete, repoCachePath),
 		"the purge must not be registered without an auth backend")
+	assert.True(t, routeExists(t, newRouter(t, true), http.MethodGet, repoCachePath))
+	assert.False(t, routeExists(t, newRouter(t, false), http.MethodGet, repoCachePath),
+		"the usage must not be readable without an auth backend")
+}
+
+// usageRequest reads the cache usage with an OIDC session and any extra headers.
+func usageRequest(env *Env, headers map[string]string) *httptest.ResponseRecorder {
+	router := chi.NewRouter()
+	router.Get(repoCachePath, env.getRepoCacheUsage)
+	req := httptest.NewRequest(http.MethodGet, repoCachePath, nil)
+	req.Header.Set(oidcHeader, "Bearer token")
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	return w
+}
+
+func TestGetRepoCacheUsage(t *testing.T) {
+	t.Run("reports the volume and the number of cached repositories", func(t *testing.T) {
+		fixture := privilegedRepoCacheFixture(t)
+
+		w := usageRequest(fixture.env, nil)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		var usage models.RepoCacheUsage
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &usage))
+		assert.Equal(t, 1, usage.Repos)
+		assert.Positive(t, usage.TotalBytes)
+		assert.Zero(t, fixture.counted, "reading the usage must not query the task state")
+	})
+
+	t.Run("hides the cause of a failure", func(t *testing.T) {
+		fixture := privilegedRepoCacheFixture(t)
+		notADirectory := filepath.Join(fixture.root, "file")
+		require.NoError(t, os.WriteFile(notADirectory, []byte("x"), 0o600))
+		fixture.env.repoCache = updater.NewRepoCacheGate(notADirectory)
+
+		w := usageRequest(fixture.env, nil)
+
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.NotContains(t, w.Body.String(), fixture.root, "the path stays in the log")
+	})
 }

@@ -57,6 +57,35 @@ func (env *Env) purgeRepoCache(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, RepoCachePurgeResponse{Removed: removed})
 }
 
+// getRepoCacheUsage godoc
+// @Summary Read the repository cache usage
+// @Description Reports the size of the volume holding the GitOps cache and the number of
+// @Description cached clones on the replica that serves the request.
+// @Description Only available when OIDC auth is enabled; requires a privileged session.
+// @Tags frontend
+// @Produce json
+// @Success 200 {object} models.RepoCacheUsage
+// @Failure 401 {object} models.TaskStatus
+// @Failure 500 {object} models.TaskStatus
+// @Router /api/v1/repo-cache [get]
+func (env *Env) getRepoCacheUsage(w http.ResponseWriter, r *http.Request) {
+	if !env.requireOIDCAuth(w, r) {
+		return
+	}
+
+	usage, err := env.repoCache.Usage()
+	if err != nil {
+		slog.Error("failed to read the repository cache usage", "error", err)
+		writeJSON(w, http.StatusInternalServerError, models.TaskStatus{
+			Status: "failed to read the repository cache usage",
+			Error:  internalErrorMessage,
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, usage)
+}
+
 // hasDeploymentsInProgress reports whether any replica runs a deployment with a valid credential.
 // Others never touch the cache, and counting them would let anyone block a purge.
 // The window ends a day ahead: a creation time may come from a clock running ahead.

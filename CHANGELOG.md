@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The **Repository cache** section of the side panel shows how full the cache volume is,
+  with used and free space and the number of cached repositories on that replica. It
+  refreshes after each purge. The same numbers are available to privileged sessions from
+  `GET /api/v1/repo-cache`.
+
 ### Fixed
 
 - The server logs its configured log level once at startup instead of twice. The entry now
