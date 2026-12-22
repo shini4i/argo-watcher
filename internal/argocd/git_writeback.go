@@ -151,7 +151,7 @@ func buildWriteBack(app *models.Application, task *models.Task, gitopsRepo *mode
 }
 
 // commit applies the change to repo's local clone without pushing and reports
-// whether a commit was created.
+// whether it still needs a push.
 func (w *appWriteBack) commit(repo *updater.GitRepo, appName string, gitopsRepo *models.GitopsRepo, task *models.Task) (bool, error) {
 	if w.inlineTags != nil {
 		return repo.CommitAppInline(appName, gitopsRepo.Path, gitopsRepo.Filename, w.inlineTags, task)
@@ -288,8 +288,8 @@ func invalidateCacheOnFinalAttempt(repo *updater.GitRepo, attempt, maxAttempts u
 
 // backoffBeforeGitRetry waits out the jittered backoff before the next attempt,
 // unless this was the final one. It returns non-nil when the wait must not finish:
-// parentCtx cancelled, or drainCh closed. A nil drainCh never fires — the single-app
-// path has no batcher, and sees a shutdown through its supersede predicate.
+// parentCtx cancelled, or drainCh closed. A nil drainCh never fires: the single-app path has
+// no batcher, and its supersede predicate reports a shutdown only with Postgres state.
 func backoffBeforeGitRetry(parentCtx context.Context, attempt, maxAttempts uint, drainCh <-chan struct{}, logArgs ...any) error {
 	if attempt >= maxAttempts {
 		return nil

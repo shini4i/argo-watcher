@@ -505,7 +505,12 @@ func TestCommitAppLocal_NoChangeReportsNotCommitted(t *testing.T) {
 
 	committed, err = repo.CommitAppLocal("app-a", "apps", "", params, nil)
 	require.NoError(t, err)
-	assert.False(t, committed, "unchanged content must report not committed so the push is skipped")
+	assert.True(t, committed, "the matching content is not on the remote yet, so it still needs the push")
+
+	require.NoError(t, repo.Push(context.Background()))
+	committed, err = repo.CommitAppLocal("app-a", "apps", "", params, nil)
+	require.NoError(t, err)
+	assert.False(t, committed, "content already on the remote must report not committed so the push is skipped")
 }
 
 func TestCommitAppLocal_PathTraversalRejected(t *testing.T) {
@@ -933,7 +938,7 @@ func commitLocalAndPush(t *testing.T, repo *GitRepo, fullPath, msg string, conte
 	committed, err := repo.commitLocal(fullPath, msg, renderOverride(t, content))
 	require.NoError(t, err)
 	require.True(t, committed)
-	require.NoError(t, repo.push(context.Background()))
+	require.NoError(t, repo.Push(context.Background()))
 }
 
 func TestCommitLocal_SkipsWhenContentUnchanged(t *testing.T) {

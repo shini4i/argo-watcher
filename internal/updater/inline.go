@@ -71,8 +71,8 @@ func ValidatePinnedImageTag(tag string) error {
 }
 
 // CommitAppInline sets the marked fields of an existing file to the new tags and
-// commits it locally WITHOUT pushing, keeping every other byte. It reports whether a
-// commit was made, and fails on a missing file, an invalid tag, an alias with no
+// commits it locally WITHOUT pushing, keeping every other byte. It reports whether the
+// change still needs a Push, and fails on a missing file, an invalid tag, an alias with no
 // marked field, or a marked field that cannot be rewritten in place.
 func (repo *GitRepo) CommitAppInline(appName, path, fileName string, updates []InlineTagUpdate, tmplData any) (bool, error) {
 	fullPath, err := resolveInsideRoot(repo.localRepoPath, filepath.Join(path, fileName))

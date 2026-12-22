@@ -10,7 +10,7 @@ Argo Watcher reads these annotations from the Argo CD `Application` resource. Al
 | `argo-watcher/<alias>.helm.image-tag` | `app.image.tag` | Helm value path the new tag is written to, keyed by an alias from `managed-images`. **Override mode only.** |
 | `argo-watcher/write-back-filename` | `values-override.yaml` | Override mode: the override-file name (derived from the app name by default). Inline mode: the manifest file holding the marked fields; required. |
 | `argo-watcher/write-back-repo` | `git@github.com:example/gitops.git` | Write-back repository. **Multi-source applications or inline mode only**; required in inline mode. |
-| `argo-watcher/write-back-branch` | `main` | Write-back branch. **Multi-source applications or inline mode only**; required in inline mode. |
+| `argo-watcher/write-back-branch` | `main` | Write-back branch; `HEAD` is rejected. **Multi-source applications or inline mode only**; required in inline mode. |
 | `argo-watcher/write-back-path` | `sandbox/charts/demo` | Write-back path. **Multi-source applications or inline mode only**; required in inline mode (`.` for the repository root). |
 | `argo-watcher/fire-and-forget` | `"true"` | Commits the tag and marks the task `deployed` without monitoring the rollout. |
 | `argo-watcher/skip-image-validation` | `"true"` | Turns off the [fail-fast image check](../operations/troubleshooting.md#image-is-not-part-of-application), so deployments wait for the timeout instead. |

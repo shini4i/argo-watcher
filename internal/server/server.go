@@ -323,11 +323,10 @@ func (s *Server) shutdown(srv httpShutdowner) {
 	s.env.Shutdown(wsCtx)
 	cancelWS()
 
-	// Phase 3: drain any in-flight batch write-backs so queued commits are not
-	// abandoned mid-flush. Gets whatever the earlier phases left of the budget; Close
-	// also tells retry loops to stop at their next boundary, which removes the
-	// attempts-per-batch multiplier but does not bound one attempt or the number of
-	// queued batches (see Batcher.Close). No-op when batch mode is disabled.
+	// Phase 3: wait for in-flight git write-backs so a commit is not abandoned midway.
+	// Gets whatever the earlier phases left of the budget. In batch mode Close also stops
+	// retry loops at their next boundary, which does not bound one attempt or the number
+	// of queued batches (see Batcher.Close).
 	if s.updater != nil {
 		s.updater.Close(shutdownCtx)
 	}

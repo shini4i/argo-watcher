@@ -70,6 +70,7 @@ Argo Watcher rewrites only the `helm.parameters` entries it manages, leaving the
 
 The write-back fails when:
 
+- the branch is `HEAD`: Argo Watcher needs a branch name to push to, in `spec.source.targetRevision` or, for a multi-source application, in `write-back-branch`;
 - the tag is not a valid image tag (`[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}`, optionally followed by `@sha256:<digest>`), or the task gives one image two different tags;
 - the file resolves through a symlink to a path outside the repository, or is a symlink to a missing file.
 
@@ -108,6 +109,7 @@ On deploy, Argo Watcher replaces only the marked value. Every other byte of the 
 
 The write-back fails, naming the cause, when:
 
+- `write-back-branch` is `HEAD` instead of a branch name;
 - the file is missing, or resolves through a symlink to a path outside the repository;
 - no field in the file is marked for the application and alias;
 - a marker for the application sits on a key or a collection;
@@ -308,7 +310,7 @@ extraEnvs:
 
 Batching is contention-driven, so it costs nothing when there is no contention: a write-back for an idle repository flushes immediately, while ones arriving during an in-flight flush are queued and flushed together as soon as it completes. Each flush makes **one commit per application** — preserving per-app history and `COMMIT_MESSAGE_FORMAT` — followed by a single push. `GIT_BATCH_MAX_SIZE` bounds one flush; the rest carries into the next.
 
-Correctness is unchanged. Each application writes either its own `.argocd-source-<app>.yaml` or, in inline mode, only the fields marked with its own name, so applications in a batch cannot overwrite each other even when they share a manifest file; a misconfigured application fails alone; a superseded deployment is dropped from the batch rather than committing a stale tag; and a push that loses a race re-clones onto the new tip and re-applies, exactly as the serialized path does. `GIT_OP_TIMEOUT` and `GIT_MAX_ATTEMPTS` apply to the batch as a whole. With multiple replicas each coalesces its own write-backs, and the Postgres advisory lock still serializes pushes between them.
+Correctness is unchanged. By default each application writes its own `.argocd-source-<app>.yaml`, and in inline mode only the fields marked with its own name. Applications that share an override file through `write-back-filename` must use different Helm parameter names, with or without batching, or they overwrite each other's values. A misconfigured application fails alone; a superseded deployment is dropped from the batch rather than committing a stale tag; and a push that loses a race re-clones onto the new tip and re-applies, exactly as the serialized path does. `GIT_OP_TIMEOUT` and `GIT_MAX_ATTEMPTS` apply to the batch as a whole. With multiple replicas each coalesces its own write-backs, and the Postgres advisory lock still serializes pushes between them.
 
 Watch `gitops_batch_size` to see whether batching is doing anything: a distribution clustered at `1` means there is no contention to collapse.
 

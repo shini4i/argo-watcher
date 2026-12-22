@@ -19,8 +19,8 @@ type GitopsRepo struct {
 
 // NewGitopsRepo resolves an application's write-back location from its write-back-mode
 // annotation: "override" (the default) writes an override file beside spec.source,
-// "inline" edits the file the four write-back-* annotations name. Any other mode, or a
-// missing required field, is an error.
+// "inline" edits the file the four write-back-* annotations name. Any other mode, a
+// missing required field, or HEAD in place of a branch name is an error.
 func NewGitopsRepo(app *Application, repoCachePath string) (GitopsRepo, error) {
 	var gitopsRepo GitopsRepo
 	var err error
@@ -35,6 +35,14 @@ func NewGitopsRepo(app *Application, repoCachePath string) (GitopsRepo, error) {
 	}
 	if err != nil {
 		return gitopsRepo, err
+	}
+
+	if gitopsRepo.BranchName == "HEAD" {
+		setting := managedGitBranch
+		if !gitopsRepo.Inline && app.Spec.Sources == nil {
+			setting = "spec.source.targetRevision"
+		}
+		return GitopsRepo{}, fmt.Errorf("cannot write back to HEAD: set %s to a branch name", setting)
 	}
 
 	gitopsRepo.RepoCachePath = repoCachePath

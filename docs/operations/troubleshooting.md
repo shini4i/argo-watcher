@@ -229,7 +229,7 @@ kubectl logs <pod> --previous | grep -i shutdown
 
 An `owner_id` of `NULL` on an in-progress task means it is waiting to be claimed; a `lease_expires_at` in the past means the same. Either should resolve within one sweep.
 
-`git write-back batch drain did not finish before the shutdown deadline` means queued commits were abandoned mid-flush — that part *is* tunable.
+`git write-back did not finish before the shutdown deadline`, or `git write-back batch drain did not finish before the shutdown deadline` in batch mode, means commits were abandoned midway — that part *is* tunable.
 
 **Fix**
 

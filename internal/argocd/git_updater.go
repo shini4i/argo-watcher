@@ -3,6 +3,7 @@ package argocd
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/shini4i/argo-watcher/internal/lock"
@@ -22,6 +23,11 @@ type GitUpdater struct {
 	// clone + push. When nil (the default) each app is written back on its own via
 	// the serialized per-repo-lock path.
 	batcher *Batcher
+
+	// mu guards closed, so that no write-back joins running once Close waits on it.
+	mu      sync.Mutex
+	closed  bool
+	running sync.WaitGroup
 }
 
 // NewGitUpdater creates a GitUpdater instance.
@@ -34,12 +40,42 @@ func NewGitUpdater(locker lock.Locker, repoCachePath string, metrics prometheus.
 	}
 }
 
-// Close releases resources held by the updater, draining any in-flight batch
-// write-backs bounded by ctx.
+// Close refuses new write-backs and waits, bounded by ctx, for the running ones. One that
+// outlives ctx is abandoned, so call it only when the process is about to exit.
 func (gitUpdater *GitUpdater) Close(ctx context.Context) {
 	if gitUpdater.batcher != nil {
 		gitUpdater.batcher.Close(ctx)
+		return
 	}
+
+	gitUpdater.mu.Lock()
+	gitUpdater.closed = true
+	gitUpdater.mu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		gitUpdater.running.Wait()
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-ctx.Done():
+		slog.Warn("git write-back did not finish before the shutdown deadline; abandoning it", "error", ctx.Err())
+	}
+}
+
+// startWriteBack registers a write-back for Close to wait on, and reports false once Close
+// has been called. The caller must call running.Done when it reports true.
+func (gitUpdater *GitUpdater) startWriteBack() bool {
+	gitUpdater.mu.Lock()
+	defer gitUpdater.mu.Unlock()
+
+	if gitUpdater.closed {
+		return false
+	}
+	gitUpdater.running.Add(1)
+	return true
 }
 
 func (gitUpdater *GitUpdater) observeLockWait(app string, d time.Duration) {
@@ -97,6 +133,11 @@ func (gitUpdater *GitUpdater) UpdateIfNeeded(app *models.Application, task model
 	if gitUpdater.batcher != nil {
 		return gitUpdater.updateViaBatcher(app, &task, &gitopsRepo, isSuperseded...)
 	}
+
+	if !gitUpdater.startWriteBack() {
+		return errWritebackDraining
+	}
+	defer gitUpdater.running.Done()
 
 	// Timed from just before the lock request so lock-wait captures the full queueing
 	// delay behind concurrent write-backs to the same repo, and the write-back timer

@@ -53,6 +53,9 @@ type GitRepo struct {
 	// gitConfig contains user-configurable git settings like commit author and email.
 	gitConfig  *GitConfig
 	GitHandler GitHandler
+	// unpushed holds the files written since the last Clone or Push. Content matching one
+	// of them may exist only in this clone.
+	unpushed map[string]bool
 }
 
 // getRepoCachePath generates a unique, deterministic local path for the repository cache.
@@ -72,6 +75,7 @@ func (repo *GitRepo) getRepoCachePath() string {
 // Cost: a branch rewritten to unrelated history makes one fetch download that full history.
 func (repo *GitRepo) Clone(ctx context.Context) error {
 	var err error
+	repo.unpushed = map[string]bool{}
 
 	// Only load the SSH key once per GitRepo lifetime; the key does not change
 	// between calls and re-reading it on the race-recovery Clone() wastes budget.
@@ -176,9 +180,9 @@ func (repo *GitRepo) generateCommitMessage(appName string, tmplData any) string 
 }
 
 // CommitAppLocal merges an app's override file with the new content and commits
-// the change into the local clone WITHOUT pushing. It reports whether a commit
-// was actually created (false when the on-disk content already matches, so there
-// is nothing to push). path and fileName are the app's write-back location; they
+// the change into the local clone WITHOUT pushing. It reports whether the change
+// still needs a Push (false when the remote already holds the content; true also when
+// an earlier unpushed commit does). path and fileName are the app's write-back location; they
 // are passed explicitly because in batch write-back many apps share one clone yet
 // each has its own location. tmplData is forwarded to the commit-message template.
 func (repo *GitRepo) CommitAppLocal(appName, path, fileName string, overrideContent *ArgoOverrideFile, tmplData any) (bool, error) {
@@ -203,7 +207,11 @@ func (repo *GitRepo) CommitAppLocal(appName, path, fileName string, overrideCont
 // In batch write-back it is called once after every app in the batch has been
 // committed via CommitAppLocal, collapsing N pushes into one.
 func (repo *GitRepo) Push(ctx context.Context) error {
-	return repo.push(ctx)
+	if err := repo.push(ctx); err != nil {
+		return err
+	}
+	repo.unpushed = map[string]bool{}
+	return nil
 }
 
 // assertInsideRoot returns an error when path is not within root, so that ".." in an
@@ -388,21 +396,28 @@ func childValue(mapping *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
+// commitLocal writes contentBytes to fullPath and commits it without pushing. It reports
+// whether the content still needs a push, as described on CommitAppLocal.
 func (repo *GitRepo) commitLocal(fullPath, commitMsg string, contentBytes []byte) (bool, error) {
 	worktree, err := repo.localRepo.Worktree()
 	if err != nil {
 		return false, err
 	}
 
-	// Detect "nothing to commit" with a single-file byte compare instead of
-	// worktree.Status(). Clone() hard-resets to origin HEAD and fullPath is the only
-	// path we write, so equal bytes mean a clean worktree — but O(1 file)
-	// instead of scanning the whole repo, which dominates the cost on a large repo.
-	// #nosec G304 -- every caller validates fullPath against the clone root first
-	if existing, readErr := os.ReadFile(fullPath); readErr == nil && bytes.Equal(existing, contentBytes) {
-		slog.Debug("No changes detected. Skipping commit.")
-		return false, nil
+	// Clone() hard-resets to origin HEAD, so equal bytes in a file not written since mean
+	// the remote already holds them. Comparing one file avoids worktree.Status(), whose
+	// scan of the whole repo dominates the cost on a large one.
+	if !repo.unpushed[fullPath] {
+		// #nosec G304 -- every caller validates fullPath against the clone root first
+		if existing, readErr := os.ReadFile(fullPath); readErr == nil && bytes.Equal(existing, contentBytes) {
+			slog.Debug("No changes detected. Skipping commit.")
+			return false, nil
+		}
 	}
+	if repo.unpushed == nil {
+		repo.unpushed = map[string]bool{}
+	}
+	repo.unpushed[fullPath] = true
 
 	// #nosec G703 -- every caller validates fullPath against the clone root first
 	if err := os.WriteFile(fullPath, contentBytes, 0600); err != nil {
@@ -427,7 +442,8 @@ func (repo *GitRepo) commitLocal(fullPath, commitMsg string, contentBytes []byte
 			When:  time.Now(),
 		},
 	}
-	if _, err = worktree.Commit(commitMsg, commitOpts); err != nil {
+	// An empty commit means an earlier unpushed commit already holds this content.
+	if _, err = worktree.Commit(commitMsg, commitOpts); err != nil && !errors.Is(err, git.ErrEmptyCommit) {
 		return false, err
 	}
 
