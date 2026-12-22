@@ -370,12 +370,13 @@ Also check whether `LOCKDOWN_SCHEDULE` covers the current time. Schedules are ev
 - `WEBHOOK_ENABLED` is not `true`, or `WEBHOOK_URL` is set but unreachable from the server. An
   unset or malformed `WEBHOOK_URL` fails startup instead, so the server would not be running.
 - The receiver answers with a code that is not in `WEBHOOK_ALLOWED_RESPONSE_CODES` (default `200` only). A receiver replying `201` or `204` counts as a failure until you list it.
+- `WEBHOOK_URL` answers with a `301`, `302` or `303` redirect, for example from `http` to `https`, or with any redirect from `https` to `http`. Set it to the final URL.
 - The receiver rejects the request because `WEBHOOK_AUTHORIZATION_HEADER_NAME`/`_VALUE` do not match what it expects, or `WEBHOOK_CONTENT_TYPE` does not match the body.
 - `WEBHOOK_FORMAT` references a field that does not exist. (A template that does not *parse* fails startup instead, so the server would not be running.)
 
 **How to verify**
 
-- Look for `Failed to dispatch notification` in the server log — it carries the response code and the receiver's body. `LOG_LEVEL=debug` additionally logs the rendered payload. The receiver's URL is deliberately left out, since it is a secret for most receivers; a connection that never got that far is reported by its cause alone (`Post: dial tcp …`).
+- Look for `Failed to dispatch notification` in the server log — it carries the response code and the receiver's body, except for a redirect, whose body is left out. `LOG_LEVEL=debug` additionally logs the rendered payload. The receiver's URL is deliberately left out, since it is a secret for most receivers; a connection that never got that far is reported by its cause alone (`Post: dial tcp …`).
 - Reproduce the call by hand:
 
     ```bash

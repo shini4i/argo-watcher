@@ -19,6 +19,8 @@ Two events are sent per deployment: one when the task is accepted (status `in pr
 The URL is checked at startup: blank, or missing a scheme or a host, and the server refuses to
 start rather than failing every send for the life of the process.
 
+A receiver must answer within 15 seconds. A `307` or `308` redirect is followed, unless it leads from `https` to `http`. A `301`, `302` or `303` is not, because the request would arrive empty, and it counts as a failure unless its code is listed in `WEBHOOK_ALLOWED_RESPONSE_CODES`.
+
 Argo Watcher does not sign the payload; the receiver authenticates the request through the authorization header above, so treat `WEBHOOK_URL` itself as a secret when the receiver has no other check.
 
 ### Template variables
@@ -88,6 +90,8 @@ It needs a [bot account](https://docs.mattermost.com/integrations/cloud-bot-acco
 | `MATTERMOST_CHANNEL_ID` | Target channel id (the 26-character id, not the name) | |
 | `MATTERMOST_FORMAT` | Go template rendering the post (markdown) | |
 | `MATTERMOST_MENTION_AUTHOR` | Prepend `@<Author>` to every post | `false` |
+
+Set `MATTERMOST_URL` to the final address: a `301`, `302` or `303` redirect counts as a failed notification. Each request must be answered within 15 seconds.
 
 Branch on `{{.Status}}` to tell the start post from the result:
 

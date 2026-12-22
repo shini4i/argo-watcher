@@ -38,7 +38,7 @@ A credential is dropped rather than forwarded when a redirect changes the host, 
 
 While polling, the client retries transient failures for up to five minutes per request, so it rides out an argo-watcher restart or a short network outage. The first retry waits two seconds, and each wait doubles up to fifteen seconds. Neither the window nor the backoff is configurable.
 
-- **Status polls** retry network errors and every `5xx` response.
+- **Status polls** retry network errors, including a reply cut off partway, and every `5xx` response.
 - **The submission** is never retried. The server lets the last submission for an application supersede the others, so a late resubmission could replace a newer deployment with an older tag. A failed submission fails the job; re-run it.
 
 Terminal failures fail immediately: `4xx` responses, a rejected token, a malformed response, or a redirect that steps down from `https`.

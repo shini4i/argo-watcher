@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -1422,6 +1423,29 @@ func TestArgoStatusUpdaterInitWebhook(t *testing.T) {
 			Locker:        locker,
 		})
 		assert.Error(t, err)
+	})
+
+	t.Run("deliversWithTheNotificationClient", func(t *testing.T) {
+		mux := http.NewServeMux()
+		mux.Handle("/old", http.RedirectHandler("/new", http.StatusFound))
+		mux.HandleFunc("/new", func(http.ResponseWriter, *http.Request) {
+			t.Error("the redirect was followed without the notification")
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+		updater := &ArgoStatusUpdater{}
+		require.NoError(t, updater.Init(Argo{}, ArgoStatusUpdaterConfig{
+			WebhookConfig: &config.WebhookConfig{
+				Enabled:              true,
+				Url:                  server.URL + "/old",
+				ContentType:          "application/json",
+				AllowedResponseCodes: []int{http.StatusOK},
+				Format:               `{"app":"{{.App}}"}`,
+			},
+			Locker: locker,
+		}))
+
+		assert.ErrorContains(t, updater.notifier.Send(models.Task{App: "app"}), "302")
 	})
 
 	t.Run("configuresNotifierWhenWebhookEnabled", func(t *testing.T) {

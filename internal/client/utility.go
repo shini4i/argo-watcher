@@ -17,7 +17,7 @@ import (
 )
 
 // transientError wraps a failure that is safe to retry: a network-level error
-// (connection refused/reset, DNS, timeout) or a 5xx response from argo-watcher.
+// (connection refused/reset or dropped mid-reply, DNS, timeout) or a 5xx response.
 // Terminal failures (4xx, malformed 200 bodies) are returned unwrapped so the
 // retry loop stops immediately.
 type transientError struct {
@@ -111,7 +111,11 @@ func (watcher *Watcher) getJSONOnce(ctx context.Context, url string, v interface
 		return serverErr
 	}
 
-	return json.NewDecoder(resp.Body).Decode(v)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return transientError{err} // the connection dropped partway through the reply
+	}
+	return json.Unmarshal(body, v)
 }
 
 // serverErrorFromResponse builds a human-readable error from an unsuccessful

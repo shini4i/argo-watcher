@@ -147,6 +147,29 @@ func TestGetJSON_GivesUpOncePersistent5xxOutlastsTheBudget(t *testing.T) {
 	assert.Equal(t, int(calls.Load())-1, strings.Count(logs.String(), "retrying"))
 }
 
+// TestGetJSON_RetriesATruncatedBody covers a connection that drops halfway through a
+// reply: the deployment is still running, so the poll must go on.
+func TestGetJSON_RetriesATruncatedBody(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			rw.Header().Set("Content-Length", "100")
+			_, _ = rw.Write([]byte(`{"status":"in pro`))
+			return
+		}
+		_, _ = rw.Write([]byte(`{"status":"deployed"}`))
+	}))
+	defer server.Close()
+
+	watcher := newTestWatcher(server.URL)
+	var status models.TaskStatus
+	err := watcher.getJSON(context.Background(), server.URL, &status)
+
+	require.NoError(t, err)
+	assert.Equal(t, "deployed", status.Status)
+	assert.Equal(t, int32(2), calls.Load())
+}
+
 // TestGetJSON_DoesNotRetryMalformedBody verifies a 200 response with an
 // unparseable body is terminal: retrying an unchanging bad payload never
 // succeeds, so it must fail on the first attempt.
