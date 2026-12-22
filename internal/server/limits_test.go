@@ -137,6 +137,15 @@ func TestAddTaskRejectsTooManyImages(t *testing.T) {
 	assert.Empty(t, stored.App, "an over-long image list must not reach the state backend")
 }
 
+// TestAddTaskRejectsAnEmptyImageList pins it as a client error: past the validator it
+// is refused with a 503, which reads as an outage.
+func TestAddTaskRejectsAnEmptyImageList(t *testing.T) {
+	_, w := submitTask(t, `{"app":"demo","author":"ci","project":"demo","images":[]}`)
+
+	assert.Equal(t, http.StatusNotAcceptable, w.Code)
+	assert.Contains(t, w.Body.String(), "invalid payload")
+}
+
 // TestAddTaskAcceptsThePayloadAtEveryCap is the other half of the bounds: a tightened
 // tag would start refusing legitimate submissions, and only a test built from the
 // constants catches a tag that drifts away from the constant it is documented by.

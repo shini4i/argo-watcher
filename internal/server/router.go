@@ -51,7 +51,9 @@ func (env *Env) CreateRouter() *chi.Mux {
 	// API routes. The probe endpoints stay unauthenticated: a kubelet cannot
 	// perform an OIDC flow, and they expose no state beyond up/down.
 	router.Get("/livez", env.livez)
+	router.Head("/livez", env.livez)
 	router.Get("/readyz", env.readyz)
+	router.Head("/readyz", env.readyz)
 
 	// Static file serving. The SPA handler is also what answers every unmatched
 	// path and every unmatched method, so a deep link into the Web UI loads the

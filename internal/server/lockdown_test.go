@@ -2,7 +2,10 @@ package server
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -418,6 +421,19 @@ func TestLockdown_ConcurrentAccess(t *testing.T) {
 	assert.False(t, l.IsLocked())
 }
 
+// recoveringDeployLockStore fails its first read only.
+type recoveringDeployLockStore struct {
+	lock.DeployLockStore
+	reads atomic.Int32
+}
+
+func (s *recoveringDeployLockStore) State() (lock.DeployLockState, error) {
+	if s.reads.Add(1) == 1 {
+		return lock.DeployLockState{}, errors.New("database is unreachable")
+	}
+	return s.DeployLockStore.State()
+}
+
 func TestLockdown_WatchTransitions(t *testing.T) {
 	recv := func(t *testing.T, msgs <-chan string) string {
 		t.Helper()
@@ -518,6 +534,24 @@ func TestLockdown_WatchTransitions(t *testing.T) {
 		select {
 		case m := <-msgs:
 			t.Fatalf("unexpected notification while the store was failing: %q", m)
+		case <-time.After(50 * time.Millisecond):
+		}
+	})
+
+	t.Run("announces the first readable state when the baseline was unreadable", func(t *testing.T) {
+		store := &recoveringDeployLockStore{DeployLockStore: lock.NewInMemoryDeployLockStore()}
+		require.NoError(t, store.Lock())
+		l := &Lockdown{store: store, overrideDuration: defaultOverrideDuration}
+		stop := make(chan struct{})
+		defer close(stop)
+
+		msgs := make(chan string, 4)
+		go l.WatchTransitions(stop, 5*time.Millisecond, func(m string) { msgs <- m })
+
+		assert.Equal(t, "locked", recv(t, msgs))
+		select {
+		case m := <-msgs:
+			t.Fatalf("the state was announced twice: %q", m)
 		case <-time.After(50 * time.Millisecond):
 		}
 	})
@@ -623,4 +657,17 @@ func TestLockdown_ParseRejectionKeepsSchedules(t *testing.T) {
 	assert.Equal(t, []LockdownSchedule{
 		{time.Friday, 13, 20, time.Monday, 6, 30},
 	}, l.Schedules)
+}
+
+// TestDeployLockReadReportsAnUnreadableState separates the read from enforcement: a
+// submission fails closed, but a reader must not be told someone froze deployments.
+func TestDeployLockReadReportsAnUnreadableState(t *testing.T) {
+	env := &Env{lockdown: &Lockdown{store: failingDeployLockStore{}}}
+	w := httptest.NewRecorder()
+
+	env.isDeployLockSet(w, httptest.NewRequest(http.MethodGet, "/api/v1/deploy-lock", nil))
+
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Contains(t, w.Body.String(), "deploy lock state is unavailable")
+	assert.NotContains(t, w.Body.String(), "database is unreachable", "the cause stays in the log")
 }

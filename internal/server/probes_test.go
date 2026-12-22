@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -11,6 +13,8 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/shini4i/argo-watcher/internal/argocd"
+	"github.com/shini4i/argo-watcher/internal/config"
+	"github.com/shini4i/argo-watcher/internal/lock"
 )
 
 // probeEnv builds an Env whose state backend reports the given reachability, which
@@ -113,6 +117,32 @@ func TestProbeRoutesAreRegistered(t *testing.T) {
 			env.CreateRouter().ServeHTTP(recorder, req)
 
 			assert.Equal(t, http.StatusOK, recorder.Code)
+		})
+	}
+}
+
+// TestProbesAnswerHead covers monitors that probe with HEAD. An unregistered method falls
+// through to the Web UI, which answers 200 whatever the state of the server.
+func TestProbesAnswerHead(t *testing.T) {
+	lockdown, err := NewLockdown("", lock.NewInMemoryDeployLockStore())
+	require.NoError(t, err)
+	staticPath := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(staticPath, "index.html"), []byte("<html></html>"), 0o600))
+
+	for path, want := range map[string]int{
+		"/livez":  http.StatusOK,
+		"/readyz": http.StatusServiceUnavailable,
+	} {
+		t.Run(path, func(t *testing.T) {
+			env := probeEnv(t, false)
+			env.config = &config.ServerConfig{StaticFilePath: staticPath}
+			env.lockdown = lockdown
+
+			recorder := httptest.NewRecorder()
+			env.CreateRouter().ServeHTTP(recorder, httptest.NewRequest(http.MethodHead, path, nil))
+
+			assert.Equal(t, want, recorder.Code)
+			assert.Contains(t, recorder.Header().Get("Content-Type"), "application/json")
 		})
 	}
 }

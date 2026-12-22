@@ -330,7 +330,7 @@ A third candidate is a proxy that rewrites `Host` to its upstream instead of pre
 
 **How to verify**
 
-- `GET /api/v1/deploy-lock` returns `true`.
+- `GET /api/v1/deploy-lock` answers `503` with `deploy lock state is unavailable`. An answer of `true` means a manual lock or a scheduled window is in force.
 - The log contains `failed to read deploy lock state, assuming locked`. The error on that line tells the two apart: a connection error for an outage, `relation "deploy_lock" does not exist` for a missing migration.
 - `/api/v1/reachability` reports the `database` reason only for a genuine outage. A healthy reachability response alongside a permanent lock points at the migration.
 

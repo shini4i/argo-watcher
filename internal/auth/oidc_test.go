@@ -2,6 +2,7 @@ package auth
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -823,5 +825,42 @@ func TestAuthenticatorIdentifyRequest(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Empty(t, username)
+	})
+}
+
+// roundTripFunc lets a test answer requests without a network, inside a synctest bubble.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestOIDCAuthService_DiscoveryIsShared covers an unresponsive provider: callers that
+// arrive together share one attempt, instead of each waiting for the ones before it.
+func TestOIDCAuthService_DiscoveryIsShared(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service := &OIDCAuthService{}
+		require.NoError(t, service.Init("https://sso.example.com", "test", nil, time.Minute))
+		var attempts atomic.Int32
+		service.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			attempts.Add(1)
+			time.Sleep(10 * time.Second)
+			return nil, errors.New("no answer")
+		})}
+
+		started := time.Now()
+		var callers sync.WaitGroup
+		for i := range 3 {
+			callers.Go(func() {
+				err := service.Authenticate(fmt.Sprintf("token-%d", i))
+				assert.ErrorIs(t, err, ErrProviderUnavailable)
+			})
+		}
+		callers.Wait()
+
+		assert.Equal(t, 10*time.Second, time.Since(started))
+		assert.Equal(t, int32(1), attempts.Load())
+
+		// The failure is not remembered.
+		assert.ErrorIs(t, service.Authenticate("token"), ErrProviderUnavailable)
+		assert.Equal(t, int32(2), attempts.Load())
 	})
 }
