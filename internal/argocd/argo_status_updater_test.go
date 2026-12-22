@@ -2982,8 +2982,8 @@ func TestDeploymentMonitorConfirmApplicationRefreshDuration(t *testing.T) {
 }
 
 // TestArgoStatusUpdaterStopsWhenTheStaleSweepAborted pins the second way a task can end
-// underneath its own poller: the hourly sweep marks an in-progress task aborted an hour
-// after it was created, and nothing else stops the loop that keeps calling ArgoCD for it
+// underneath its own poller: the hourly sweep marks an in-progress task aborted once
+// it is far past its window, and nothing else stops the loop that keeps calling ArgoCD for it
 // (issue #562).
 func TestArgoStatusUpdaterStopsWhenTheStaleSweepAborted(t *testing.T) {
 	ctrl := gomock.NewController(t)

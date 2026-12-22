@@ -15,6 +15,8 @@ import (
 )
 
 const (
+	// TaskStaleThresholdSeconds is how far past its own timeout an in-progress task may
+	// run before the sweep gives up on it. Both backends use it.
 	TaskStaleThresholdSeconds = 3600
 	ObsoleteTaskCheckInterval = 60 * time.Minute
 	// StaleTaskAbortReason is the status reason set when an in-progress task is

@@ -14,7 +14,7 @@ import (
 //
 // Without it a deployment whose replica disappeared is watched by nobody: no
 // status is ever written, no git write-back happens, and the task sits in
-// progress until the obsolete-task sweep gives up on it an hour later.
+// progress until the obsolete-task sweep gives up on it, an hour past its window.
 //
 // With in-memory state there is nothing to take over — the tasks died with the
 // process that held them — so the sweeps simply come back empty. The goroutine is

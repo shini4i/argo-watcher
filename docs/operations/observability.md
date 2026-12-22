@@ -116,10 +116,10 @@ groups:
           summary: Deployments are failing before Argo CD confirms the application
           description: |
             The app name resolves to no Argo CD application (a typo, or a renamed
-            app a pipeline still deploys), Argo CD was unreachable when the
-            deployment started, or a deployment was picked up from a dead replica
-            after its window had elapsed. The counter names no app by design — the
-            failed tasks in the Web UI do.
+            app a pipeline still deploys), Argo CD stayed unreachable for the
+            deployment's whole rollout window, or a deployment was picked up from
+            a dead replica after its window had elapsed. The counter names no app
+            by design — the failed tasks in the Web UI do.
 
       - alert: ArgoWatcherTaskBacklog
         expr: sum(in_progress_tasks) > 50
