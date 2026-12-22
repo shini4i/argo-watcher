@@ -26,10 +26,9 @@ const cspHead = "default-src 'self'; " +
 	// securityHeaders appends the issuer origin and the websocket sources.
 	"connect-src 'self' https:"
 
-// cspTail closes the policy. frame-ancestors is 'self' rather than 'none' because a
-// silent renewal without a refresh token falls back to an iframe of this
-// application's own origin (oidc-client-ts signinSilent).
-const cspTail = "; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+// cspTail closes the policy. The Web UI opens no frames, OIDC included, and nothing
+// needs to frame it.
+const cspTail = "; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
 // securityHeaders returns middleware that sets the browser-facing response headers
 // on every route. It sets them before delegating, so a response written further down
@@ -44,18 +43,13 @@ func (env *Env) securityHeaders() func(http.Handler) http.Handler {
 	// An issuer on plain http matches neither 'self' nor https:, and the browser
 	// fetches discovery, the token exchange and userinfo from it.
 	head := cspHead + issuer
-	// The issuer origin is all frame-src gets: a provider that serves the authorization
-	// endpoint off it (Amazon Cognito uses the managed-login domain) loses the silent
-	// renewal iframe and falls back to an interactive sign-in, which is a smaller price
-	// than allowing this page to frame any origin.
-	tail := "; frame-src 'self'" + issuer + cspTail
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			header := w.Header()
-			header.Set("Content-Security-Policy", head+webSocketSources(r.Host)+tail)
+			header.Set("Content-Security-Policy", head+webSocketSources(r.Host)+cspTail)
 			header.Set("X-Content-Type-Options", "nosniff")
-			header.Set("X-Frame-Options", "SAMEORIGIN")
+			header.Set("X-Frame-Options", "DENY")
 			header.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 
 			next.ServeHTTP(w, r)
@@ -76,9 +70,9 @@ func webSocketSources(host string) string {
 	return " ws://" + host + " wss://" + host
 }
 
-// issuerOrigin returns the scheme and host of the configured OIDC issuer, which a
-// silent renewal iframe navigates to. It is empty when OIDC is off or the issuer is
-// not a usable absolute URL.
+// issuerOrigin returns the scheme and host of the configured OIDC issuer, which the
+// browser fetches from. It is empty when OIDC is off or the issuer is not a usable
+// absolute URL.
 func issuerOrigin(oidc config.OIDCConfig) string {
 	if !oidc.Enabled {
 		return ""

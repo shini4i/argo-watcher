@@ -17,7 +17,7 @@ const (
 )
 
 // writeAuthRejection writes the response for a credential that was not accepted:
-// 503 for ErrProviderUnavailable, since the Web UI discards its session on a 401,
+// 503 for ErrProviderUnavailable, since a 401 can end a Web UI session,
 // and 401 otherwise. subject names the rejected thing in the log, logAttrs adds to every
 // line it logs, and credentialHint tells a caller that sent nothing how to present one.
 func writeAuthRejection(w http.ResponseWriter, r *http.Request, err error, subject, credentialHint string, logAttrs ...any) {

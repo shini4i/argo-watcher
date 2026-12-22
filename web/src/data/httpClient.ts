@@ -1,5 +1,5 @@
 import { HttpError } from './httpError';
-import { getAccessToken } from '../auth/tokenStore';
+import { getAccessToken, getTokenVersion } from '../auth/tokenStore';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -113,8 +113,13 @@ const describeErrorBody = (body: unknown): string | undefined => {
   return status || error || undefined;
 };
 
-const buildHttpError = (status: number, body: unknown, fallbackMessage: string): HttpError =>
-  new HttpError(describeErrorBody(body) ?? (fallbackMessage || 'Request failed'), status, body);
+const buildHttpError = (response: Response, body: unknown, tokenVersion: number): HttpError =>
+  new HttpError(
+    describeErrorBody(body) ?? (response.statusText || 'Request failed'),
+    response.status,
+    body,
+    tokenVersion,
+  );
 
 /**
  * Wrapper around fetch that injects auth headers and normalizes error handling.
@@ -123,6 +128,7 @@ const buildHttpError = (status: number, body: unknown, fallbackMessage: string):
 export const httpClient = async <T>(path: string, options: HttpClientOptions = {}): Promise<HttpResponse<T>> => {
   const url = joinUrl(API_BASE_URL, path);
   const requestInit = buildRequestInit(options);
+  const tokenVersion = getTokenVersion();
 
   const controller = new AbortController();
   requestInit.signal = controller.signal;
@@ -148,7 +154,7 @@ export const httpClient = async <T>(path: string, options: HttpClientOptions = {
   const data = await parseJson<T>(response);
 
   if (!response.ok) {
-    throw buildHttpError(response.status, data, response.statusText);
+    throw buildHttpError(response, data, tokenVersion);
   }
 
   return {

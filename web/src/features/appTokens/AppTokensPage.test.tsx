@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { redirectsReleased } from '../../auth/redirectHold';
 import { AppTokensPage } from './AppTokensPage';
 import type { AppToken } from './appTokensService';
 import { createQueryClientWrapper } from '../../test/queryClientWrapper';
@@ -144,6 +145,44 @@ describe('AppTokensPage', () => {
     await waitFor(() => {
       expect(screen.queryByLabelText('Deploy token secret')).not.toBeInTheDocument();
     });
+  });
+
+  // A redirect to sign in would destroy a secret nobody has copied yet.
+  it('holds redirects from issuing a token until its secret is dismissed', async () => {
+    const user = userEvent.setup();
+    let answer: (created: AppToken) => void = () => undefined;
+    issueMock.mockReturnValue(
+      new Promise<AppToken>(resolve => {
+        answer = resolve;
+      }),
+    );
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
+    await user.click(await screen.findByRole('button', { name: 'Issue token' }));
+    await user.type(screen.getByLabelText(/^Applications/), 'app1');
+    await user.click(screen.getByRole('button', { name: 'Issue' }));
+
+    const released = vi.fn();
+    void redirectsReleased().then(released);
+    await act(async () => answer(token({ secret: 'awt_brandNewSecret' })));
+    await screen.findByLabelText('Deploy token secret');
+    expect(released).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(released).toHaveBeenCalled());
+  });
+
+  it('releases redirects when issuing fails', async () => {
+    const user = userEvent.setup();
+    issueMock.mockRejectedValue(new Error('refused'));
+    render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
+    await user.click(await screen.findByRole('button', { name: 'Issue token' }));
+    await user.type(screen.getByLabelText(/^Applications/), 'app1');
+    await user.click(screen.getByRole('button', { name: 'Issue' }));
+    await screen.findByText('refused');
+
+    const released = vi.fn();
+    void redirectsReleased().then(released);
+    await waitFor(() => expect(released).toHaveBeenCalled());
   });
 
   it('revokes a token and reloads the list', async () => {

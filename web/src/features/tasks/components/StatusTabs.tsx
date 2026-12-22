@@ -62,12 +62,10 @@ const dropStatusFilter = (filter: TaskListQueryFilter): TaskListQueryFilter => {
 };
 
 /**
- * Counts tasks per status from a single query under the list's filter minus
- * `status`, so one query feeds every pill. A 401 or 403 signs the user out.
- *
- * `total` is the backend's own count and stays exact whatever the page size.
- * The per-status counts are grouped from the fetched rows, so a result set wider
- * than `TASK_COUNT_PAGE_SIZE` makes them lower bounds and sets `truncated`.
+ * Counts tasks per status in one query, under the list's filter minus `status`. `total` is
+ * the backend's own count and always exact. The per-status counts come from the fetched
+ * rows, so more than `TASK_COUNT_PAGE_SIZE` makes them lower bounds and sets `truncated`.
+ * A 401 or 403 that cannot be recovered from signs the user out.
  */
 const useTaskStatusCounts = (listFilter: TaskListQueryFilter): StatusCountSnapshot => {
   const checkedRead = useAccessCheckedRead();

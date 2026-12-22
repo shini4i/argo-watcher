@@ -58,9 +58,7 @@ func assertSecurityHeaders(t *testing.T, header http.Header) {
 	t.Helper()
 	assert.NotEmpty(t, header.Get("Content-Security-Policy"))
 	assert.Equal(t, "nosniff", header.Get("X-Content-Type-Options"))
-	// SAMEORIGIN, not DENY: a silent token renewal with no refresh token falls back
-	// to an iframe of this application's own origin.
-	assert.Equal(t, "SAMEORIGIN", header.Get("X-Frame-Options"))
+	assert.Equal(t, "DENY", header.Get("X-Frame-Options"))
 	assert.Equal(t, "strict-origin-when-cross-origin", header.Get("Referrer-Policy"))
 }
 
@@ -138,15 +136,13 @@ func TestContentSecurityPolicyDirectives(t *testing.T) {
 	// Asserted whole, not by substring: for a security policy the source list IS the
 	// contract, and a widened one must fail here.
 	assert.Equal(t, map[string]string{
-		"default-src": "'self'",
-		"script-src":  "'self'",
-		"object-src":  "'none'",
-		"base-uri":    "'self'",
-		"form-action": "'self'",
-		// 'self' rather than 'none': a silent token renewal without a refresh token
-		// frames this application's own origin.
-		"frame-ancestors": "'self'",
-		"frame-src":       "'self'",
+		"default-src":     "'self'",
+		"script-src":      "'self'",
+		"object-src":      "'none'",
+		"base-uri":        "'self'",
+		"form-action":     "'self'",
+		"frame-ancestors": "'none'",
+		"frame-src":       "'none'",
 		// emotion (MUI) and swagger-ui both inject stylesheets and style attributes,
 		// and the Web UI loads its font from Google Fonts.
 		"style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -196,46 +192,38 @@ func TestContentSecurityPolicyAllowsTheIssuer(t *testing.T) {
 
 	directives := cspDirectives(t, w.Header().Get("Content-Security-Policy"))
 	assert.Contains(t, directives["connect-src"], "http://localhost:8090")
-	assert.Contains(t, directives["frame-src"], "http://localhost:8090")
 	// The path is not part of an origin.
 	assert.NotContains(t, w.Header().Get("Content-Security-Policy"), "realms")
 }
 
-func TestContentSecurityPolicyFrameSrc(t *testing.T) {
+func TestContentSecurityPolicyIssuerSource(t *testing.T) {
 	tests := []struct {
-		name  string
-		oidc  config.OIDCConfig
-		frame string
+		name   string
+		oidc   config.OIDCConfig
+		issuer string
 	}{
 		{
-			name:  "without OIDC only this origin may be framed",
-			oidc:  config.OIDCConfig{},
-			frame: "'self'",
+			name: "without OIDC no issuer is named",
+			oidc: config.OIDCConfig{},
 		},
 		{
 			// A deployment that turned OIDC off without clearing the issuer must not
 			// widen the policy to a third-party origin with authentication disabled.
-			name:  "an issuer left behind with OIDC off is ignored",
-			oidc:  config.OIDCConfig{IssuerURL: "https://sso.example.com/realms/watcher"},
-			frame: "'self'",
+			name: "an issuer left behind with OIDC off is ignored",
+			oidc: config.OIDCConfig{IssuerURL: "https://sso.example.com/realms/watcher"},
 		},
 		{
-			// A silent renewal without a refresh token navigates an iframe to the
-			// provider's authorization endpoint. Only the issuer origin is allowed, so a
-			// provider that serves it elsewhere renews interactively instead.
-			name:  "with OIDC the issuer origin is allowed",
-			oidc:  config.OIDCConfig{Enabled: true, IssuerURL: " https://sso.example.com/realms/watcher "},
-			frame: "'self' https://sso.example.com",
+			name:   "with OIDC the issuer origin is allowed",
+			oidc:   config.OIDCConfig{Enabled: true, IssuerURL: " https://sso.example.com/realms/watcher "},
+			issuer: "https://sso.example.com",
 		},
 		{
-			name:  "an unusable issuer is left out",
-			oidc:  config.OIDCConfig{Enabled: true, IssuerURL: "not a url"},
-			frame: "'self'",
+			name: "an unusable issuer is left out",
+			oidc: config.OIDCConfig{Enabled: true, IssuerURL: "not a url"},
 		},
 		{
-			name:  "an issuer host that cannot be spelled in a policy is left out",
-			oidc:  config.OIDCConfig{Enabled: true, IssuerURL: "https://sso.example.com;script-src 'unsafe-inline'"},
-			frame: "'self'",
+			name: "an issuer host that cannot be spelled in a policy is left out",
+			oidc: config.OIDCConfig{Enabled: true, IssuerURL: "https://sso.example.com;script-src 'unsafe-inline'"},
 		},
 	}
 
@@ -249,12 +237,12 @@ func TestContentSecurityPolicyFrameSrc(t *testing.T) {
 
 			policy := w.Header().Get("Content-Security-Policy")
 			directives := cspDirectives(t, policy)
-			assert.Equal(t, tt.frame, directives["frame-src"])
+			assert.Equal(t, "'none'", directives["frame-src"])
 			assert.Equal(t, "'self'", directives["script-src"])
-			// The issuer feeds connect-src too, so frame-src alone would not prove a
-			// rejected issuer stayed out of the policy.
-			if tt.frame == "'self'" {
+			if tt.issuer == "" {
 				assert.NotContains(t, policy, "sso.example.com")
+			} else {
+				assert.Contains(t, strings.Fields(directives["connect-src"]), tt.issuer)
 			}
 		})
 	}

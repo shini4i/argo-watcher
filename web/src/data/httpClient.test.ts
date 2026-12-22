@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from './httpError';
 import { buildQueryString, httpClient, REQUEST_TIMEOUT_MS } from './httpClient';
 
-const { getAccessTokenMock } = vi.hoisted(() => ({
+const { getAccessTokenMock, getTokenVersionMock } = vi.hoisted(() => ({
+  getTokenVersionMock: vi.fn(() => 1),
   getAccessTokenMock: vi.fn<() => string | undefined>(() => 'token-abc'),
 }));
 
 vi.mock('../auth/tokenStore', () => ({
   getAccessToken: getAccessTokenMock,
+  getTokenVersion: getTokenVersionMock,
 }));
 
 const mockFetch = vi.fn();
@@ -31,6 +33,16 @@ describe('httpClient', () => {
     await httpClient('/status');
 
     expect(mockFetch.mock.calls[0][1]).toMatchObject({ redirect: 'error' });
+  });
+
+  it('reports which token a refused request carried, not the one held by then', async () => {
+    getTokenVersionMock.mockReturnValue(7);
+    mockFetch.mockImplementation(async () => {
+      getTokenVersionMock.mockReturnValue(8);
+      return new Response(null, { status: 401 });
+    });
+
+    await expect(httpClient('/status')).rejects.toMatchObject({ status: 401, tokenVersion: 7 });
   });
 
   it('performs request with bearer token and parses JSON', async () => {

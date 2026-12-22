@@ -323,7 +323,8 @@ describe('authProvider', () => {
 
     await provider.logout();
     expect(getAccessToken()).toBeNull();
-    expect(userManagerMock.removeUser).toHaveBeenCalled();
+    // The library reads id_token_hint from the stored user, then removes that user itself.
+    expect(userManagerMock.removeUser).not.toHaveBeenCalled();
     expect(userManagerMock.signoutRedirect).toHaveBeenCalled();
   });
 

@@ -3,6 +3,7 @@ import { getRepoCacheUsage, purgeRepoCache } from './repoCacheService';
 
 vi.mock('../../auth/tokenStore', () => ({
   getAccessToken: () => 'token-abc',
+  getTokenVersion: () => 1,
 }));
 
 const mockFetch = vi.fn();
