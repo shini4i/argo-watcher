@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { redirectsReleased } from '../../auth/redirectHold';
 import { AppTokensPage } from './AppTokensPage';
 import type { AppToken } from './appTokensService';
+import { TimezoneProvider } from '../../shared/providers/TimezoneProvider';
 import { createQueryClientWrapper } from '../../test/queryClientWrapper';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -89,6 +90,34 @@ describe('AppTokensPage', () => {
 
     // A revoked token cannot be revoked again, so it carries no action.
     expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(2);
+  });
+
+  it.each([
+    ['utc', ['14 Nov 2023, 22:13:20', '15 Nov 2023, 22:13:20', '16 Nov 2023, 22:13:20']],
+    ['local', ['15 Nov 2023, 07:13:20', '16 Nov 2023, 07:13:20', '17 Nov 2023, 07:13:20']],
+  ])('shows times in the %s timezone the user picked', async (mode, [created, lastUsed, expires]) => {
+    vi.stubEnv('TZ', 'Asia/Tokyo');
+    localStorage.setItem('argo-watcher:timezone', mode);
+    try {
+      listMock.mockResolvedValue([
+        token({ last_used_at: 1_700_086_400_000, expires_at: 1_700_172_800_000 }),
+      ]);
+      const { wrapper: Wrapper } = createQueryClientWrapper();
+
+      render(
+        <TimezoneProvider>
+          <AppTokensPage />
+        </TimezoneProvider>,
+        { wrapper: Wrapper },
+      );
+
+      expect(await screen.findByText(created)).toBeInTheDocument();
+      expect(screen.getByText(lastUsed)).toBeInTheDocument();
+      expect(screen.getByText(expires)).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem('argo-watcher:timezone');
+      vi.unstubAllEnvs();
+    }
   });
 
   it('marks a token expired once its expiry passes while the page is open', async () => {

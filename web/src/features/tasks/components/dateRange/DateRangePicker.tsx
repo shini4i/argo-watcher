@@ -43,6 +43,9 @@ const TRIGGER_FORMAT: Intl.DateTimeFormatOptions = {
 };
 
 const formatTriggerLabel = (range: DateRangeValue, formatDate: (ts: number, opts?: Intl.DateTimeFormatOptions) => string) => {
+  if (range.start === null && range.end === null) {
+    return 'Last 24 hours'; // what fetchTasks reads without a range
+  }
   if (range.start === null || range.end === null) {
     return 'Select date range';
   }

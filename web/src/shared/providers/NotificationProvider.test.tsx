@@ -100,6 +100,25 @@ describe('NotificationProvider', () => {
     await waitFor(() => expect(screen.queryByText('first')).not.toBeInTheDocument());
   });
 
+  // A list refreshing against a dead server fails every 30 seconds, and this help stays open.
+  it('queues the network error help once', async () => {
+    renderWithTriggers({ message: 'Network error', type: 'error' }, { message: 'saved' });
+    const fail = screen.getByRole('button', { name: 'notify Network error' });
+
+    await userEvent.click(fail);
+    await userEvent.click(fail);
+    await userEvent.click(screen.getByRole('button', { name: 'notify saved' }));
+    await userEvent.click(fail);
+    await userEvent.click(screen.getByRole('button', { name: /close/i }));
+
+    expect(await screen.findByText('saved')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /close/i }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+
+    await userEvent.click(fail);
+    expect(await screen.findByText(/Unable to reach the Argo Watcher API/i)).toBeInTheDocument();
+  });
+
   it('refuses to be used outside its provider', () => {
     const Orphan = () => {
       useNotify();

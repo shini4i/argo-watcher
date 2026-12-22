@@ -57,6 +57,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a failed notification. The redirect was followed without the message, so a lost
   notification could look delivered. A webhook receiver that redirects after accepting the
   message needs that code in `WEBHOOK_ALLOWED_RESPONSE_CODES`.
+- The deploy tokens page shows times in the timezone picked in the settings, UTC by default.
+  It always used the browser's.
+- The history page says that it shows the last 24 hours while no date range is picked. It
+  read "No history yet" after a day without deployments, although older ones existed.
+- An unreachable server shows one message at a time in the web UI. Every automatic refresh
+  added another one that had to be closed by hand.
 
 ### Security
 

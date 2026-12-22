@@ -25,7 +25,7 @@ let nextId = 0;
 /**
  * @description Holds the app's toast queue and shows it one notification at a
  * time, bottom centre. A "Network error" message is replaced by help on
- * reaching the API and stays until closed.
+ * reaching the API, stays until closed and is queued once.
  * @param children the tree that may call `useNotify`
  */
 export const NotificationProvider = ({ children }: { children: ReactNode }) => {
@@ -34,7 +34,12 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
 
   const notify = useCallback<Notify>((message, options) => {
     nextId += 1;
-    setQueue(current => [...current, { id: nextId, message, type: options?.type ?? 'info' }]);
+    const added: Notification = { id: nextId, message, type: options?.type ?? 'info' };
+    setQueue(current =>
+      message === NETWORK_ERROR_MESSAGE && current.some(queued => queued.message === message)
+        ? current
+        : [...current, added],
+    );
   }, []);
 
   const close = useCallback(() => setOpen(false), []);
