@@ -2,10 +2,13 @@ package notifications
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/shini4i/argo-watcher/internal/config"
+	"github.com/shini4i/argo-watcher/internal/helpers"
 	"github.com/shini4i/argo-watcher/internal/mocks"
 )
 
@@ -72,7 +76,7 @@ func TestDeliverPost(t *testing.T) {
 			// The only thing stopping an unresponsive receiver holding a rollout open.
 			deadline, bounded := req.Context().Deadline()
 			assert.True(t, bounded, "a delivery must carry a deadline")
-			assert.InDelta(t, notificationTimeout.Seconds(), time.Until(deadline).Seconds(), 5)
+			assert.InDelta(t, 15, time.Until(deadline).Seconds(), 2)
 			body, _ := io.ReadAll(req.Body)
 			assert.Equal(t, `{"a":1}`, string(body))
 			return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(`{"id":"p1"}`))}, nil
@@ -171,4 +175,89 @@ func TestNewStrategies_StoreTheTrimmedURL(t *testing.T) {
 	}, client)
 	require.NoError(t, err)
 	assert.Equal(t, "https://mm.example.com", mattermost.baseURL)
+}
+
+// TestDeliverPost_Redirects covers a receiver URL that has moved. net/http follows a 301,
+// 302 or 303 as a GET without the body, and a 200 to that GET would read as a delivery.
+func TestDeliverPost_Redirects(t *testing.T) {
+	deliver := func(t *testing.T, status int, allowed ...int) (received []string, err error) {
+		t.Helper()
+		mux := http.NewServeMux()
+		mux.HandleFunc("/old", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", "/new?token=s3cr3t")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`moved to <a href="/new?token=s3cr3t">here</a>`))
+		})
+		mux.HandleFunc("/new", func(_ http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			received = append(received, r.Method+" "+string(body))
+		})
+		server := httptest.NewServer(mux)
+		defer server.Close()
+
+		_, err = deliverPost(NewHTTPClient(), "webhook", server.URL+"/old", nil, []byte("payload"), append(allowed, http.StatusOK))
+		return received, err
+	}
+
+	for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther} {
+		t.Run(fmt.Sprintf("%d is refused", status), func(t *testing.T) {
+			received, err := deliver(t, status)
+
+			require.ErrorContains(t, err, "redirect")
+			assert.NotContains(t, err.Error(), "s3cr3t", "a receiver URL is a credential")
+			assert.NotContains(t, err.Error(), "127.0.0.1")
+			assert.Empty(t, received)
+		})
+	}
+
+	// Some receivers process the POST and answer with a redirect to its result.
+	t.Run("302 is a success when it is allowed", func(t *testing.T) {
+		received, err := deliver(t, http.StatusFound, http.StatusFound)
+
+		require.NoError(t, err)
+		assert.Empty(t, received)
+	})
+
+	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(fmt.Sprintf("%d keeps the body and is followed", status), func(t *testing.T) {
+			received, err := deliver(t, status)
+
+			require.NoError(t, err)
+			assert.Equal(t, []string{"POST payload"}, received)
+		})
+	}
+}
+
+// A same-host redirect keeps the credential headers, so a step down to http would send
+// them in the clear.
+func TestDeliverPost_RefusesAStepDownFromHTTPS(t *testing.T) {
+	var reached atomic.Bool
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer plain.Close()
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/hook?token=s3cr3t", http.StatusTemporaryRedirect)
+	}))
+	defer secure.Close()
+	client := NewHTTPClient()
+	client.Transport = secure.Client().Transport
+
+	_, err := deliverPost(client, "webhook", secure.URL, nil, []byte("payload"), []int{http.StatusOK})
+
+	require.ErrorIs(t, err, helpers.ErrInsecureRedirect)
+	assert.NotContains(t, err.Error(), "s3cr3t")
+	assert.False(t, reached.Load())
+}
+
+func TestDeliverPost_StopsARedirectLoop(t *testing.T) {
+	var hops atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hops.Add(1)
+		http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
+	}))
+	defer server.Close()
+
+	_, err := deliverPost(NewHTTPClient(), "webhook", server.URL, nil, []byte("payload"), []int{http.StatusOK})
+
+	require.Error(t, err)
+	assert.Equal(t, int32(helpers.MaxRedirects), hops.Load())
 }

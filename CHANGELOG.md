@@ -51,11 +51,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   first lookup of its endpoints. They share one lookup.
 - `POST /api/v1/tasks` answers `406` for an empty `images` list. It answered `503`, which
   looked like an outage.
+- The client keeps polling when the connection drops partway through a status reply. It
+  failed the CI job while the deployment carried on.
+- A webhook or Mattermost URL that answers with a `301`, `302` or `303` redirect is logged as
+  a failed notification. The redirect was followed without the message, so a lost
+  notification could look delivered. A webhook receiver that redirects after accepting the
+  message needs that code in `WEBHOOK_ALLOWED_RESPONSE_CODES`.
 
 ### Security
 
 - The server's pages can no longer be shown in a frame, not even by another page on the same
   host. `X-Frame-Options` is now `DENY`, and the content security policy forbids frames.
+- Notifications no longer follow a redirect from `https` to `http`, which would send the
+  receiver's credential in the clear.
 
 ## [1.9.0] - 2026-12-21
 
