@@ -49,8 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unless access is refused. It could show a wrong state until the next change or reconnect.
 - Requests no longer queue behind each other while the OIDC provider is slow to answer the
   first lookup of its endpoints. They share one lookup.
-- `HEAD` requests to `/livez` and `/readyz` report the real state. They always answered
-  `200`, even when the server was not ready.
 - `POST /api/v1/tasks` answers `406` for an empty `images` list. It answered `503`, which
   looked like an outage.
 
