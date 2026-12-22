@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"slices"
@@ -160,7 +161,7 @@ func (monitor *DeploymentMonitor) resolveRefresh(task models.Task) bool {
 // per-task Refresh override (or ARGO_REFRESH_APP) to false for apps that never settle (issue #334).
 //
 // The duration is recorded under the app name, so this is for an application ArgoCD has
-// already confirmed. A task's first fetch goes through ConfirmApplication instead.
+// already confirmed. A task's first fetch goes through AwaitApplication instead.
 func (monitor *DeploymentMonitor) FetchApplication(ctx context.Context, appName string, refresh bool) (*models.Application, error) {
 	if !refresh {
 		return monitor.argo.api.GetApplication(ctx, appName, false)
@@ -172,11 +173,10 @@ func (monitor *DeploymentMonitor) FetchApplication(ctx context.Context, appName 
 	return app, err
 }
 
-// ConfirmApplication performs a task's first fetch — the call that decides whether ArgoCD
-// has the application at all. A requested refresh is timed as in FetchApplication, but the
-// duration is recorded only once the call succeeded: an app name ArgoCD never answered for
-// is only what the submission claimed, and submission takes any name without a credential,
-// so recording it would mint a series per bad request (issue #552).
+// ConfirmApplication makes one attempt at a task's first fetch. A requested refresh is timed
+// as in FetchApplication, but recorded only once the call succeeded: submission takes any app
+// name without a credential, so recording an unconfirmed one would mint a series per bad
+// request (issue #552).
 func (monitor *DeploymentMonitor) ConfirmApplication(ctx context.Context, appName string, refresh bool) (*models.Application, error) {
 	start := time.Now()
 
@@ -190,6 +190,71 @@ func (monitor *DeploymentMonitor) ConfirmApplication(ctx context.Context, appNam
 	}
 
 	return app, nil
+}
+
+// AwaitApplication performs a task's first fetch, waiting out an unreachable ArgoCD for as
+// long as the task's rollout window; any other failure is returned at once. It gives up early,
+// with the sentinel naming why, once the task is no longer this replica's to finish. The
+// returned duration is the time lost to the outage, zero when the first attempt succeeded.
+func (monitor *DeploymentMonitor) AwaitApplication(task models.Task, abandoned func() bool) (*models.Application, time.Duration, error) {
+	refresh := monitor.resolveRefresh(task)
+	retryOptions, window := monitor.configureRetryOptions(task)
+
+	ctx, cancel := context.WithTimeout(context.Background(), window)
+	defer cancel()
+
+	var (
+		app       *models.Application
+		outageErr error
+		start     = time.Now()
+	)
+	err := retry.New(append(retryOptions, retry.Context(ctx))...).Do(func() error {
+		if ended := monitor.taskEndedElsewhere(task.Id); ended != nil {
+			return retry.Unrecoverable(ended)
+		}
+		if outageErr != nil && abandoned() {
+			return retry.Unrecoverable(errLeaseLost)
+		}
+
+		fetched, fetchErr := monitor.ConfirmApplication(ctx, task.App, refresh)
+		if fetchErr == nil {
+			app = fetched
+			return nil
+		}
+		if task.IsAppNotFoundError(fetchErr) || errors.Is(fetchErr, helpers.ErrInsecureRedirect) || !isArgoUnavailable(fetchErr) {
+			return retry.Unrecoverable(fetchErr)
+		}
+
+		slog.Warn("ArgoCD is unavailable; waiting to start the deployment", "error", fetchErr, "app", task.App, "id", task.Id)
+		// The window closing mid-request reports only itself, so the last real cause is kept.
+		if outageErr == nil || ctx.Err() == nil {
+			outageErr = fetchErr
+		}
+		return fetchErr
+	})
+
+	switch {
+	case err == nil && outageErr == nil:
+		return app, 0, nil
+	case err == nil:
+		return app, time.Since(start), nil
+	case errors.Is(err, context.DeadlineExceeded) && outageErr != nil:
+		return nil, 0, outageErr
+	default:
+		return nil, 0, err
+	}
+}
+
+// withoutOutage returns task with the time AwaitApplication lost to an outage taken off its
+// rollout window, so the wait and the polling share one window, give or take a poll interval.
+func (monitor *DeploymentMonitor) withoutOutage(task models.Task, outage time.Duration) models.Task {
+	if outage <= 0 {
+		return task
+	}
+
+	// At least one second: a zero timeout reads as "use the instance default".
+	task.Timeout = max(1, int((monitor.rolloutWindow(task) - outage).Seconds()))
+	return task
 }
 
 // StoreInitialAppStatus caches the initial rollout status for comparison during monitoring.
@@ -724,6 +789,10 @@ func isArgoUnavailable(err error) bool {
 	}
 	// Context cancellation surfaced bare by the retry loop, not wrapped in url.Error.
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	// The connection was cut while the response body was being read.
+	if errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
 	// ArgoCD responded with a server error: the app state is unknown.

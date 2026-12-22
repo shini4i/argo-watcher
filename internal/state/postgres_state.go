@@ -560,13 +560,13 @@ func (state *PostgresState) SweepObsoleteTasks() error {
 		return err
 	}
 
-	// A live lease means a replica is monitoring this rollout right now — a resumed
-	// deployment is older than the window by definition — and the monitor stops
-	// polling as soon as it reads "aborted" (issue #562). Only tasks nobody is
-	// watching are given up on.
-	slog.Debug("Marking unclaimed in progress tasks older than 1 hour as aborted...")
+	// A live lease means a replica is monitoring this rollout, and the monitor stops
+	// polling as soon as it reads "aborted" (issue #562). Only tasks nobody is watching
+	// are given up on, and only past their own rollout window: until then the reaper can
+	// still resume them.
+	slog.Debug("Marking unclaimed in progress tasks past their rollout window as aborted...")
 	if err := state.orm.Where(whereStatusEquals, models.StatusInProgressMessage).
-		Where("created < now() - interval '1 hour'").
+		Where("created < now() - make_interval(secs => timeout + ?)", TaskStaleThresholdSeconds).
 		Where("lease_expires_at IS NULL OR lease_expires_at <= now()").
 		Updates(&state_models.TaskModel{
 			Status:       models.StatusAborted,

@@ -194,8 +194,7 @@ func TestResumeRollout_KeepsTheOriginalDeadline(t *testing.T) {
 	application.Status.Summary.Images = []string{"app:v1"}
 	application.Status.Sync.Status = "Synced"
 	application.Status.Health.Status = "Healthy"
-	// The initial fetch runs unbounded by design; the polling loop is what carries
-	// the rollout deadline, so that is where the resumed window is observable.
+	// Both the first fetch and the single poll carry the resumed window as a deadline.
 	var polledWindows []time.Duration
 	apiMock.EXPECT().GetApplication(gomock.Any(), task.App, gomock.Any()).
 		DoAndReturn(func(ctx context.Context, _ string, _ bool) (*models.Application, error) {
@@ -217,7 +216,7 @@ func TestResumeRollout_KeepsTheOriginalDeadline(t *testing.T) {
 
 	updater.ResumeRollout(task, neverDraining)
 
-	require.NotEmpty(t, polledWindows, "the resumed rollout must be polled under a deadline")
+	require.Len(t, polledWindows, 2, "the first fetch and the poll must both run under a deadline")
 	for _, window := range polledWindows {
 		assert.Less(t, window, time.Duration(task.Timeout)*time.Second,
 			"a resumed rollout must get what is left of its window, never a fresh one")

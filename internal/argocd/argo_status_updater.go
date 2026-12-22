@@ -199,7 +199,7 @@ func (updater *ArgoStatusUpdater) WaitForRollout(task models.Task, resumed bool,
 		slog.Info("Deployment superseded by a newer deployment for the same app; stopping.", "id", task.Id)
 		task.Status = models.StatusCancelledMessage
 	case errors.Is(err, errTaskAborted):
-		// The staleness sweep gave up on this task an hour after it was created and wrote
+		// The staleness sweep gave up on this task well past its rollout window and wrote
 		// "aborted" with its own reason. Stop without a status of our own, and report the
 		// outcome the sweep decided.
 		slog.Info("Deployment already given up on by the staleness sweep; stopping.", "id", task.Id)
@@ -258,16 +258,11 @@ func (updater *ArgoStatusUpdater) abortedWriteBackCause(taskId string, abandoned
 // managed, and polls the rollout. The returned bool reports whether ArgoCD confirmed the
 // application: every metric carrying the app name waits for that (issue #552).
 func (updater *ArgoStatusUpdater) waitForApplicationDeployment(task models.Task, abandoned func() bool) (*models.Application, time.Duration, bool, error) {
-	if ended := updater.monitor.taskEndedElsewhere(task.Id); ended != nil {
-		return nil, 0, false, ended
-	}
-
-	// The initial fetch happens before the timed polling loop, so it is bounded only by
-	// the HTTP client's per-request timeout rather than the rollout deadline.
-	app, err := updater.monitor.ConfirmApplication(context.Background(), task.App, updater.monitor.resolveRefresh(task))
+	app, outage, err := updater.monitor.AwaitApplication(task, abandoned)
 	if err != nil {
 		return nil, 0, false, err
 	}
+	task = updater.monitor.withoutOutage(task, outage)
 
 	// Done here rather than next to AddDeploymentOutcome: the zero samples must be scraped
 	// during the rollout that follows. A deployment finishing inside one scrape interval —

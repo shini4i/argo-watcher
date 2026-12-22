@@ -373,6 +373,45 @@ func TestPostgresState_SweepObsoleteTasksSparesLeasedTasks(t *testing.T) {
 	assert.Equal(t, models.StatusAborted, abandoned.Status)
 }
 
+// TestPostgresState_SweepObsoleteTasksSparesALongerTimeout pins that an unattended task
+// is given up on only after its own rollout window plus the staleness threshold. The
+// sweep runs at startup, before the reaper first claims, so a shorter limit would abort
+// a rollout this very replica is about to resume.
+func TestPostgresState_SweepObsoleteTasksSparesALongerTimeout(t *testing.T) {
+	env := newPostgresTestEnv(t)
+
+	longTask := sampleTask("LongRollout")
+	longTask.Timeout = TaskStaleThresholdSeconds * 2
+	stored := env.addTask(t, longTask)
+
+	db, err := env.state.orm.DB()
+	require.NoError(t, err)
+	age := func(seconds int) {
+		_, err := db.Exec(
+			"UPDATE tasks SET created = now() - make_interval(secs => $1), lease_expires_at = now() - interval '1 second' WHERE id = $2",
+			float64(seconds), stored.Id)
+		require.NoError(t, err)
+	}
+
+	age(TaskStaleThresholdSeconds + 60)
+	require.NoError(t, env.state.SweepObsoleteTasks())
+	got, err := env.state.GetTask(stored.Id)
+	require.NoError(t, err)
+	assert.Equal(t, models.StatusInProgressMessage, got.Status)
+
+	age(longTask.Timeout + TaskStaleThresholdSeconds - 60)
+	require.NoError(t, env.state.SweepObsoleteTasks())
+	got, err = env.state.GetTask(stored.Id)
+	require.NoError(t, err)
+	assert.Equal(t, models.StatusInProgressMessage, got.Status, "the threshold is added to the timeout")
+
+	age(longTask.Timeout + TaskStaleThresholdSeconds + 60)
+	require.NoError(t, env.state.SweepObsoleteTasks())
+	got, err = env.state.GetTask(stored.Id)
+	require.NoError(t, err)
+	assert.Equal(t, models.StatusAborted, got.Status)
+}
+
 func TestPostgresState_Check(t *testing.T) {
 	env := newPostgresTestEnv(t)
 	assert.True(t, env.state.Check())

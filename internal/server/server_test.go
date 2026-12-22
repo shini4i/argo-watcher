@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -56,7 +55,7 @@ func TestNewServer_KeepsCallersLogger(t *testing.T) {
 
 	origLogger := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(origLogger) })
-	var buf bytes.Buffer
+	var buf logBuffer
 	sentinel := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	slog.SetDefault(sentinel)
 

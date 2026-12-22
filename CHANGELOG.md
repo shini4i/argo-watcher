@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page.
 - The app tokens page marks a token as expired when its expiry passes. It kept showing
   the token as active until the page was reloaded.
+- A deployment submitted while Argo CD is briefly unreachable, for example during its
+  restart, now waits for it instead of being marked `aborted` at once. The wait counts
+  against the deployment's timeout.
+- With Postgres, a deployment left without a replica is marked `aborted` only an hour after
+  its own timeout has passed. Rollouts with a long timeout were given up on an hour after
+  submission, so a restarted server could abort one it should have resumed.
 
 ## [1.9.0] - 2026-12-21
 
