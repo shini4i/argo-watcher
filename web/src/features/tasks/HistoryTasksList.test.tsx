@@ -40,11 +40,11 @@ describe('HistoryTasksList', () => {
     expect(document.title).toBe('Original title');
   });
 
-  it('says so when there is no history', async () => {
+  it('names the default window when it holds no deployments', async () => {
     await renderPage();
 
-    expect(await screen.findByText('No history yet')).toBeInTheDocument();
-    expect(screen.getByText(/Adjust filters/)).toBeInTheDocument();
+    expect(await screen.findByText('No deployments in the last 24 hours')).toBeInTheDocument();
+    expect(screen.getByText(/Pick a longer date range/)).toBeInTheDocument();
   });
 
   it('reads under the filters in the URL and the page size stored under its own key', async () => {

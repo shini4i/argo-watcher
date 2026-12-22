@@ -34,8 +34,8 @@ export const HistoryTasksList = () => {
       emptyComponent={
         <EmptyState
           icon="filter"
-          title="No history yet"
-          description="Adjust filters or wait for past deployments to sync."
+          title="No deployments in the last 24 hours"
+          description="Pick a longer date range to see older ones."
         />
       }
     />

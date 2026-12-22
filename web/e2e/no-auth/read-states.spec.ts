@@ -5,7 +5,7 @@ const SERVER_ERROR = 'The Argo Watcher server returned an error';
 
 for (const { list, path, emptyTitle } of [
   { list: 'Recent', path: '/tasks', emptyTitle: 'No recent tasks so far…' },
-  { list: 'History', path: '/history', emptyTitle: 'No history yet' },
+  { list: 'History', path: '/history', emptyTitle: 'No deployments in the last 24 hours' },
 ]) {
   test.describe(`${list} read states`, () => {
     test('an empty list says so', async ({ page }) => {

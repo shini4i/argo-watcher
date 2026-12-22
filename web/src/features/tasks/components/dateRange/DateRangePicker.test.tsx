@@ -31,8 +31,13 @@ describe('DateRangePicker', () => {
     vi.stubEnv('TZ', 'UTC');
   });
 
-  it('renders "Select date range" placeholder when value is empty', () => {
+  it('names the default window when no range is picked', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
+    expect(screen.getByRole('button', { name: /Last 24 hours/ })).toBeInTheDocument();
+  });
+
+  it('asks for a range when only one end is known', () => {
+    render(<DateRangePicker value={{ start: 1_776_643_200, end: null }} onApply={() => {}} />);
     expect(screen.getByRole('button', { name: /Select date range/ })).toBeInTheDocument();
   });
 
@@ -45,7 +50,7 @@ describe('DateRangePicker', () => {
 
   it('opens the popover with presets and a calendar grid', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     expect(screen.getByRole('listbox', { name: 'Date range presets' })).toBeInTheDocument();
     expect(screen.getByRole('grid', { name: 'Calendar' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Today' })).toBeInTheDocument();
@@ -64,26 +69,26 @@ describe('DateRangePicker', () => {
   it('discards an uncommitted selection when the popover is reopened', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(screen.getByRole('option', { name: 'Today' }));
     expect(screen.getByRole('button', { name: 'Apply' })).not.toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     // A clean draft is what re-disables Apply.
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
   });
 
   it('disables Apply until a complete and dirty range is selected', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
   });
 
   it('selecting a preset enables Apply and emits the computed range', () => {
     const onApply = vi.fn();
     render(<DateRangePicker value={{ start: null, end: null }} onApply={onApply} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(screen.getByRole('option', { name: 'Last 7 days' }));
     const apply = screen.getByRole('button', { name: 'Apply' });
     expect(apply).not.toBeDisabled();
@@ -97,7 +102,7 @@ describe('DateRangePicker', () => {
   it('clicking two day cells sets start then end; second-earlier click swaps them', () => {
     const onApply = vi.fn();
     render(<DateRangePicker value={{ start: null, end: null }} onApply={onApply} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(dayCell('27 April 2026'));
     fireEvent.click(dayCell('20 April 2026'));
 
@@ -114,7 +119,7 @@ describe('DateRangePicker', () => {
     const empty = () => <DateRangePicker value={{ start: null, end: null }} onApply={onApply} />;
     const { rerender } = render(empty());
 
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(dayCell('20 April 2026'));
 
     rerender(empty());
@@ -133,7 +138,7 @@ describe('DateRangePicker', () => {
     const empty = () => <DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />;
     const { rerender } = render(empty());
 
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
     expect(screen.getByText('March 2026')).toBeInTheDocument();
 
@@ -149,7 +154,7 @@ describe('DateRangePicker', () => {
       <DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     rerender(<DateRangePicker value={{ start, end }} onApply={() => {}} />);
 
     expect(screen.getByText('February 2026')).toBeInTheDocument();
@@ -179,7 +184,7 @@ describe('DateRangePicker', () => {
     mockTimezone = 'local';
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
 
     expect(screen.getByText('May 2026')).toBeInTheDocument();
     expect(dayCell('1 May 2026')).toBeInTheDocument();
@@ -188,7 +193,7 @@ describe('DateRangePicker', () => {
   it('Cancel closes the popover without firing onApply', () => {
     const onApply = vi.fn();
     render(<DateRangePicker value={{ start: null, end: null }} onApply={onApply} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(screen.getByRole('option', { name: 'Today' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onApply).not.toHaveBeenCalled();
@@ -196,7 +201,7 @@ describe('DateRangePicker', () => {
 
   it('shows no day-count while only one endpoint is picked', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(dayCell('20 April 2026'));
 
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
@@ -204,7 +209,7 @@ describe('DateRangePicker', () => {
 
   it('counts a single-day range as one day', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(dayCell('20 April 2026'));
     fireEvent.click(dayCell('20 April 2026'));
 
@@ -213,7 +218,7 @@ describe('DateRangePicker', () => {
 
   it('pluralises a multi-day range', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
     fireEvent.click(dayCell('20 April 2026'));
     fireEvent.click(dayCell('27 April 2026'));
 
@@ -222,7 +227,7 @@ describe('DateRangePicker', () => {
 
   it('browses back from January into the previous December', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
 
     const previous = screen.getByRole('button', { name: 'Previous month' });
     for (let i = 0; i < 4; i++) fireEvent.click(previous);
@@ -232,7 +237,7 @@ describe('DateRangePicker', () => {
 
   it('browses forward from December into the next January', () => {
     render(<DateRangePicker value={{ start: null, end: null }} onApply={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: /Select date range/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Last 24 hours/ }));
 
     const next = screen.getByRole('button', { name: 'Next month' });
     for (let i = 0; i < 9; i++) fireEvent.click(next);

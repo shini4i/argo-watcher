@@ -20,6 +20,7 @@ on:
       - 'Taskfile.yml'
       # task test runs task docs, which runs this script.
       - 'docs/scripts/build-swagger.sh'
+      - '.github/workflows/run-tests.yml'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
@@ -39,6 +40,7 @@ on:
       - 'Taskfile.yml'
       # task test runs task docs, which runs this script.
       - 'docs/scripts/build-swagger.sh'
+      - '.github/workflows/run-tests.yml'
 
 jobs:
   lint:

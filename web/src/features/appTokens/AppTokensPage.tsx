@@ -19,16 +19,14 @@ import { tokens as designTokens } from '../../theme/tokens';
 import { holdRedirects } from '../../auth/redirectHold';
 import { usePermissions } from '../../auth/useSession';
 import { useNotify } from '../../shared/providers/NotificationProvider';
-import { formatDateTime, hasPrivilegedAccess } from '../../shared/utils';
+import { useTimezone } from '../../shared/providers/TimezoneProvider';
+import { hasPrivilegedAccess } from '../../shared/utils';
 import { useAppTokensAvailable } from '../../shared/hooks/useAppTokensAvailable';
 import { useNowTicker } from '../../shared/hooks/useNowTicker';
 import { type AppToken, describeScope, isTokenActive } from './appTokensService';
 import { useAppTokens } from './useAppTokens';
 import { IssueTokenDialog } from './IssueTokenDialog';
 import { SecretRevealDialog } from './SecretRevealDialog';
-
-/** Renders a timestamp, or an em dash where the server sent none. */
-const timestamp = (value?: number): string => (value ? formatDateTime(value) : '—');
 
 /** Revoked, Expired or Active; re-checks expiry every second while the page is open. */
 const StatusChip = ({ token }: { token: AppToken }) => {
@@ -49,6 +47,7 @@ const StatusChip = ({ token }: { token: AppToken }) => {
  */
 export const AppTokensPage = () => {
   const notify = useNotify();
+  const { formatDate } = useTimezone();
   const available = useAppTokensAvailable();
   const { groups, privilegedGroups } = usePermissions();
   const { tokens, loading, error, issue, revoke } = useAppTokens();
@@ -174,9 +173,9 @@ export const AppTokensPage = () => {
                     <TableCell>{describeScope(token)}</TableCell>
                     <TableCell>{token.description || '—'}</TableCell>
                     <TableCell>{token.created_by}</TableCell>
-                    <TableCell>{timestamp(token.created_at)}</TableCell>
-                    <TableCell>{token.expires_at ? timestamp(token.expires_at) : 'Never'}</TableCell>
-                    <TableCell>{timestamp(token.last_used_at)}</TableCell>
+                    <TableCell>{formatDate(token.created_at)}</TableCell>
+                    <TableCell>{token.expires_at ? formatDate(token.expires_at) : 'Never'}</TableCell>
+                    <TableCell>{formatDate(token.last_used_at)}</TableCell>
                     <TableCell>
                       <StatusChip token={token} />
                     </TableCell>

@@ -155,7 +155,7 @@ test.describe('History filters', () => {
     await page.getByPlaceholder('Filter by app').click();
     await page.getByRole('option', { name: appName(2) }).click();
     await expect(viewLinks(page)).toHaveCount(1);
-    await page.getByRole('button', { name: 'Select date range' }).click();
+    await page.getByRole('button', { name: 'Last 24 hours' }).click();
     await page.getByRole('option', { name: 'Last 7 days' }).click();
     await page.getByRole('button', { name: 'Apply' }).click();
     await expect(page).toHaveURL(/startDate=\d+/);
