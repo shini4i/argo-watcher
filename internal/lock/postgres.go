@@ -5,11 +5,12 @@ import (
 	"hash/fnv"
 	"io"
 	"log/slog"
-	"math/rand"
 	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+
+	"github.com/shini4i/argo-watcher/internal/helpers"
 )
 
 // PostgresLocker is a Locker backed by PostgreSQL advisory locks.
@@ -89,15 +90,7 @@ func (p *PostgresLocker) tryWithLock(lockID int64, key string, f func() error) (
 // lockPollDelay returns how long to wait before re-probing a held lock, given the
 // 0-based number of probes already refused.
 func lockPollDelay(attempt uint) time.Duration {
-	ceiling := lockBasePollInterval << attempt
-	// Guard the shift: a large attempt count overflows to <= 0; saturate at the cap.
-	if ceiling <= 0 || ceiling > lockMaxPollInterval {
-		ceiling = lockMaxPollInterval
-	}
-	// math/rand is deliberate: this jitter only de-synchronises waiters. It guards
-	// no secret and gates no security decision.
-	// #nosec G404
-	return time.Duration(rand.Int63n(int64(ceiling) + 1)) // NOSONAR: pseudorandom is safe here (poll jitter, not a security context)
+	return helpers.JitteredBackoff(attempt, lockBasePollInterval, lockMaxPollInterval)
 }
 
 // GenerateLockID creates a deterministic 64-bit integer from a string key, using

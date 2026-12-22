@@ -26,11 +26,14 @@ func TestLockPollDelay(t *testing.T) {
 			if ceiling > lockMaxPollInterval {
 				ceiling = lockMaxPollInterval
 			}
+			var highest time.Duration
 			for range 200 {
 				delay := lockPollDelay(attempt)
 				assert.GreaterOrEqual(t, delay, time.Duration(0))
 				assert.LessOrEqual(t, delay, ceiling)
+				highest = max(highest, delay)
 			}
+			assert.Greater(t, highest, ceiling/2, "attempt %d", attempt)
 		}
 	})
 

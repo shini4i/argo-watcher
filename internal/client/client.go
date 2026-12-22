@@ -173,15 +173,7 @@ func (watcher *Watcher) addTask(ctx context.Context, task models.Task) (string, 
 
 	url := fmt.Sprintf("%s/api/v1/tasks", watcher.baseUrl)
 
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewBuffer(requestBody))
-	if err != nil {
-		return "", err
-	}
-
-	request.Header.Set("Content-Type", "application/json; charset=UTF-8")
-	watcher.auth.apply(request)
-
-	response, err := watcher.client.Do(request)
+	response, err := watcher.doRequest(ctx, http.MethodPost, url, bytes.NewReader(requestBody))
 	if err != nil {
 		return "", err
 	}

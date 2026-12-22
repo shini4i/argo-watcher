@@ -357,6 +357,24 @@ func TestAddTaskDeployTokenHeader(t *testing.T) {
 	}
 }
 
+func TestAddTask_DeclaresAJSONBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "application/json; charset=UTF-8", r.Header.Get("Content-Type"))
+		var received models.Task
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&received))
+		assert.Equal(t, retryTestTask.App, received.App)
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"id":"task-id"}`))
+	}))
+	defer server.Close()
+
+	id, err := newTestWatcher(server.URL).addTask(context.Background(), retryTestTask)
+
+	require.NoError(t, err)
+	assert.Equal(t, "task-id", id)
+}
+
 // TestAddTaskDebugLogOmitsRequest guards that debug mode never writes the submitted
 // request to the log: the client runs in CI, whose job output is persisted and widely
 // readable, so neither a request dump nor the credential may appear there.

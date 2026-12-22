@@ -27,12 +27,15 @@ type transientError struct {
 func (e transientError) Error() string { return e.err.Error() }
 func (e transientError) Unwrap() error { return e.err }
 
-// doRequest presents the configured credential on every request it sends.
-// Cancelling ctx aborts the request in flight.
+// doRequest presents the configured credential on every request it sends. A non-nil body
+// is declared as JSON. Cancelling ctx aborts the request in flight.
 func (watcher *Watcher) doRequest(ctx context.Context, method, url string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json; charset=UTF-8")
 	}
 	watcher.auth.apply(req)
 	return watcher.client.Do(req)

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/shini4i/argo-watcher/internal/helpers"
 	"github.com/shini4i/argo-watcher/internal/models"
 	"github.com/shini4i/argo-watcher/internal/updater"
 )
@@ -213,16 +213,7 @@ const (
 // number of the attempt that just failed. The full jitter it applies also
 // de-synchronises multiple argo-watcher instances contending on one repo.
 func gitUpdateBackoff(attempt uint) time.Duration {
-	ceiling := gitUpdateBaseBackoff << (attempt - 1)
-	// Guard the shift: a large attempt count overflows to <= 0; saturate at cap.
-	if ceiling <= 0 || ceiling > gitUpdateMaxBackoff {
-		ceiling = gitUpdateMaxBackoff
-	}
-	// math/rand is deliberate: this jitter only de-synchronises retries
-	// (anti-thundering-herd). It guards no secret and gates no security
-	// decision, so a non-crypto RNG is correct.
-	// #nosec G404
-	return time.Duration(rand.Int63n(int64(ceiling) + 1)) // NOSONAR: pseudorandom is safe here (retry jitter, not a security context)
+	return helpers.JitteredBackoff(attempt-1, gitUpdateBaseBackoff, gitUpdateMaxBackoff)
 }
 
 // runGitUpdateWithRetry runs the clone+update sequence with per-attempt bounded
