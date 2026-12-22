@@ -105,9 +105,8 @@ func (updater *ArgoStatusUpdater) Init(argo Argo, cfg ArgoStatusUpdaterConfig) e
 	return nil
 }
 
-// Close releases resources held by the updater, draining any in-flight batch
-// write-backs (bounded by ctx) so a graceful shutdown does not abandon queued
-// commits nor overrun its deadline.
+// Close refuses new git write-backs and waits, bounded by ctx, for the running ones, so a
+// graceful shutdown neither abandons a commit nor overruns its deadline.
 func (updater *ArgoStatusUpdater) Close(ctx context.Context) {
 	if updater.gitUpdater != nil {
 		updater.gitUpdater.Close(ctx)

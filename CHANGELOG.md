@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With Postgres, a deployment left without a replica is marked `aborted` only an hour after
   its own timeout has passed. Rollouts with a long timeout were given up on an hour after
   submission, so a restarted server could abort one it should have resumed.
+- A graceful shutdown now waits for a git write-back in progress when batching is off, as
+  it already did with batching on. The process could exit in the middle of a push.
+- A write-back to `HEAD` now fails at once and names the setting that needs a branch name.
+  It used to retry the clone until its attempts ran out, with an error that did not say why.
+- With batching on, two applications sharing one override file no longer differ when the
+  push fails. The second was reported as written although its tag never reached Git.
 
 ## [1.9.0] - 2026-12-21
 

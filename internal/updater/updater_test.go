@@ -505,7 +505,12 @@ func TestCommitAppLocal_NoChangeReportsNotCommitted(t *testing.T) {
 
 	committed, err = repo.CommitAppLocal("app-a", "apps", "", params, nil)
 	require.NoError(t, err)
-	assert.False(t, committed, "unchanged content must report not committed so the push is skipped")
+	assert.True(t, committed, "the matching content is not on the remote yet, so it still needs the push")
+
+	require.NoError(t, repo.Push(context.Background()))
+	committed, err = repo.CommitAppLocal("app-a", "apps", "", params, nil)
+	require.NoError(t, err)
+	assert.False(t, committed, "content already on the remote must report not committed so the push is skipped")
 }
 
 func TestCommitAppLocal_PathTraversalRejected(t *testing.T) {
@@ -930,10 +935,10 @@ func renderOverride(t *testing.T, content *ArgoOverrideFile) []byte {
 // the write-back flow performs; tests that assert on remote state use it directly.
 func commitLocalAndPush(t *testing.T, repo *GitRepo, fullPath, msg string, content *ArgoOverrideFile) {
 	t.Helper()
-	committed, err := repo.commitLocal(fullPath, msg, renderOverride(t, content))
+	committed, err := repo.commitLocal(fullPath, msg, renderOverride(t, content), nil)
 	require.NoError(t, err)
 	require.True(t, committed)
-	require.NoError(t, repo.push(context.Background()))
+	require.NoError(t, repo.Push(context.Background()))
 }
 
 func TestCommitLocal_SkipsWhenContentUnchanged(t *testing.T) {
@@ -954,7 +959,7 @@ func TestCommitLocal_SkipsWhenContentUnchanged(t *testing.T) {
 	headBefore, err := localRepo.Head()
 	require.NoError(t, err)
 
-	committed, err := repo.commitLocal(fullPath, "msg", renderOverride(t, params))
+	committed, err := repo.commitLocal(fullPath, "msg", renderOverride(t, params), nil)
 	require.NoError(t, err)
 	assert.False(t, committed, "unchanged content must report not committed")
 
@@ -1042,7 +1047,7 @@ func TestCommitLocal_WriteFileError(t *testing.T) {
 	fullPath := filepath.Join(localPath, "apps")
 	require.NoError(t, os.Mkdir(fullPath, 0755))
 
-	_, err = repo.commitLocal(fullPath, "msg", renderOverride(t, &ArgoOverrideFile{}))
+	_, err = repo.commitLocal(fullPath, "msg", renderOverride(t, &ArgoOverrideFile{}), nil)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to write override file")
 }

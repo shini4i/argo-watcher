@@ -158,6 +158,33 @@ func TestNewGitopsRepo_WriteBackMode(t *testing.T) {
 		assert.Equal(t, "https://charts.example.com", repo.RepoUrl)
 	})
 
+	t.Run("HEAD is refused on a single-source app", func(t *testing.T) {
+		spec := singleSource
+		spec.Source.TargetRevision = "HEAD"
+		_, err := NewGitopsRepo(&Application{Spec: spec}, "/cache")
+		assert.ErrorContains(t, err, "spec.source.targetRevision")
+	})
+
+	t.Run("HEAD is refused on a multi-source app", func(t *testing.T) {
+		annotations := inlineAnnotations()
+		annotations[writeBackMode] = "override"
+		annotations[managedGitBranch] = "HEAD"
+		app := &Application{
+			Metadata: ApplicationMetadata{Annotations: annotations},
+			Spec:     ApplicationSpec{Sources: []ApplicationSource{singleSource.Source}},
+		}
+		_, err := NewGitopsRepo(app, "/cache")
+		assert.ErrorContains(t, err, managedGitBranch)
+	})
+
+	t.Run("HEAD is refused in inline mode", func(t *testing.T) {
+		annotations := inlineAnnotations()
+		annotations[managedGitBranch] = "HEAD"
+		app := &Application{Metadata: ApplicationMetadata{Annotations: annotations}, Spec: singleSource}
+		_, err := NewGitopsRepo(app, "/cache")
+		assert.ErrorContains(t, err, managedGitBranch)
+	})
+
 	t.Run("an unknown mode is an error", func(t *testing.T) {
 		annotations := inlineAnnotations()
 		annotations[writeBackMode] = "inlined"

@@ -11,8 +11,8 @@ import (
 	"github.com/shini4i/argo-watcher/internal/updater"
 )
 
-// errWritebackDraining is the terminal cause reported when the batcher is shutting
-// down and the retry loop therefore stops early. It is distinct from a git failure:
+// errWritebackDraining is the terminal cause reported when shutdown refuses a write-back
+// or stops the batch retry loop early. It is distinct from a git failure:
 // the write-back may well succeed when the task is retried by whatever triggered it.
 var errWritebackDraining = errors.New("git write-back is draining for shutdown; not retrying")
 
@@ -128,8 +128,8 @@ func recordAttempt(batch, committed []*batchWriteRequest, outcomes map[*batchWri
 }
 
 // runBatchAttempt performs one clone + per-app commit + single push cycle. The
-// requests it returns produced a local commit this attempt — their fate still depends
-// on the push. Whether a returned error is permanent or retriable is the caller's
+// requests it returns have their change in an unpushed local commit — their fate still
+// depends on the push. Whether a returned error is permanent or retriable is the caller's
 // decision.
 func runBatchAttempt(parentCtx context.Context, repo *updater.GitRepo, opTimeout time.Duration, active []*batchWriteRequest, outcomes, commitErrs map[*batchWriteRequest]error) ([]*batchWriteRequest, error) {
 	ctx, cancel := context.WithTimeout(parentCtx, opTimeout)
@@ -157,8 +157,8 @@ func runBatchAttempt(parentCtx context.Context, repo *updater.GitRepo, opTimeout
 	return committed, nil
 }
 
-// applyRequest returns true when the request produced a local commit (its fate then
-// rides on the shared push). A per-app commit error is recorded in commitErrs and the
+// applyRequest returns true when the request's change sits in an unpushed local commit (its
+// fate then rides on the shared push). A per-app commit error is recorded in commitErrs and the
 // request is left unresolved so the next attempt retries it — mirroring the single-app
 // path, where a commit failure is also retriable rather than fatal.
 func applyRequest(repo *updater.GitRepo, req *batchWriteRequest, outcomes, commitErrs map[*batchWriteRequest]error) bool {
@@ -200,7 +200,7 @@ func applyRequest(repo *updater.GitRepo, req *batchWriteRequest, outcomes, commi
 		return false
 	}
 	if !didCommit {
-		// On-disk content already matches: nothing to push for this app.
+		// The remote already holds this content: nothing to push for this app.
 		outcomes[req] = nil
 		return false
 	}
