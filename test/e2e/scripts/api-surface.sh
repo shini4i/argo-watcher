@@ -189,7 +189,7 @@ for path in "/" "/api/v1/config" "/swagger/"; do
   csp=$(header_value content-security-policy)
   if [[ -z "$csp" ]]; then
     bad "${path}: no Content-Security-Policy"
-  elif [[ "$csp" != *"frame-ancestors 'self'"* || "$csp" != *"object-src 'none'"* ]]; then
+  elif [[ "$csp" != *"frame-ancestors 'none'"* || "$csp" != *"object-src 'none'"* ]]; then
     # The anti-clickjacking and anti-plugin half of the policy.
     bad "${path}: unexpected framing policy: ${csp}"
   elif [[ "$csp" != *"default-src 'self'"* || "$csp" != *"script-src 'self';"* ]]; then
@@ -207,7 +207,7 @@ for path in "/" "/api/v1/config" "/swagger/"; do
   fi
 
   for pair in "x-content-type-options=nosniff" \
-    "x-frame-options=SAMEORIGIN" \
+    "x-frame-options=DENY" \
     "referrer-policy=strict-origin-when-cross-origin"; do
     got=$(header_value "${pair%%=*}")
     if [[ "$got" == "${pair#*=}" ]]; then
