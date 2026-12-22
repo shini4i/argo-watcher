@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -863,4 +864,30 @@ func TestOIDCAuthService_DiscoveryIsShared(t *testing.T) {
 		assert.ErrorIs(t, service.Authenticate("token"), ErrProviderUnavailable)
 		assert.Equal(t, int32(2), attempts.Load())
 	})
+}
+
+// TestOIDCAuthService_DiscoveryRunsOnce starts callers while others are finishing, so some
+// arrive just as the shared discovery ends. None of them may start a second one.
+func TestOIDCAuthService_DiscoveryRunsOnce(t *testing.T) {
+	for range 200 {
+		var hits int32
+		service := &OIDCAuthService{}
+		require.NoError(t, service.Init("https://sso.example.com", "test", nil, time.Minute))
+		service.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			atomic.AddInt32(&hits, 1)
+			body := `{"userinfo_endpoint": "https://sso.example.com/userinfo"}`
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}
+
+		var callers sync.WaitGroup
+		for range 50 {
+			callers.Go(func() {
+				endpoint, err := service.resolveUserinfoURL()
+				assert.NoError(t, err)
+				assert.Equal(t, "https://sso.example.com/userinfo", endpoint)
+			})
+		}
+		callers.Wait()
+		require.Equal(t, int32(1), hits)
+	}
 }

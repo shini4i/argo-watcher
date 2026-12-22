@@ -52,8 +52,7 @@ type OIDCAuthService struct {
 	warnUnbound      sync.Once
 
 	discovery   singleflight.Group
-	mu          sync.Mutex // guards userinfoURL; never held during a request
-	userinfoURL string
+	userinfoURL string // accessed only inside discovery, which runs one call at a time
 }
 
 // Init validates the issuer URL and stores the service configuration. It does
@@ -107,27 +106,21 @@ func validateIssuerURL(issuerURL string) error {
 // failure is NOT cached, so the next request retries: a transient provider outage must
 // not permanently disable authentication.
 func (o *OIDCAuthService) resolveUserinfoURL() (string, error) {
-	o.mu.Lock()
-	known := o.userinfoURL
-	o.mu.Unlock()
-	if known != "" {
-		return known, nil
-	}
-
-	discovered, err, _ := o.discovery.Do("", func() (any, error) {
-		endpoint, err := o.discoverUserinfoURL()
+	endpoint, err, _ := o.discovery.Do("", func() (any, error) {
+		if o.userinfoURL != "" {
+			return o.userinfoURL, nil
+		}
+		discovered, err := o.discoverUserinfoURL()
 		if err != nil {
 			return "", err
 		}
-		o.mu.Lock()
-		defer o.mu.Unlock()
-		o.userinfoURL = endpoint
-		return endpoint, nil
+		o.userinfoURL = discovered
+		return discovered, nil
 	})
 	if err != nil {
 		return "", err
 	}
-	return discovered.(string), nil
+	return endpoint.(string), nil
 }
 
 // discoverUserinfoURL reads the userinfo endpoint from the issuer's
