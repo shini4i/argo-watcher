@@ -92,6 +92,9 @@ export const AppTokensPage = () => {
     [notify, revoke],
   );
 
+  // Shown even without access: an issued secret must stay readable until dismissed.
+  const secretDialog = <SecretRevealDialog secret={secret} onClose={() => setSecret(null)} />;
+
   // Default-deny while the config is still loading (available === null): the
   // endpoints do not exist without OIDC and Postgres, so there is nothing to manage.
   if (available !== true || !privileged) {
@@ -101,6 +104,7 @@ export const AppTokensPage = () => {
           Deploy tokens require authentication, the Postgres state backend, and privileged
           access.
         </Alert>
+        {secretDialog}
       </Box>
     );
   }
@@ -197,7 +201,7 @@ export const AppTokensPage = () => {
       )}
 
       <IssueTokenDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onIssue={handleIssue} />
-      <SecretRevealDialog secret={secret} onClose={() => setSecret(null)} />
+      {secretDialog}
     </Box>
   );
 };

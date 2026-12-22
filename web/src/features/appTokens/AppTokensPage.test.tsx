@@ -171,6 +171,25 @@ describe('AppTokensPage', () => {
     await waitFor(() => expect(released).toHaveBeenCalled());
   });
 
+  it('keeps an open secret on screen when the user loses access', async () => {
+    const user = userEvent.setup();
+    issueMock.mockResolvedValue(token({ secret: 'awt_brandNewSecret' }));
+    const { rerender } = render(<AppTokensPage />, { wrapper: createQueryClientWrapper().wrapper });
+    await user.click(await screen.findByRole('button', { name: 'Issue token' }));
+    await user.type(screen.getByLabelText(/^Applications/), 'app1');
+    await user.click(screen.getByRole('button', { name: 'Issue' }));
+    await screen.findByLabelText('Deploy token secret');
+
+    permissionsMock.mockReturnValue({ groups: [], privilegedGroups: ['admins'], isPending: false });
+    rerender(<AppTokensPage />);
+
+    expect(screen.getByLabelText('Deploy token secret')).toHaveValue('awt_brandNewSecret');
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    const released = vi.fn();
+    void redirectsReleased().then(released);
+    await waitFor(() => expect(released).toHaveBeenCalled());
+  });
+
   it('releases redirects when issuing fails', async () => {
     const user = userEvent.setup();
     issueMock.mockRejectedValue(new Error('refused'));
