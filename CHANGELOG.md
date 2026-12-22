@@ -35,6 +35,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It used to retry the clone until its attempts ran out, with an error that did not say why.
 - With batching on, two applications sharing one override file no longer differ when the
   push fails. The second was reported as written although its tag never reached Git.
+- One refused request no longer signs the user out of the web UI. The session is renewed and
+  the request repeated; signing out is left for a session that cannot be renewed.
+- When the provider issues no refresh token, an expired session leads to a sign-in that
+  returns to the same page. The web UI tried to renew it in a hidden frame, which never
+  worked. The redirect waits while a new deploy token is on screen.
+- Logging out of the web UI tells the provider which session to end, so providers such as
+  Keycloak no longer ask to confirm it.
+
+### Security
+
+- The server's pages can no longer be shown in a frame, not even by another page on the same
+  host. `X-Frame-Options` is now `DENY`, and the content security policy forbids frames.
 
 ## [1.9.0] - 2026-12-21
 

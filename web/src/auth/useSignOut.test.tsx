@@ -91,6 +91,16 @@ describe('useSignOutIfAccessDenied', () => {
     await waitFor(() => expect(authProviderMock.logout).toHaveBeenCalledTimes(1));
   });
 
+  it('tells the check when the refused request was already a repeat', async () => {
+    const { wrapper } = createQueryClientWrapper();
+    const { result } = renderHook(() => useSignOutIfAccessDenied(), { wrapper });
+    const error = deniedError(500);
+
+    await result.current(error, true);
+
+    expect(authProviderMock.checkError).toHaveBeenCalledWith(error, true);
+  });
+
   it('signs out again for a denial after the previous sign-out finished', async () => {
     const { wrapper } = createQueryClientWrapper();
     const { result } = renderHook(() => useSignOutIfAccessDenied(), { wrapper });

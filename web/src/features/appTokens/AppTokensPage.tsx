@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -16,6 +16,7 @@ import {
   Typography,
 } from '@mui/material';
 import { tokens as designTokens } from '../../theme/tokens';
+import { holdRedirects } from '../../auth/redirectHold';
 import { usePermissions } from '../../auth/useSession';
 import { useNotify } from '../../shared/providers/NotificationProvider';
 import { formatDateTime, hasPrivilegedAccess } from '../../shared/utils';
@@ -53,14 +54,24 @@ export const AppTokensPage = () => {
   const { tokens, loading, error, issue, revoke } = useAppTokens();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
+  const [issuing, setIssuing] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
 
   const privileged = hasPrivilegedAccess(groups, privilegedGroups);
 
+  // The secret is shown once, so an expired session must not take the page away from it.
+  const secretAtRisk = issuing || secret !== null;
+  useEffect(() => (secretAtRisk ? holdRedirects() : undefined), [secretAtRisk]);
+
   const handleIssue = useCallback(
     async (request: Parameters<typeof issue>[0]) => {
-      const created = await issue(request);
-      setSecret(created.secret ?? null);
+      setIssuing(true);
+      try {
+        const created = await issue(request);
+        setSecret(created.secret ?? null);
+      } finally {
+        setIssuing(false);
+      }
       notify('Deploy token issued.', { type: 'info' });
     },
     [issue, notify],
@@ -81,6 +92,9 @@ export const AppTokensPage = () => {
     [notify, revoke],
   );
 
+  // Shown even without access: an issued secret must stay readable until dismissed.
+  const secretDialog = <SecretRevealDialog secret={secret} onClose={() => setSecret(null)} />;
+
   // Default-deny while the config is still loading (available === null): the
   // endpoints do not exist without OIDC and Postgres, so there is nothing to manage.
   if (available !== true || !privileged) {
@@ -90,6 +104,7 @@ export const AppTokensPage = () => {
           Deploy tokens require authentication, the Postgres state backend, and privileged
           access.
         </Alert>
+        {secretDialog}
       </Box>
     );
   }
@@ -186,7 +201,7 @@ export const AppTokensPage = () => {
       )}
 
       <IssueTokenDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onIssue={handleIssue} />
-      <SecretRevealDialog secret={secret} onClose={() => setSecret(null)} />
+      {secretDialog}
     </Box>
   );
 };

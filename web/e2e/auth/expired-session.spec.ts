@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Request, test } from '@playwright/test';
 import {
   expectAppLoaded,
   expectOnApp,
@@ -8,6 +8,8 @@ import {
   waitForDeployed,
 } from '../helpers';
 import { viewLinks } from '../tasksApi';
+
+const TOKEN_ENDPOINT = /\/protocol\/openid-connect\/token$/;
 
 // The reader must reach the login form and be able to come back, not stop on an error panel.
 test('a session rejected mid-visit leads to the login form, and signing in recovers', async ({
@@ -24,12 +26,10 @@ test('a session rejected mid-visit leads to the login form, and signing in recov
   await expect(viewLinks(page).first()).toBeVisible();
   await expect(page.getByLabel('count unavailable')).toHaveCount(0);
 
-  // Once only: a refresh sends two list requests, and a second 401 arriving mid-sign-out starts
-  // a sign-in that competes with it.
-  await page.route(
-    url => url.pathname === '/api/v1/tasks',
-    route => route.fulfill({ status: 401, json: { status: 'unauthorized' } }),
-    { times: 1 },
+  // Every read, because one refusal alone is recovered from by renewing the token.
+  const taskList = (url: URL) => url.pathname === '/api/v1/tasks';
+  await page.route(taskList, route =>
+    route.fulfill({ status: 401, json: { status: 'unauthorized' } }),
   );
   await page.getByRole('button', { name: 'Refresh now' }).click();
 
@@ -43,9 +43,44 @@ test('a session rejected mid-visit leads to the login form, and signing in recov
     await confirm.click();
   }
 
+  await page.unroute(taskList);
   await signIn(page);
   await expectAppLoaded(page);
   expectOnApp(page);
+});
+
+// A token refused once is replaced in place, so the reader never leaves the page.
+test('a single refused read renews the token without leaving the page', async ({
+  page,
+  request,
+}) => {
+  const id = await seedTask(request, 'renewed-session');
+  await waitForDeployed(request, id);
+
+  await page.goto(`/task/${id}`);
+  await page.waitForURL(url => url.href.startsWith(KEYCLOAK_ORIGIN));
+  await signIn(page);
+  await expect(page.getByRole('button', { name: /copy task id/i })).toHaveText(id);
+
+  let leftThePage = false;
+  page.on('request', sent => {
+    leftThePage ||= sent.isNavigationRequest() && sent.frame() === page.mainFrame();
+  });
+  await page.route(
+    url => url.pathname === `/api/v1/tasks/${id}`,
+    route => route.fulfill({ status: 401, json: { status: 'unauthorized' } }),
+    { times: 1 },
+  );
+  const renewal = page.waitForResponse(TOKEN_ENDPOINT);
+  const repeated = page.waitForResponse(
+    response => response.url().endsWith(`/api/v1/tasks/${id}`) && response.ok(),
+  );
+  await page.getByRole('button', { name: 'Refresh' }).click();
+
+  expect((await renewal).ok()).toBe(true);
+  await repeated;
+  expect(leftThePage).toBe(false);
+  await expect(page.getByRole('button', { name: /copy task id/i })).toHaveText(id);
 });
 
 // No read fails here: the browser's clock alone expires the token, so only navigation can notice.
@@ -76,11 +111,15 @@ test('a session that expires in the browser is renewed by the next move to anoth
     }
   });
 
-  // Refused so a silent renewal cannot replace the token before it expires.
-  await page.route(/\/protocol\/openid-connect\/token$/, route => route.abort());
+  // Only the renewal is refused; the sign-in's own code exchange must work.
+  const isRenewal = (sent: Request) => sent.postData()?.includes('grant_type=refresh_token') ?? false;
+  await page.route(TOKEN_ENDPOINT, route =>
+    isRenewal(route.request()) ? route.abort() : route.continue(),
+  );
+  const renewalFailed = page.waitForEvent('requestfailed', isRenewal);
   // The realm keeps Keycloak's default five-minute access token.
   await page.clock.fastForward('06:00');
-  await page.unroute(/\/protocol\/openid-connect\/token$/);
+  await renewalFailed;
 
   await expectAppLoaded(page);
   expect(leftBeforeMoving, 'nothing but the move may start the sign-in').toBeNull();
@@ -92,8 +131,12 @@ test('a session that expires in the browser is renewed by the next move to anoth
       request.url().startsWith(KEYCLOAK_ORIGIN),
   );
   // Overview: Recent and History re-read on a timer, and a refused read there signs out alone.
+  const signedIn = page.waitForResponse(
+    response => TOKEN_ENDPOINT.test(response.url()) && !isRenewal(response.request()) && response.ok(),
+  );
   await page.getByRole('link', { name: 'Overview' }).click();
   await toProvider;
+  await signedIn;
 
   // The provider's session is still live, so it returns the browser without a login form.
   await page.waitForURL(url => !url.href.startsWith(KEYCLOAK_ORIGIN) && url.pathname === '/overview');
@@ -113,10 +156,9 @@ test('a session rejected on a task page leads to the login form, and signing in 
   await signIn(page);
   await expect(page.getByRole('button', { name: /copy task id/i })).toHaveText(id);
 
-  await page.route(
-    url => url.pathname === `/api/v1/tasks/${id}`,
-    route => route.fulfill({ status: 401, json: { status: 'unauthorized' } }),
-    { times: 1 },
+  const taskRead = (url: URL) => url.pathname === `/api/v1/tasks/${id}`;
+  await page.route(taskRead, route =>
+    route.fulfill({ status: 401, json: { status: 'unauthorized' } }),
   );
   await page.getByRole('button', { name: 'Refresh' }).click();
 
@@ -128,6 +170,7 @@ test('a session rejected on a task page leads to the login form, and signing in 
     await confirm.click();
   }
 
+  await page.unroute(taskRead);
   await signIn(page);
   await expectAppLoaded(page);
   expectOnApp(page);

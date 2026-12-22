@@ -31,7 +31,7 @@ type discoveryDocument struct {
 
 // ErrProviderUnavailable marks a failure to reach the OIDC provider or to make sense
 // of its answer, as distinct from a token it actively rejected. Handlers map it to 503,
-// because the frontend discards its session on a 401 — a blip would log everyone out.
+// because a 401 the frontend cannot recover from signs the user out.
 // Its message is the sanitized text clients see; details stay in the server log.
 var ErrProviderUnavailable = errors.New("token validation failed")
 

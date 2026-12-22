@@ -293,11 +293,11 @@ curl -sI $ARGO_WATCHER_URL/ | grep -i content-security-policy
 
 ## Signed-in users are sent back to the provider periodically
 
-**Symptom:** with [OIDC](../guides/oidc.md) enabled, a session that should renew itself quietly instead bounces through the provider's login page, and the browser console reports a `frame-src` policy violation.
+**Symptom:** with [OIDC](../guides/oidc.md) enabled, the browser regularly leaves for the provider and comes straight back to the same page.
 
-**Likely cause:** the renewal falls back to an iframe when the provider issues no refresh token, and that iframe navigates to the authorization endpoint. [`frame-src`](../reference/api.md#security-headers) allows the `OIDC_ISSUER_URL` origin only, so a provider that serves the endpoint from a different host — Amazon Cognito uses the managed-login domain — cannot renew this way.
+**Likely cause:** the provider issues no refresh token. The Web UI renews a session in the background only with one. Without it, an expired access token means a redirect to the provider, which returns at once while its own session is still live.
 
-**Fix:** nothing to configure. Sign-in still works and the user keeps their session; only the silent part of the renewal is lost. Configure the provider to issue refresh tokens if the redirect is disruptive.
+**Fix:** nothing has to be configured, and no session is lost. To avoid the redirect, configure the provider to issue refresh tokens to this client, or lengthen the access token's lifetime.
 
 ## Web UI does not update without a refresh
 

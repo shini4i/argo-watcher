@@ -65,7 +65,7 @@ export const useRefreshTaskLists = (): (() => void) => {
 /**
  * @description Reads one page of tasks for the Recent or History list. A
  * failed read is reported at once, as a notification too, and a 401 or 403
- * signs the user out.
+ * that cannot be recovered from signs the user out.
  * @param options the list's name, page-size storage and filter
  * @returns the page's rows and the controls that move between pages
  */

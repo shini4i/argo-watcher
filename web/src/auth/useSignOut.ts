@@ -28,19 +28,20 @@ export const useSignOut = () => {
 };
 
 /**
- * @description Signs out when `authProvider.checkError` refuses an error, which
- * it does for a 401 or 403 after clearing the stale token. Denials that arrive
+ * @description Signs out when `authProvider.checkError` rejects an error, which
+ * it does for a 401 or 403 the session could not be saved from. Denials that arrive
  * while a sign-out is running share it, so a burst of failed reads signs out once.
- * @returns a function resolving to true when the error started or joined a sign-out
+ * @returns a function resolving to true when the error started or joined a sign-out;
+ * its second argument marks a refusal of an already repeated request, which is final
  */
 export const useSignOutIfAccessDenied = () => {
   const signOut = useSignOut();
   const notify = useNotify();
 
   return useCallback(
-    async (error: unknown): Promise<boolean> => {
+    async (error: unknown, retried = false): Promise<boolean> => {
       try {
-        await authProvider.checkError(error);
+        await authProvider.checkError(error, retried);
         return false;
       } catch {
         if (signOutInFlight) {

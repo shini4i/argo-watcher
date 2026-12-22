@@ -50,6 +50,7 @@ vi.mock('../../../data/httpClient', () => ({
 
 vi.mock('../../../auth/tokenStore', () => ({
   getAccessToken: () => mockGetAccessToken(),
+  getTokenVersion: () => 1,
 }));
 
 const renderWithHistory = async (entries: string[], initialIndex?: number) => {

@@ -1,5 +1,5 @@
 import { InMemoryWebStorage, User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
-import { HttpError } from '../data/httpError';
+import { HttpError, isAccessDenied } from '../data/httpError';
 import { getBrowserWindow, getLocalStorage } from '../shared/utils';
 import type { AuthFailure } from './authFailure';
 import {
@@ -7,7 +7,8 @@ import {
   describeIncompleteConfig,
   describeRedirectError,
 } from './authFailure';
-import { clearAccessToken, setAccessToken } from './tokenStore';
+import { redirectsReleased } from './redirectHold';
+import { clearAccessToken, getAccessToken, getTokenVersion, setAccessToken } from './tokenStore';
 import {
   fetchServerConfig,
   resetServerConfigCache,
@@ -33,6 +34,32 @@ let serverConfig: ServerConfig | null = null;
 let userManager: UserManager | null = null;
 let cachedUserGroups: string[] | null = null;
 
+/** Whether the stored user has a refresh token, the only way to renew off screen. */
+let canRenew = false;
+/** The renewal and the sign-in under way, shared by every caller that needs one. */
+let renewal: Promise<boolean> | null = null;
+let signIn: Promise<AuthFailure | null> | null = null;
+let signingOut = false;
+
+/**
+ * How close to expiry, in seconds, a refused token counts as expired; covers clock skew.
+ * At most half the token's lifetime, so a fresh token never counts.
+ */
+const MAX_ENDING_SECONDS = 60;
+let endingSeconds = MAX_ENDING_SECONDS;
+
+/** How long a redirect may take to leave the page before it counts as cancelled. */
+export const REDIRECT_TIMEOUT_MS = 30_000;
+
+/** Waits for a redirect, which never settles when the user stops the navigation. */
+const leavePage = (redirect: Promise<void>): Promise<void> =>
+  Promise.race([
+    redirect,
+    new Promise<void>(resolve => {
+      setTimeout(resolve, REDIRECT_TIMEOUT_MS);
+    }),
+  ]);
+
 /** Reads the `groups` claim from the ID-token profile, not from userinfo. */
 const extractProfileGroups = (user: User): string[] => {
   const groups = (user.profile as { groups?: unknown }).groups;
@@ -42,6 +69,15 @@ const extractProfileGroups = (user: User): string[] => {
 /** Clears cached group membership (e.g. on logout, token renewal, or auth failure). */
 const clearUserGroupsCache = () => {
   cachedUserGroups = null;
+};
+
+/** Makes a signed-in or renewed user's token the current one. */
+const acceptUser = (user: User) => {
+  canRenew = Boolean(user.refresh_token);
+  endingSeconds = Math.min(MAX_ENDING_SECONDS, (user.expires_in ?? Infinity) / 2);
+  setAccessToken(user.access_token);
+  // Membership may have changed since the previous token.
+  clearUserGroupsCache();
 };
 
 /**
@@ -134,11 +170,38 @@ const assertOidcFields = (config: ServerOidcConfig) => {
 };
 
 /**
+ * Exchanges the refresh token for a new access token without leaving the page.
+ *
+ * @returns whether the session was renewed; false at once without a refresh token
+ */
+const renewSession = (manager: UserManager): Promise<boolean> => {
+  if (!canRenew || signingOut) {
+    return Promise.resolve(false);
+  }
+  renewal ??= manager
+    .signinSilent()
+    .then(user => {
+      if (user) {
+        acceptUser(user);
+      }
+      return Boolean(user);
+    })
+    .catch((error: unknown) => {
+      console.warn('[auth] Background token renewal failed.', error);
+      return false;
+    })
+    .finally(() => {
+      renewal = null;
+    });
+  return renewal;
+};
+
+/**
  * Returns null when OIDC is disabled server-side.
  *
  * Tokens are held in an in-memory store (never localStorage) to preserve the
  * original security posture: on a full page reload the in-memory user is gone and
- * the session is silently recovered through the IdP's SSO cookie. The
+ * the session is recovered by a redirect through the IdP's SSO cookie. The
  * state store (localStorage) still carries the PKCE state across the login
  * redirect, which is what the authorization-code exchange requires.
  */
@@ -171,24 +234,22 @@ const ensureUserManager = async (): Promise<UserManager | null> => {
       // (populated by the provider's group mapper, as the OIDC guide requires);
       // the backend independently enforces groups via the userinfo endpoint.
       scope: 'openid profile email',
-      automaticSilentRenew: true,
+      // The library's renewal opens an iframe when there is no refresh token, and browsers
+      // withhold the provider's cookies there. renewSession does the renewing instead.
+      automaticSilentRenew: false,
       stateStore: new WebStorageStateStore({ store: getLocalStorage() }),
       userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     });
 
-    // A successful (initial or silently renewed) login persists the fresh token
-    // and invalidates cached groups so the next permission check re-reads them
-    // from userinfo (membership may have changed across a renewal).
-    userManager.events.addUserLoaded(user => {
-      setAccessToken(user.access_token);
-      clearUserGroupsCache();
-    });
-    userManager.events.addUserUnloaded(() => {
+    const manager = userManager;
+    manager.events.addUserLoaded(acceptUser);
+    manager.events.addUserUnloaded(() => {
+      canRenew = false;
       clearAccessToken();
       clearUserGroupsCache();
     });
-    userManager.events.addSilentRenewError(error => {
-      console.error('[auth] Silent token renewal failed', error);
+    manager.events.addAccessTokenExpiring(() => {
+      void renewSession(manager);
     });
   }
 
@@ -227,8 +288,7 @@ const replaceUrl = (target: string) => {
 const completeSignin = async (manager: UserManager): Promise<AuthFailure | null> => {
   try {
     const user = await manager.signinRedirectCallback();
-    setAccessToken(user.access_token);
-    clearUserGroupsCache();
+    acceptUser(user);
     replaceUrl((typeof user.url_state === 'string' && user.url_state) || appBaseUrl());
     return null;
   } catch (error) {
@@ -238,9 +298,45 @@ const completeSignin = async (manager: UserManager): Promise<AuthFailure | null>
   }
 };
 
+const isEnding = (user: User): boolean =>
+  Boolean(user.expired) ||
+  (user.expires_in !== undefined && user.expires_in <= endingSeconds);
+
 /**
- * NEVER rejects for an unauthenticated user: the browser is sent to the provider
- * and the call still resolves. Rejecting would read as a failed check, not a sign-in.
+ * Sends the browser to the provider, to return to the page it is on. Waits while the page
+ * is held, and stays when the session was renewed or a sign-out started meanwhile.
+ *
+ * @returns the failure to show the user, or null
+ */
+const redirectToSignIn = (manager: UserManager): Promise<AuthFailure | null> => {
+  const leave = async (): Promise<AuthFailure | null> => {
+    await redirectsReleased();
+    const user = await manager.getUser();
+    if (signingOut || (user && !isEnding(user))) {
+      return null;
+    }
+
+    clearAccessToken();
+    clearUserGroupsCache();
+    try {
+      await leavePage(manager.signinRedirect({ url_state: currentPath() }));
+    } catch (error) {
+      console.warn('[auth] Failed to initiate the OIDC login redirect.', error);
+      return describeRedirectError(error, serverConfig?.oidc?.issuer_url);
+    }
+    return null;
+  };
+
+  signIn ??= leave().finally(() => {
+    signIn = null;
+  });
+  return signIn;
+};
+
+/**
+ * Renews an expired session in the background when it can, and otherwise sends the
+ * browser to the provider. NEVER rejects for an unauthenticated user: rejecting would
+ * read as a failed check, not a sign-in.
  *
  * @returns the failure to show the user, or null when a session exists or the
  * browser is on its way to the provider.
@@ -252,16 +348,10 @@ const ensureAuthenticated = async (manager: UserManager): Promise<AuthFailure | 
     return null;
   }
 
-  clearAccessToken();
-  clearUserGroupsCache();
-
-  try {
-    await manager.signinRedirect({ url_state: currentPath() });
-  } catch (error) {
-    console.warn('[auth] Failed to initiate the OIDC login redirect.', error);
-    return describeRedirectError(error, serverConfig?.oidc?.issuer_url);
+  if (await renewSession(manager)) {
+    return null;
   }
-  return null;
+  return redirectToSignIn(manager);
 };
 
 /**
@@ -366,21 +456,29 @@ const gravatarUrl = async (email?: string): Promise<string | undefined> => {
 
 /** The session, as the app's hooks use it. Without OIDC it is anonymous and never redirects. */
 export const authProvider = {
+  /** Ends the session here and at the provider, once nothing holds the page. */
   async logout() {
-    const manager = await ensureUserManager();
-    clearAccessToken();
-    clearUserGroupsCache();
-
-    if (!manager) {
-      return;
-    }
-
+    signingOut = true;
     try {
-      await manager.removeUser();
-      await manager.signoutRedirect();
-    } catch (error) {
-      // A provider without an end-session endpoint must not break local logout.
-      console.warn('[auth] Provider sign-out redirect failed; cleared local session.', error);
+      const manager = await ensureUserManager();
+      await redirectsReleased();
+      // A renewal that finished later would store the user again.
+      await renewal;
+      clearAccessToken();
+      clearUserGroupsCache();
+
+      if (!manager) {
+        return;
+      }
+      try {
+        // Removes the stored user itself, after reading the ID token it sends as a hint.
+        await leavePage(manager.signoutRedirect());
+      } catch (error) {
+        // A provider without an end-session endpoint must not break local logout.
+        console.warn('[auth] Provider sign-out redirect failed; cleared local session.', error);
+      }
+    } finally {
+      signingOut = false;
     }
   },
 
@@ -400,13 +498,44 @@ export const authProvider = {
     await ensureAuthenticated(manager);
   },
 
-  async checkError(error: unknown): Promise<void> {
-    const status = (error as { status?: number } | null | undefined)?.status;
-    if (status === 401 || status === 403) {
-      clearAccessToken();
-      clearUserGroupsCache();
-      throw error;
+  /**
+   * Decides whether a failed request ends the session. A 401 or 403 first tries to save it:
+   * a token replaced since the request was sent is left alone, a refresh token is used, and
+   * an expired token leads to a sign-in instead of a sign-out.
+   *
+   * @param retried whether the request was already repeated after an earlier refusal,
+   * which makes this one final
+   * @returns when there is no reason to sign out; a first refusal is then worth repeating
+   * @throws the error itself when the session is over; its token has been cleared
+   */
+  async checkError(error: unknown, retried = false): Promise<void> {
+    if (!isAccessDenied(error)) {
+      return;
     }
+
+    const { tokenVersion } = error;
+    const outdated = tokenVersion !== undefined && tokenVersion !== getTokenVersion();
+    if (userManager && !retried && !signingOut) {
+      if (getAccessToken() && outdated) {
+        return;
+      }
+      if (await renewSession(userManager)) {
+        return;
+      }
+      const user = await userManager.getUser();
+      if (!user || isEnding(user)) {
+        await redirectToSignIn(userManager);
+        return;
+      }
+    }
+    // A repeat sent without the current token proves nothing about the session.
+    if (userManager && retried && !signingOut && (outdated || !getAccessToken())) {
+      return;
+    }
+
+    clearAccessToken();
+    clearUserGroupsCache();
+    throw error;
   },
 
   async getPermissions(): Promise<Permissions | null> {
@@ -421,9 +550,12 @@ export const authProvider = {
     }
 
     const privilegedGroups = config.oidc.privileged_groups ?? [];
-    const user = await manager.getUser();
+    let user = await manager.getUser();
     if (!user || user.expired) {
       await ensureAuthenticated(manager);
+      user = await manager.getUser();
+    }
+    if (!user || user.expired) {
       return { groups: [], privilegedGroups };
     }
 
@@ -457,6 +589,11 @@ export const __testing = {
     resetServerConfigCache();
     serverConfig = null;
     userManager = null;
+    canRenew = false;
+    endingSeconds = MAX_ENDING_SECONDS;
+    renewal = null;
+    signIn = null;
+    signingOut = false;
     clearAccessToken();
     clearUserGroupsCache();
   },

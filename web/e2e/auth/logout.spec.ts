@@ -15,10 +15,11 @@ test('the account card signs the user out at the provider', async ({ page }) => 
   // The account card is the drawer's only menu trigger; its label is the display
   // name the provider issues, which is not this spec's subject.
   await page.locator('[aria-haspopup="menu"]').click();
+  const signOut = page.waitForRequest(/\/protocol\/openid-connect\/logout\?/);
   await page.getByRole('menuitem', { name: 'Log out' }).click();
+  expect(new URL((await signOut).url()).searchParams.get('id_token_hint')).toBeTruthy();
 
-  // Whether the provider asks to confirm depends on the id_token_hint it received,
-  // so accept the prompt when it appears rather than requiring it.
+  // A provider may still ask to confirm, so accept the prompt when it appears.
   await page.waitForURL(url => url.href.startsWith(KEYCLOAK_ORIGIN));
   const confirm = page.getByRole('button', { name: /log ?out/i });
   if (await confirm.isVisible().catch(() => false)) {

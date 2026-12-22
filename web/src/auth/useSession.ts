@@ -23,7 +23,8 @@ const NO_GROUPS: readonly string[] = [];
 /**
  * @description The user's groups and the server's privileged groups, for
  * hiding controls only privileged users may use. Both are empty while loading
- * and when OIDC is off. A 401 or 403 signs the user out.
+ * and when OIDC is off. A 401 or 403 that cannot be recovered from signs
+ * the user out.
  * @returns `groups`, `privilegedGroups` and `isPending`
  */
 export const usePermissions = (): {
