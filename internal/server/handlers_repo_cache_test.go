@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -270,4 +271,27 @@ func TestGetRepoCacheUsage(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 		assert.NotContains(t, w.Body.String(), fixture.root, "the path stays in the log")
 	})
+}
+
+func TestPurgeRepoCacheLogsTheUser(t *testing.T) {
+	for name, tc := range map[string]struct {
+		strategy auth.AuthStrategy
+		want     string
+	}{
+		"named":   {strategy: privilegedStrategy("alice"), want: "user=alice"},
+		"unnamed": {strategy: privilegedStrategy(""), want: "user=" + models.UnknownUser},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := &logBuffer{}
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+			fixture := newRepoCacheFixture(t, map[string]auth.AuthStrategy{oidcHeader: tc.strategy})
+
+			w := purgeRequest(fixture.env, nil)
+
+			require.Equal(t, http.StatusOK, w.Code)
+			assert.Contains(t, logs.String(), tc.want)
+		})
+	}
 }

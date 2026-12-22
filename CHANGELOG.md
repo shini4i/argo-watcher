@@ -42,6 +42,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   worked. The redirect waits while a new deploy token is on screen.
 - Logging out of the web UI tells the provider which session to end, so providers such as
   Keycloak no longer ask to confirm it.
+- `GET /api/v1/deploy-lock` answers `503` when the lock state cannot be read. It answered
+  `true`, so the web UI showed a lock nobody had set and kept showing it after the database
+  recovered. Deployments are still rejected while the state is unknown.
+- The web UI retries a failed read of the deploy lock or reachability state every 5 seconds,
+  unless access is refused. It could show a wrong state until the next change or reconnect.
+- Requests no longer queue behind each other while the OIDC provider is slow to answer the
+  first lookup of its endpoints. They share one lookup.
+- `POST /api/v1/tasks` answers `406` for an empty `images` list. It answered `503`, which
+  looked like an outage.
 
 ### Security
 

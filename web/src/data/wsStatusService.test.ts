@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from './httpError';
 import { WsStatusService } from './wsStatusService';
 import { resolveWebSocketUrl, webSocketProtocols } from './webSocketUrl';
 import { MockWebSocket } from '../test/mockWebSocket';
@@ -7,10 +8,12 @@ import * as sharedUtils from '../shared/utils';
 /** Promise whose settlement a test drives by hand, to hold a fetch in flight. */
 const deferred = <T>() => {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>(res => {
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 };
 
 /**
@@ -484,6 +487,127 @@ describe('WsStatusService', () => {
       '[custom-prefix] Failed to fetch initial status',
       expect.any(Error),
     );
+  });
+
+  describe('retrying a failed read', () => {
+    const failingService = async (error: Error) => {
+      const browserWindow = recordingWindow();
+      vi.spyOn(sharedUtils, 'getBrowserWindow').mockReturnValue(browserWindow as unknown as Window);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const service = new TestService();
+      service.fetchState.mockRejectedValueOnce(error);
+      const listener = vi.fn();
+      const unsubscribe = service.subscribe(listener);
+      await vi.waitUntil(() => errorSpy.mock.calls.length > 0);
+      return { browserWindow, errorSpy, service, listener, unsubscribe };
+    };
+    const down = () => new HttpError('down', 503);
+
+    // The socket reports transitions only, so nothing else would correct the state.
+    it('recovers once the server can answer again', async () => {
+      const { browserWindow, listener } = await failingService(down());
+
+      browserWindow.flush();
+
+      await vi.waitUntil(() => listener.mock.calls.length > 0);
+      expect(listener).toHaveBeenCalledWith('initial');
+    });
+
+    it.each([401, 403])('does not repeat a read refused with %i', async status => {
+      const { browserWindow, service } = await failingService(new HttpError('refused', status));
+
+      browserWindow.flush();
+
+      expect(service.fetchState).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops when nobody is listening any more', async () => {
+      const { browserWindow, unsubscribe } = await failingService(down());
+
+      unsubscribe();
+
+      expect(browserWindow.setTimeout).toHaveBeenCalledTimes(1);
+      expect(browserWindow.clearTimeout).toHaveBeenCalledWith(1);
+    });
+
+    it('keeps retrying through a longer outage', async () => {
+      const { browserWindow, errorSpy, service, listener } = await failingService(down());
+      service.fetchState.mockRejectedValueOnce(down());
+
+      browserWindow.flush();
+      await vi.waitUntil(() => errorSpy.mock.calls.length === 2);
+      expect(browserWindow.setTimeout).toHaveBeenCalledTimes(2);
+      expect(browserWindow.setTimeout).toHaveBeenLastCalledWith(expect.any(Function), 5000);
+
+      browserWindow.flush();
+      await vi.waitUntil(() => listener.mock.calls.length > 0);
+      expect(listener).toHaveBeenCalledWith('initial');
+    });
+
+    it('retries a read that failed on connect', async () => {
+      const { service, listener, socket } = await subscribedService();
+      const browserWindow = recordingWindow();
+      vi.spyOn(sharedUtils, 'getBrowserWindow').mockReturnValue(browserWindow as unknown as Window);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      service.fetchState.mockRejectedValueOnce(down()).mockResolvedValueOnce('recovered');
+
+      socket.open();
+      await vi.waitUntil(() => errorSpy.mock.calls.length > 0);
+      browserWindow.flush();
+
+      await vi.waitUntil(() => listener.mock.calls.length > 1);
+      expect(listener).toHaveBeenLastCalledWith('recovered');
+    });
+
+    it('arms one retry when two reads fail together', async () => {
+      const { browserWindow, errorSpy, service } = await failingService(down());
+      service.fetchState.mockRejectedValueOnce(down());
+
+      MockWebSocket.instances[0].open();
+      await vi.waitUntil(() => errorSpy.mock.calls.length === 2);
+
+      expect(browserWindow.setTimeout).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not arm a retry for a read that fails after the last listener left', async () => {
+      const browserWindow = recordingWindow();
+      vi.spyOn(sharedUtils, 'getBrowserWindow').mockReturnValue(browserWindow as unknown as Window);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const service = new TestService();
+      const read = deferred<string>();
+      service.fetchState.mockReturnValueOnce(read.promise);
+      const unsubscribe = service.subscribe(vi.fn());
+
+      unsubscribe();
+      read.reject(down());
+      await vi.waitUntil(() => errorSpy.mock.calls.length > 0);
+
+      expect(browserWindow.setTimeout).not.toHaveBeenCalled();
+    });
+
+    it('logs the failure and schedules nothing outside a browser', async () => {
+      vi.spyOn(sharedUtils, 'getBrowserWindow').mockReturnValue(undefined);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const service = new TestService();
+      service.fetchState.mockRejectedValueOnce(down());
+
+      const unsubscribe = service.subscribe(vi.fn());
+      await vi.waitUntil(() => errorSpy.mock.calls.length > 0);
+
+      expect(() => unsubscribe()).not.toThrow();
+      expect(service.fetchState).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries again for a listener that arrives after a teardown', async () => {
+      const { browserWindow, errorSpy, service, unsubscribe } = await failingService(down());
+      unsubscribe();
+      service.fetchState.mockRejectedValueOnce(down());
+
+      service.subscribe(vi.fn());
+      await vi.waitUntil(() => errorSpy.mock.calls.length === 2);
+
+      expect(browserWindow.setTimeout).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('logs socket errors under the configured prefix and closes the socket', async () => {

@@ -158,10 +158,9 @@ func (l *Lockdown) IsLocked() bool {
 	return locked
 }
 
-// resolve reports the current lock state along with any store read error. On a
-// read error it returns the fail-closed answer (locked) *and* the error, so the
-// enforcement path can act on the safe default while the watcher can tell an
-// unknown state apart from a genuine transition.
+// resolve reports the current lock state along with any store read error. On a read
+// error it returns the fail-closed answer (locked) and the error: enforcement acts on
+// the answer, while the watcher and the status read treat the state as unknown.
 func (l *Lockdown) resolve() (bool, error) {
 	state, err := l.store.State()
 	if err != nil {
@@ -222,8 +221,8 @@ func (l *Lockdown) ReleaseLock() error {
 // with "locked" or "unlocked" whenever the computed state changes. Scheduled
 // lockdowns and shared locks set by other replicas are only observable by
 // polling, so this is the mechanism that informs clients about them. The initial
-// state is recorded without notifying, so only genuine transitions produce a
-// notification. It runs until stop is closed.
+// state is recorded without notifying, unless it could not be read: then the first
+// readable state is announced. It runs until stop is closed.
 //
 // A tick whose store read fails is skipped rather than reported: unlike the
 // enforcement path, which must fail closed, an unreadable state is not a
@@ -234,7 +233,8 @@ func (l *Lockdown) WatchTransitions(stop <-chan struct{}, interval time.Duration
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	last, _ := l.resolve()
+	last, err := l.resolve()
+	known := err == nil
 
 	for {
 		select {
@@ -246,9 +246,10 @@ func (l *Lockdown) WatchTransitions(stop <-chan struct{}, interval time.Duration
 				slog.Debug("skipping lockdown transition check, lock state is unreadable", "error", err)
 				continue
 			}
-			if current == last {
+			if known && current == last {
 				continue
 			}
+			known = true
 			last = current
 
 			if current {

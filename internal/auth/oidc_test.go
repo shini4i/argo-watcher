@@ -2,7 +2,9 @@ package auth
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -824,4 +827,67 @@ func TestAuthenticatorIdentifyRequest(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Empty(t, username)
 	})
+}
+
+// roundTripFunc lets a test answer requests without a network, inside a synctest bubble.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestOIDCAuthService_DiscoveryIsShared covers an unresponsive provider: callers that
+// arrive together share one attempt, instead of each waiting for the ones before it.
+func TestOIDCAuthService_DiscoveryIsShared(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		service := &OIDCAuthService{}
+		require.NoError(t, service.Init("https://sso.example.com", "test", nil, time.Minute))
+		var attempts atomic.Int32
+		service.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			attempts.Add(1)
+			time.Sleep(10 * time.Second)
+			return nil, errors.New("no answer")
+		})}
+
+		started := time.Now()
+		var callers sync.WaitGroup
+		for i := range 3 {
+			callers.Go(func() {
+				err := service.Authenticate(fmt.Sprintf("token-%d", i))
+				assert.ErrorIs(t, err, ErrProviderUnavailable)
+			})
+		}
+		callers.Wait()
+
+		assert.Equal(t, 10*time.Second, time.Since(started))
+		assert.Equal(t, int32(1), attempts.Load())
+
+		// The failure is not remembered.
+		assert.ErrorIs(t, service.Authenticate("token"), ErrProviderUnavailable)
+		assert.Equal(t, int32(2), attempts.Load())
+	})
+}
+
+// TestOIDCAuthService_DiscoveryRunsOnce starts callers while others are finishing, so some
+// arrive just as the shared discovery ends. None of them may start a second one.
+func TestOIDCAuthService_DiscoveryRunsOnce(t *testing.T) {
+	for range 200 {
+		var hits int32
+		service := &OIDCAuthService{}
+		require.NoError(t, service.Init("https://sso.example.com", "test", nil, time.Minute))
+		service.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			atomic.AddInt32(&hits, 1)
+			body := `{"userinfo_endpoint": "https://sso.example.com/userinfo"}`
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})}
+
+		var callers sync.WaitGroup
+		for range 50 {
+			callers.Go(func() {
+				endpoint, err := service.resolveUserinfoURL()
+				assert.NoError(t, err)
+				assert.Equal(t, "https://sso.example.com/userinfo", endpoint)
+			})
+		}
+		callers.Wait()
+		require.Equal(t, int32(1), hits)
+	}
 }

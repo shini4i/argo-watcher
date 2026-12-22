@@ -133,7 +133,9 @@ func TestLeaseGuard_GivesUpAClaimThatOutlivedItsLease(t *testing.T) {
 	guard := newLeaseGuard(stateMock, "task-id", time.Millisecond, 10*time.Millisecond)
 	defer guard.Stop()
 
-	waitFor(t, guard.Lost)
+	// Lost turns true on the clock alone; the flag shows that the renewals gave up too.
+	waitFor(t, guard.lost.Load)
+	assert.True(t, guard.Lost())
 }
 
 // The bound is measured from the last SUCCESSFUL renewal, so intermittent errors

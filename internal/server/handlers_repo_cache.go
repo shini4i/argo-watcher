@@ -34,7 +34,7 @@ func (env *Env) purgeRepoCache(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	username, _ := env.authenticator.IdentifyRequest(r, oidcHeader)
+	username := env.requestUsername(r)
 
 	removed, err := env.repoCache.Purge(env.hasDeploymentsInProgress)
 	switch {

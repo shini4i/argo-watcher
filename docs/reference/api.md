@@ -69,7 +69,7 @@ With OIDC **enabled**, the endpoints the Web UI consumes require one, group memb
 - **With an invalid or expired one** the request is rejected `401`.
 - **With a credential scoped to other applications** the request is rejected `401`. An application deploy token, and a JWT carrying `allowed_apps` or `allowed_app_prefixes`, authorize only the applications they name or whose names start with one of their prefixes, unless their scope is the wildcard (`all_apps` for a deploy token, `"*"` in `allowed_apps`).
 
-Because the endpoint is open, its payload is bounded: at most 50 images per task, an `app` that is a valid Kubernetes object name (lowercase letters, digits, `-` and `.`, at most 253 characters), no other name longer than 255 characters, and a `timeout` above 86400 seconds is clamped to it. That cap is what limits how long one request keeps the watcher polling Argo CD — a task still being monitored is not given up on by the staleness sweep.
+Because the endpoint is open, its payload is bounded: 1 to 50 images per task, an `app` that is a valid Kubernetes object name (lowercase letters, digits, `-` and `.`, at most 253 characters), no other name longer than 255 characters, and a `timeout` above 86400 seconds is clamped to it. That cap is what limits how long one request keeps the watcher polling Argo CD — a task still being monitored is not given up on by the staleness sweep.
 
 An unauthorized task on an application that relies on the built-in updater fails in a way that does not name the credential: usually `Image "<name>" is not part of application "<app>"`, or a timeout when image validation is off. [Image tag is never committed](../operations/troubleshooting.md#image-tag-is-never-committed-write-back-skipped) explains how to confirm it.
 
@@ -77,7 +77,7 @@ An unauthorized task on an application that relies on the built-in updater fails
 
 `POST` and `DELETE /api/v1/deploy-lock` are **registered only when OIDC is enabled**, and require a session in one of the `OIDC_PRIVILEGED_GROUPS`. With OIDC disabled they are not routes at all: the request falls through to the Web UI's catch-all and answers `200 OK` with an HTML body. Check the `Content-Type`, not the status code, to tell "not exposed" from a successful call.
 
-`GET /api/v1/deploy-lock` needs no privileged group, but with OIDC enabled it needs a credential like every other read.
+`GET /api/v1/deploy-lock` needs no privileged group, but with OIDC enabled it needs a credential like every other read. It answers `true` or `false`, or `503` when the lock state cannot be read; deployments are rejected as locked until it can.
 
 ### Managing application deploy tokens
 

@@ -1,3 +1,4 @@
+import { isAccessDenied } from './httpError';
 import { resolveWebSocketUrl, webSocketProtocols } from './webSocketUrl';
 import { getBrowserWindow } from '../shared/utils';
 
@@ -20,6 +21,7 @@ export abstract class WsStatusService<T extends NonNullable<unknown>> {
   private readonly listeners = new Set<WsStatusListener<T>>();
   private socket: WebSocket | null = null;
   private reconnectHandle: number | null = null;
+  private refetchHandle: number | null = null;
   // Ordering guards so an out-of-order async result can never revert the state
   // to a stale value. Both matter because a (re)connect can have a bootstrap and
   // an onopen fetch in flight at once, alongside live WS pushes and any
@@ -67,9 +69,7 @@ export abstract class WsStatusService<T extends NonNullable<unknown>> {
     this.listeners.add(listener);
 
     if (this.currentStatus === null) {
-      this.fetchStatus().catch(error => {
-        console.error(`[${this.logPrefix}] Failed to fetch initial status`, error);
-      });
+      this.syncStatus('Failed to fetch initial status');
     } else {
       listener(this.currentStatus);
     }
@@ -93,6 +93,24 @@ export abstract class WsStatusService<T extends NonNullable<unknown>> {
   protected applyAuthoritative(state: T) {
     this.stateGeneration++;
     this.updateStatus(state);
+  }
+
+  /**
+   * Fetches the state and tries again after a failure, because the socket reports only
+   * transitions and would never correct a state missed here. A refused read is final.
+   */
+  private syncStatus(failureMessage: string) {
+    this.fetchStatus().catch(error => {
+      console.error(`[${this.logPrefix}] ${failureMessage}`, error);
+      if (this.listeners.size === 0 || this.refetchHandle !== null || isAccessDenied(error)) {
+        return;
+      }
+      this.refetchHandle =
+        getBrowserWindow()?.setTimeout(() => {
+          this.refetchHandle = null;
+          this.syncStatus(failureMessage);
+        }, WS_RETRY_DELAY_MS) ?? null;
+    });
   }
 
   private updateStatus(state: T) {
@@ -119,9 +137,7 @@ export abstract class WsStatusService<T extends NonNullable<unknown>> {
     // down — or before a failed bootstrap fetch — would otherwise leave the
     // client showing a stale state.
     socket.onopen = () => {
-      this.fetchStatus().catch(error => {
-        console.error(`[${this.logPrefix}] Failed to reconcile status on connect`, error);
-      });
+      this.syncStatus('Failed to reconcile status on connect');
     };
 
     socket.onmessage = event => {
@@ -173,6 +189,11 @@ export abstract class WsStatusService<T extends NonNullable<unknown>> {
       const browserWindow = getBrowserWindow();
       browserWindow?.clearTimeout(this.reconnectHandle);
       this.reconnectHandle = null;
+    }
+
+    if (this.refetchHandle !== null) {
+      getBrowserWindow()?.clearTimeout(this.refetchHandle);
+      this.refetchHandle = null;
     }
 
     this.socket?.close();

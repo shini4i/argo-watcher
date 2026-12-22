@@ -35,7 +35,7 @@ type Task struct {
 	App     string  `json:"app" binding:"required,app_name" example:"argo-watcher"`
 	Author  string  `json:"author" binding:"required,max=255" example:"John Doe"`
 	Project string  `json:"project" binding:"required,max=255" example:"Demo"`
-	Images  []Image `json:"images" binding:"required,max=50,dive"`
+	Images  []Image `json:"images" binding:"required,min=1,max=50,dive"`
 	Status  string  `json:"status,omitempty"`
 	// StatusReason is server-owned: it is written when a deployment reaches a terminal
 	// state, so AddTask discards a submitted value before the task is stored or notified.

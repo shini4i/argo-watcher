@@ -73,8 +73,18 @@ func (env *Env) ReleaseDeployLock(w http.ResponseWriter, r *http.Request) {
 // @Tags frontend
 // @Success 200 {boolean} boolean
 // @Failure 401 {object} models.TaskStatus "no credential, or the credential was rejected (only when OIDC auth is enabled)"
-// @Failure 503 {object} models.TaskStatus "the OIDC provider could not be consulted; retry"
+// @Failure 503 {object} models.TaskStatus "the lock state or the OIDC provider is unavailable"
 // @Router /api/v1/deploy-lock [get]
 func (env *Env) isDeployLockSet(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, env.lockdown.IsLocked())
+	locked, err := env.lockdown.resolve()
+	if err != nil {
+		slog.Error("failed to read deploy lock state", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, models.TaskStatus{
+			Status: "deploy lock state is unavailable",
+			Error:  internalErrorMessage,
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, locked)
 }

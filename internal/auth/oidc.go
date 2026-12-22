@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/sync/singleflight"
 )
 
 // userInfoResponse holds the subset of OIDC userinfo claims argo-watcher needs.
@@ -50,8 +51,8 @@ type OIDCAuthService struct {
 	cache            *validationCache
 	warnUnbound      sync.Once
 
-	mu          sync.Mutex
-	userinfoURL string
+	discovery   singleflight.Group
+	userinfoURL string // accessed only inside discovery, which runs one call at a time
 }
 
 // Init validates the issuer URL and stores the service configuration. It does
@@ -100,22 +101,32 @@ func validateIssuerURL(issuerURL string) error {
 	return nil
 }
 
-// resolveUserinfoURL returns the provider's userinfo endpoint, discovering it
-// once via {issuer}/.well-known/openid-configuration and caching the result. It
-// is safe for concurrent use.
-//
-// A discovery failure is returned to the caller and NOT cached, so the next
-// request retries: a transient provider outage must not permanently disable
-// authentication. The discovered endpoint is re-validated (scheme + host) before
-// use to keep the SSRF guarantee even though the value comes from the issuer.
+// resolveUserinfoURL returns the provider's userinfo endpoint, discovering it on first
+// use and caching the result. Concurrent callers share one discovery and its outcome. A
+// failure is NOT cached, so the next request retries: a transient provider outage must
+// not permanently disable authentication.
 func (o *OIDCAuthService) resolveUserinfoURL() (string, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-
-	if o.userinfoURL != "" {
-		return o.userinfoURL, nil
+	endpoint, err, _ := o.discovery.Do("", func() (any, error) {
+		if o.userinfoURL != "" {
+			return o.userinfoURL, nil
+		}
+		discovered, err := o.discoverUserinfoURL()
+		if err != nil {
+			return "", err
+		}
+		o.userinfoURL = discovered
+		return discovered, nil
+	})
+	if err != nil {
+		return "", err
 	}
+	return endpoint.(string), nil
+}
 
+// discoverUserinfoURL reads the userinfo endpoint from the issuer's
+// /.well-known/openid-configuration. The endpoint is validated (scheme + host) to keep
+// the SSRF guarantee even though the value comes from the issuer.
+func (o *OIDCAuthService) discoverUserinfoURL() (string, error) {
 	discoveryURL := strings.TrimRight(o.IssuerURL, "/") + "/.well-known/openid-configuration"
 
 	req, err := http.NewRequest(http.MethodGet, discoveryURL, nil) // #nosec G704 - issuer URL is validated in Init()
@@ -148,8 +159,7 @@ func (o *OIDCAuthService) resolveUserinfoURL() (string, error) {
 		return "", ErrProviderUnavailable
 	}
 
-	o.userinfoURL = doc.UserinfoEndpoint
-	return o.userinfoURL, nil
+	return doc.UserinfoEndpoint, nil
 }
 
 // validateUserinfoURL guards the endpoint advertised by the discovery document
