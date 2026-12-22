@@ -53,9 +53,9 @@ type GitRepo struct {
 	// gitConfig contains user-configurable git settings like commit author and email.
 	gitConfig  *GitConfig
 	GitHandler GitHandler
-	// unpushed holds the files written since the last Clone or Push. Content matching one
-	// of them may exist only in this clone.
-	unpushed map[string]bool
+	// unpushed maps each file written since the last Clone or Push to the content the
+	// remote holds for it, nil when the remote has no such file.
+	unpushed map[string][]byte
 }
 
 // getRepoCachePath generates a unique, deterministic local path for the repository cache.
@@ -75,7 +75,7 @@ func (repo *GitRepo) getRepoCachePath() string {
 // Cost: a branch rewritten to unrelated history makes one fetch download that full history.
 func (repo *GitRepo) Clone(ctx context.Context) error {
 	var err error
-	repo.unpushed = map[string]bool{}
+	repo.unpushed = nil
 
 	// Only load the SSH key once per GitRepo lifetime; the key does not change
 	// between calls and re-reading it on the race-recovery Clone() wastes budget.
@@ -200,7 +200,10 @@ func (repo *GitRepo) CommitAppLocal(appName, path, fileName string, overrideCont
 		return false, err
 	}
 
-	return repo.commitLocal(fullPath, commitMsg, finalContent)
+	return repo.commitLocal(fullPath, commitMsg, finalContent, func(remote []byte) bool {
+		merged, err := mergeOverrideContent(fullPath, remote, overrideContent)
+		return err == nil && bytes.Equal(merged, remote)
+	})
 }
 
 // Push publishes all locally-committed changes to the remote, bounded by ctx.
@@ -210,7 +213,7 @@ func (repo *GitRepo) Push(ctx context.Context) error {
 	if err := repo.push(ctx); err != nil {
 		return err
 	}
-	repo.unpushed = map[string]bool{}
+	repo.unpushed = nil
 	return nil
 }
 
@@ -243,6 +246,12 @@ func (repo *GitRepo) mergeOverrideFileContent(fullPath string, overrideContent *
 		return nil, fmt.Errorf("failed to read existing override file: %w", err)
 	}
 
+	return mergeOverrideContent(fullPath, existingContent, overrideContent)
+}
+
+// mergeOverrideContent is mergeOverrideFileContent on content already read; fullPath only
+// names the file in errors.
+func mergeOverrideContent(fullPath string, existingContent []byte, overrideContent *ArgoOverrideFile) ([]byte, error) {
 	document, err := singleDocument(existingContent)
 	if err != nil {
 		return nil, fmt.Errorf("cannot update override file %s: %w", fullPath, err)
@@ -397,8 +406,9 @@ func childValue(mapping *yaml.Node, key string) *yaml.Node {
 }
 
 // commitLocal writes contentBytes to fullPath and commits it without pushing. It reports
-// whether the content still needs a push, as described on CommitAppLocal.
-func (repo *GitRepo) commitLocal(fullPath, commitMsg string, contentBytes []byte) (bool, error) {
+// whether the content still needs a push, as described on CommitAppLocal. holdsChange tells
+// whether the remote's version of a file already changed in this clone has the app's change.
+func (repo *GitRepo) commitLocal(fullPath, commitMsg string, contentBytes []byte, holdsChange func(remote []byte) bool) (bool, error) {
 	worktree, err := repo.localRepo.Worktree()
 	if err != nil {
 		return false, err
@@ -407,17 +417,19 @@ func (repo *GitRepo) commitLocal(fullPath, commitMsg string, contentBytes []byte
 	// Clone() hard-resets to origin HEAD, so equal bytes in a file not written since mean
 	// the remote already holds them. Comparing one file avoids worktree.Status(), whose
 	// scan of the whole repo dominates the cost on a large one.
-	if !repo.unpushed[fullPath] {
-		// #nosec G304 -- every caller validates fullPath against the clone root first
-		if existing, readErr := os.ReadFile(fullPath); readErr == nil && bytes.Equal(existing, contentBytes) {
-			slog.Debug("No changes detected. Skipping commit.")
-			return false, nil
-		}
+	// #nosec G304 -- every caller validates fullPath against the clone root first
+	existing, readErr := os.ReadFile(fullPath)
+	remote, written := repo.unpushed[fullPath]
+	if readErr == nil && bytes.Equal(existing, contentBytes) && (!written || holdsChange(remote)) {
+		slog.Debug("No changes detected. Skipping commit.")
+		return false, nil
 	}
 	if repo.unpushed == nil {
-		repo.unpushed = map[string]bool{}
+		repo.unpushed = map[string][]byte{}
 	}
-	repo.unpushed[fullPath] = true
+	if !written {
+		repo.unpushed[fullPath] = existing
+	}
 
 	// #nosec G703 -- every caller validates fullPath against the clone root first
 	if err := os.WriteFile(fullPath, contentBytes, 0600); err != nil {

@@ -91,7 +91,10 @@ func (repo *GitRepo) CommitAppInline(appName, path, fileName string, updates []I
 	}
 
 	slog.Debug("Updating marked fields in application manifest", "path", fullPath)
-	return repo.commitLocal(fullPath, repo.generateCommitMessage(appName, tmplData), updated)
+	return repo.commitLocal(fullPath, repo.generateCommitMessage(appName, tmplData), updated, func(remote []byte) bool {
+		spliced, err := spliceMarkedTags(remote, appName, updates)
+		return err == nil && bytes.Equal(spliced, remote)
+	})
 }
 
 // resolveInsideRoot follows symlinks in relPath and returns the target as a path

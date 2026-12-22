@@ -110,6 +110,20 @@ func TestRunBatchWriteBack_SharedFileFollowsThePush(t *testing.T) {
 		assert.ErrorContains(t, outcomes[changed], "push failed")
 		assert.NoError(t, outcomes[settled])
 	})
+
+	t.Run("nor does one in a file another app changed", func(t *testing.T) {
+		remote := newLocalRemote(t)
+		settled := sharing("app-settled")
+		require.NoError(t, run(t, remote, settled)[settled])
+		refusePushes(t, remote)
+		changed := sharing("app-new")
+		changed.app.Metadata.Annotations["argo-watcher/app.helm.image-tag"] = "other.tag"
+
+		outcomes := run(t, remote, changed, settled)
+
+		assert.ErrorContains(t, outcomes[changed], "push failed")
+		assert.NoError(t, outcomes[settled])
+	})
 }
 
 // A retry must judge the remote afresh: a push whose result was lost may have landed, and

@@ -419,3 +419,24 @@ func TestVerifySplice_UnparsableInput(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no longer parses")
 }
+
+// Applications sharing a manifest are judged by their own marked fields: one whose tag the
+// remote already holds must not wait on a push another application needs.
+func TestCommitAppInline_SharedManifest(t *testing.T) {
+	_, _, localRepo, _, localPath := setupGitForTest(t)
+	repo := newTestRepo(t, &GitClient{})
+	repo.localRepo = localRepo
+	repo.localRepoPath = localPath
+
+	manifest := "a: v1 # {\"$argo-watcher\": \"app-a:app\"}\nb: v1 # {\"$argo-watcher\": \"app-b:app\"}\n"
+	require.NoError(t, os.WriteFile(filepath.Join(localPath, "apps.yaml"), []byte(manifest), 0o600))
+	commit := func(app, tag string) bool {
+		needsPush, err := repo.CommitAppInline(app, ".", "apps.yaml", []InlineTagUpdate{{Alias: "app", Tag: tag}}, nil)
+		require.NoError(t, err)
+		return needsPush
+	}
+
+	assert.True(t, commit("app-a", "v2"), "a new tag needs the push")
+	assert.False(t, commit("app-b", "v1"), "this tag is already on the remote")
+	assert.True(t, commit("app-a", "v2"), "this tag is only in the local commit")
+}

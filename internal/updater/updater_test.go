@@ -935,7 +935,7 @@ func renderOverride(t *testing.T, content *ArgoOverrideFile) []byte {
 // the write-back flow performs; tests that assert on remote state use it directly.
 func commitLocalAndPush(t *testing.T, repo *GitRepo, fullPath, msg string, content *ArgoOverrideFile) {
 	t.Helper()
-	committed, err := repo.commitLocal(fullPath, msg, renderOverride(t, content))
+	committed, err := repo.commitLocal(fullPath, msg, renderOverride(t, content), nil)
 	require.NoError(t, err)
 	require.True(t, committed)
 	require.NoError(t, repo.Push(context.Background()))
@@ -959,7 +959,7 @@ func TestCommitLocal_SkipsWhenContentUnchanged(t *testing.T) {
 	headBefore, err := localRepo.Head()
 	require.NoError(t, err)
 
-	committed, err := repo.commitLocal(fullPath, "msg", renderOverride(t, params))
+	committed, err := repo.commitLocal(fullPath, "msg", renderOverride(t, params), nil)
 	require.NoError(t, err)
 	assert.False(t, committed, "unchanged content must report not committed")
 
@@ -1047,7 +1047,7 @@ func TestCommitLocal_WriteFileError(t *testing.T) {
 	fullPath := filepath.Join(localPath, "apps")
 	require.NoError(t, os.Mkdir(fullPath, 0755))
 
-	_, err = repo.commitLocal(fullPath, "msg", renderOverride(t, &ArgoOverrideFile{}))
+	_, err = repo.commitLocal(fullPath, "msg", renderOverride(t, &ArgoOverrideFile{}), nil)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to write override file")
 }
