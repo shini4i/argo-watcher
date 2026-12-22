@@ -585,6 +585,19 @@ describe('WsStatusService', () => {
       expect(browserWindow.setTimeout).not.toHaveBeenCalled();
     });
 
+    it('logs the failure and schedules nothing outside a browser', async () => {
+      vi.spyOn(sharedUtils, 'getBrowserWindow').mockReturnValue(undefined);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const service = new TestService();
+      service.fetchState.mockRejectedValueOnce(down());
+
+      const unsubscribe = service.subscribe(vi.fn());
+      await vi.waitUntil(() => errorSpy.mock.calls.length > 0);
+
+      expect(() => unsubscribe()).not.toThrow();
+      expect(service.fetchState).toHaveBeenCalledTimes(1);
+    });
+
     it('retries again for a listener that arrives after a teardown', async () => {
       const { browserWindow, errorSpy, service, unsubscribe } = await failingService(down());
       unsubscribe();
