@@ -46,6 +46,7 @@ tasks:
       - ../../internal/server/router.go
       - ../../internal/models/*.go
       - ../../internal/config/*.go
+      - ../../internal/replica/*.go
       - ../../docs/scripts/build-swagger.sh
     generates:
       - ../../web/public/swagger/swagger.json

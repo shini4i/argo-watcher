@@ -17,7 +17,7 @@ echo "===> Generating swagger spec"
 # fails when the stdlib is newer than the Go swag was built with.
 go run "${SWAG_MODULE}" init \
   --parseInternal \
-  --dir ./,../../internal/server,../../internal/models,../../internal/config \
+  --dir ./,../../internal/server,../../internal/models,../../internal/config,../../internal/replica \
   --outputTypes json \
   -o "${SPEC_OUT_DIR}"
 
