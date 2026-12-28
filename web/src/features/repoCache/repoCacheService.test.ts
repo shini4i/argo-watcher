@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getRepoCacheUsage, purgeRepoCache } from './repoCacheService';
+import { listRepoCaches, purgeRepoCache } from './repoCacheService';
 
 vi.mock('../../auth/tokenStore', () => ({
   getAccessToken: () => 'token-abc',
@@ -21,12 +21,15 @@ describe('purgeRepoCache', () => {
     vi.unstubAllGlobals();
   });
 
-  it('sends DELETE and returns the number of removed repositories', async () => {
-    mockFetch.mockResolvedValue(jsonResponse({ removed: 3 }, 200));
+  it.each([
+    ['every replica', undefined, '/api/v1/repo-cache'],
+    ['one replica', 'aw-0', '/api/v1/repo-cache?replica=aw-0'],
+  ])('sends DELETE for %s', async (_name, replica, expectedUrl) => {
+    mockFetch.mockResolvedValue(jsonResponse({ requested: 1 }, 202));
 
-    await expect(purgeRepoCache()).resolves.toBe(3);
+    await purgeRepoCache(replica);
     const [url, init] = mockFetch.mock.calls[0];
-    expect(url).toBe('/api/v1/repo-cache');
+    expect(url).toBe(expectedUrl);
     expect(init?.method).toBe('DELETE');
   });
 
@@ -43,7 +46,7 @@ describe('purgeRepoCache', () => {
   });
 });
 
-describe('getRepoCacheUsage', () => {
+describe('listRepoCaches', () => {
   beforeEach(() => {
     mockFetch.mockReset();
     vi.stubGlobal('fetch', mockFetch);
@@ -53,11 +56,18 @@ describe('getRepoCacheUsage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reads the usage of this replica', async () => {
-    const usage = { total_bytes: 1000, used_bytes: 400, available_bytes: 550, repos: 2 };
-    mockFetch.mockResolvedValue(jsonResponse(usage, 200));
+  it('lists the running replicas', async () => {
+    const replicas = [
+      {
+        name: 'aw-0',
+        usage: { total_bytes: 1000, used_bytes: 400, available_bytes: 550, repos: 2 },
+        purge_pending: false,
+        last_purge: null,
+      },
+    ];
+    mockFetch.mockResolvedValue(jsonResponse({ replicas }, 200));
 
-    await expect(getRepoCacheUsage()).resolves.toEqual(usage);
+    await expect(listRepoCaches()).resolves.toEqual(replicas);
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe('/api/v1/repo-cache');
     expect(init?.method ?? 'GET').toBe('GET');
@@ -68,11 +78,11 @@ describe('getRepoCacheUsage', () => {
       jsonResponse({ status: 'failed to read the repository cache usage', error: 'internal error' }, 500),
     );
 
-    await expect(getRepoCacheUsage()).rejects.toThrow();
+    await expect(listRepoCaches()).rejects.toThrow();
   });
 });
 
-describe('getRepoCacheUsage without a body', () => {
+describe('listRepoCaches without a body', () => {
   beforeEach(() => {
     mockFetch.mockReset();
     vi.stubGlobal('fetch', mockFetch);
@@ -85,6 +95,6 @@ describe('getRepoCacheUsage without a body', () => {
   it('rejects instead of returning nothing', async () => {
     mockFetch.mockResolvedValue(new Response(null, { status: 204 }));
 
-    await expect(getRepoCacheUsage()).rejects.toThrow('The server returned no repository cache usage.');
+    await expect(listRepoCaches()).rejects.toThrow('The server returned no repository cache usage.');
   });
 });

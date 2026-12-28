@@ -1,14 +1,4 @@
-import { httpClient } from '../../data/httpClient';
-
-/**
- * Deletes the GitOps repository cache on the replica that serves the request.
- * @throws The server's reason when it refuses, such as a deployment in progress.
- * @returns The number of cached repositories removed.
- */
-export const purgeRepoCache = async (): Promise<number> => {
-  const response = await httpClient<{ removed?: number }>('/api/v1/repo-cache', { method: 'DELETE' });
-  return response.data?.removed ?? 0;
-};
+import { buildQueryString, httpClient } from '../../data/httpClient';
 
 /** Size of the volume holding the repository cache on one replica, in bytes. */
 export interface RepoCacheUsage {
@@ -20,15 +10,35 @@ export interface RepoCacheUsage {
   repos: number;
 }
 
+/** One running server instance and its repository cache. */
+export interface RepoCacheReplica {
+  name: string;
+  /** Null when the replica could not read its cache volume. */
+  usage: RepoCacheUsage | null;
+  /** True from the purge request until the replica has carried it out. */
+  purge_pending: boolean;
+  /** Null while the replica has not finished a purge. */
+  last_purge: { finished_at: string; removed: number; failed: boolean } | null;
+}
+
 /**
- * Reads the repository cache usage of the replica that serves the request.
- * @throws When the server cannot read the volume or answers without a body.
- * @returns The volume size and the number of cached repositories.
+ * Asks running replicas to delete their GitOps repository cache. Each one does so within
+ * seconds; `purge_pending` in the replica list tells when it is done.
+ * @param replica The replica to purge; every running one when omitted.
+ * @throws The server's reason when it refuses, such as a deployment in progress.
  */
-export const getRepoCacheUsage = async (): Promise<RepoCacheUsage> => {
-  const response = await httpClient<RepoCacheUsage>('/api/v1/repo-cache');
+export const purgeRepoCache = async (replica?: string): Promise<void> => {
+  await httpClient(`/api/v1/repo-cache${buildQueryString({ replica })}`, { method: 'DELETE' });
+};
+
+/**
+ * Lists the running replicas with their repository cache.
+ * @throws When the server cannot list them or answers without a body.
+ */
+export const listRepoCaches = async (): Promise<RepoCacheReplica[]> => {
+  const response = await httpClient<{ replicas: RepoCacheReplica[] }>('/api/v1/repo-cache');
   if (!response.data) {
     throw new Error('The server returned no repository cache usage.');
   }
-  return response.data;
+  return response.data.replicas;
 };

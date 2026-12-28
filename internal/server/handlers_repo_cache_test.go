@@ -22,6 +22,7 @@ import (
 	"github.com/shini4i/argo-watcher/internal/lock"
 	"github.com/shini4i/argo-watcher/internal/mocks"
 	"github.com/shini4i/argo-watcher/internal/models"
+	"github.com/shini4i/argo-watcher/internal/replica"
 	"github.com/shini4i/argo-watcher/internal/updater"
 )
 
@@ -73,6 +74,8 @@ func newRepoCacheFixture(t *testing.T, strategies map[string]auth.AuthStrategy) 
 		strategies:    strategies,
 		authenticator: auth.NewAuthenticator(strategies),
 		repoCache:     updater.NewRepoCacheGate(fixture.root),
+		replicas:      replica.NewInMemoryStore("aw-0"),
+		shutdownCh:    make(chan struct{}),
 	}
 	return fixture
 }
@@ -87,9 +90,14 @@ func privilegedRepoCacheFixture(t *testing.T) *repoCacheFixture {
 
 // purgeRequest sends the purge with an OIDC session and any extra headers.
 func purgeRequest(env *Env, headers map[string]string) *httptest.ResponseRecorder {
+	return purgeReplicaRequest(env, "", headers)
+}
+
+// purgeReplicaRequest is purgeRequest with a raw query string.
+func purgeReplicaRequest(env *Env, query string, headers map[string]string) *httptest.ResponseRecorder {
 	router := chi.NewRouter()
 	router.Delete(repoCachePath, env.purgeRepoCache)
-	req := httptest.NewRequest(http.MethodDelete, repoCachePath, nil)
+	req := httptest.NewRequest(http.MethodDelete, repoCachePath+query, nil)
 	req.Header.Set(oidcHeader, "Bearer token")
 	for name, value := range headers {
 		req.Header.Set(name, value)
@@ -99,15 +107,42 @@ func purgeRequest(env *Env, headers map[string]string) *httptest.ResponseRecorde
 	return w
 }
 
+// brokenReplicas is a registry whose database is unreachable.
+type brokenReplicas struct{ replica.Store }
+
+func (brokenReplicas) List() ([]replica.Replica, error)       { return nil, errors.New("database down") }
+func (brokenReplicas) RequestPurge(string) (int, error)       { return 0, errors.New("database down") }
+func (brokenReplicas) PurgeRequested() (bool, error)          { return false, errors.New("database down") }
+func (brokenReplicas) Heartbeat(*models.RepoCacheUsage) error { return errors.New("database down") }
+
 func TestPurgeRepoCache(t *testing.T) {
-	t.Run("removes the cache when no deployment is in progress", func(t *testing.T) {
+	pending := func(t *testing.T, fixture *repoCacheFixture) bool {
+		t.Helper()
+		requested, err := fixture.env.replicas.PurgeRequested()
+		require.NoError(t, err)
+		return requested
+	}
+
+	for name, query := range map[string]string{"every replica": "", "one replica": "?replica=aw-0"} {
+		t.Run("asks "+name+" when no deployment is in progress", func(t *testing.T) {
+			fixture := privilegedRepoCacheFixture(t)
+
+			w := purgeReplicaRequest(fixture.env, query, nil)
+
+			assert.Equal(t, http.StatusAccepted, w.Code)
+			assert.JSONEq(t, `{"requested":1}`, w.Body.String())
+			assert.True(t, pending(t, fixture))
+		})
+	}
+
+	t.Run("answers 404 for a replica that is not running", func(t *testing.T) {
 		fixture := privilegedRepoCacheFixture(t)
 
-		w := purgeRequest(fixture.env, nil)
+		w := purgeReplicaRequest(fixture.env, "?replica=aw-9", nil)
 
-		assert.Equal(t, http.StatusOK, w.Code)
-		assert.JSONEq(t, `{"removed":1}`, w.Body.String())
-		assert.NoDirExists(t, filepath.Join(fixture.root, "abc123"))
+		assert.Equal(t, http.StatusNotFound, w.Code)
+		assert.Contains(t, w.Body.String(), "no such replica is running")
+		assert.False(t, pending(t, fixture))
 	})
 
 	t.Run("refuses with 409 while a deployment is in progress", func(t *testing.T) {
@@ -119,23 +154,7 @@ func TestPurgeRepoCache(t *testing.T) {
 		assert.Equal(t, http.StatusConflict, w.Code)
 		// The Web UI shows the status field, so the reason must be in it.
 		assert.JSONEq(t, `{"status":"purge refused: deployments are in progress","error":"deployments are in progress"}`, w.Body.String())
-		assert.DirExists(t, filepath.Join(fixture.root, "abc123"))
-	})
-
-	t.Run("refuses with 409 while another purge runs", func(t *testing.T) {
-		fixture := privilegedRepoCacheFixture(t)
-		var concurrent *httptest.ResponseRecorder
-		fixture.inFlight = func() (int64, error) {
-			concurrent = purgeRequest(fixture.env, nil)
-			return 0, nil
-		}
-
-		w := purgeRequest(fixture.env, nil)
-
-		assert.Equal(t, http.StatusOK, w.Code)
-		require.NotNil(t, concurrent)
-		assert.Equal(t, http.StatusConflict, concurrent.Code)
-		assert.Contains(t, concurrent.Body.String(), `"status":"purge refused: a cache purge is already running"`)
+		assert.False(t, pending(t, fixture))
 	})
 
 	t.Run("refuses with 500 when the deployments cannot be counted", func(t *testing.T) {
@@ -146,7 +165,17 @@ func TestPurgeRepoCache(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
 		assert.NotContains(t, w.Body.String(), "database down", "the cause stays in the log")
-		assert.DirExists(t, filepath.Join(fixture.root, "abc123"))
+		assert.False(t, pending(t, fixture))
+	})
+
+	t.Run("answers 500 when the request cannot be stored", func(t *testing.T) {
+		fixture := privilegedRepoCacheFixture(t)
+		fixture.env.replicas = brokenReplicas{}
+
+		w := purgeRequest(fixture.env, nil)
+
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+		assert.NotContains(t, w.Body.String(), "database down", "the cause stays in the log")
 	})
 }
 
@@ -193,7 +222,7 @@ func TestRepoCacheRequiresPrivilege(t *testing.T) {
 			w := purgeRequest(fixture.env, test.headers)
 
 			assert.Equal(t, test.status, w.Code)
-			assert.DirExists(t, filepath.Join(fixture.root, "abc123"))
+			assert.False(t, fixture.self(t).PurgePending, "a refused caller must not request a purge")
 			assert.Zero(t, fixture.counted, "a refused caller must not reach the purge")
 		})
 
@@ -203,7 +232,7 @@ func TestRepoCacheRequiresPrivilege(t *testing.T) {
 			w := usageRequest(fixture.env, test.headers)
 
 			assert.Equal(t, test.status, w.Code)
-			assert.NotContains(t, w.Body.String(), "total_bytes", "a refused caller must not see the volume")
+			assert.NotContains(t, w.Body.String(), "replicas", "a refused caller must not see the volume")
 		})
 	}
 }
@@ -235,7 +264,7 @@ func TestRepoCacheEndpointRegistration(t *testing.T) {
 // usageRequest reads the cache usage with an OIDC session and any extra headers.
 func usageRequest(env *Env, headers map[string]string) *httptest.ResponseRecorder {
 	router := chi.NewRouter()
-	router.Get(repoCachePath, env.getRepoCacheUsage)
+	router.Get(repoCachePath, env.listRepoCaches)
 	req := httptest.NewRequest(http.MethodGet, repoCachePath, nil)
 	req.Header.Set(oidcHeader, "Bearer token")
 	for name, value := range headers {
@@ -246,30 +275,46 @@ func usageRequest(env *Env, headers map[string]string) *httptest.ResponseRecorde
 	return w
 }
 
-func TestGetRepoCacheUsage(t *testing.T) {
-	t.Run("reports the volume and the number of cached repositories", func(t *testing.T) {
+func TestListRepoCaches(t *testing.T) {
+	t.Run("lists the instance with its volume and cached repositories", func(t *testing.T) {
 		fixture := privilegedRepoCacheFixture(t)
+		fixture.env.sendHeartbeat()
 
 		w := usageRequest(fixture.env, nil)
 
 		require.Equal(t, http.StatusOK, w.Code)
-		var usage models.RepoCacheUsage
-		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &usage))
-		assert.Equal(t, 1, usage.Repos)
-		assert.Positive(t, usage.TotalBytes)
+		var response RepoCacheResponse
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+		require.Len(t, response.Replicas, 1)
+		self := response.Replicas[0]
+		assert.Equal(t, "aw-0", self.Name)
+		require.NotNil(t, self.Usage)
+		assert.Equal(t, 1, self.Usage.Repos)
+		assert.Positive(t, self.Usage.TotalBytes)
 		assert.Zero(t, fixture.counted, "reading the usage must not query the task state")
 	})
 
-	t.Run("hides the cause of a failure", func(t *testing.T) {
+	t.Run("lists an instance whose volume cannot be read, without the usage", func(t *testing.T) {
 		fixture := privilegedRepoCacheFixture(t)
 		notADirectory := filepath.Join(fixture.root, "file")
 		require.NoError(t, os.WriteFile(notADirectory, []byte("x"), 0o600))
 		fixture.env.repoCache = updater.NewRepoCacheGate(notADirectory)
+		fixture.env.sendHeartbeat()
+
+		w := usageRequest(fixture.env, nil)
+
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.JSONEq(t, `{"replicas":[{"name":"aw-0","usage":null,"purge_pending":false,"last_purge":null}]}`, w.Body.String())
+	})
+
+	t.Run("hides the cause of a failure", func(t *testing.T) {
+		fixture := privilegedRepoCacheFixture(t)
+		fixture.env.replicas = brokenReplicas{}
 
 		w := usageRequest(fixture.env, nil)
 
 		assert.Equal(t, http.StatusInternalServerError, w.Code)
-		assert.NotContains(t, w.Body.String(), fixture.root, "the path stays in the log")
+		assert.NotContains(t, w.Body.String(), "database down")
 	})
 }
 
@@ -290,7 +335,7 @@ func TestPurgeRepoCacheLogsTheUser(t *testing.T) {
 
 			w := purgeRequest(fixture.env, nil)
 
-			require.Equal(t, http.StatusOK, w.Code)
+			require.Equal(t, http.StatusAccepted, w.Code)
 			assert.Contains(t, logs.String(), tc.want)
 		})
 	}

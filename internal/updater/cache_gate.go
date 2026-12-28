@@ -7,17 +7,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
-	"sync/atomic"
 
 	"github.com/shini4i/argo-watcher/internal/lock"
 	"github.com/shini4i/argo-watcher/internal/models"
 )
 
-// ErrActiveTasks is returned by Purge while a deployment with a valid credential runs.
-var ErrActiveTasks = errors.New("deployments are in progress")
-
-// ErrPurgeInProgress is returned by Purge when another purge is already running.
-var ErrPurgeInProgress = errors.New("a cache purge is already running")
+// ErrPurgeCancelled is returned by Purge when it was called off before deleting anything.
+var ErrPurgeCancelled = errors.New("the cache purge was cancelled")
 
 // cacheDirName matches the directory names getRepoCachePath creates: a 64-bit FNV
 // hash in hex. Purge removes nothing else, so a misconfigured REPO_CACHE_PATH
@@ -27,9 +23,8 @@ var cacheDirName = regexp.MustCompile(`^[0-9a-f]{1,16}$`)
 // RepoCacheGate guards the on-disk repository cache under one root directory.
 // Write-backs share it through the locker returned by Guard; Purge takes it alone.
 type RepoCacheGate struct {
-	root    string
-	mu      sync.RWMutex
-	purging atomic.Bool
+	root string
+	mu   sync.RWMutex
 }
 
 // NewRepoCacheGate returns a gate for the cache stored under root (REPO_CACHE_PATH).
@@ -38,24 +33,15 @@ func NewRepoCacheGate(root string) *RepoCacheGate {
 }
 
 // Purge deletes every cached clone under the root and returns how many it removed.
-// It refuses with ErrPurgeInProgress, ErrActiveTasks or the error of hasActiveTasks.
-// It waits for write-backs holding the cache, then holds it alone from the check to the
-// last deletion, so a write-back starting meanwhile waits for it instead of failing.
-func (g *RepoCacheGate) Purge(hasActiveTasks func() (bool, error)) (int, error) {
-	if !g.purging.CompareAndSwap(false, true) {
-		return 0, ErrPurgeInProgress
-	}
-	defer g.purging.Store(false)
-
+// It waits for write-backs holding the cache, then holds it alone until the last deletion,
+// so a write-back starting meanwhile waits for it instead of failing. When cancelled reports
+// true after that wait, it deletes nothing and returns ErrPurgeCancelled.
+func (g *RepoCacheGate) Purge(cancelled func() bool) (int, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	active, err := hasActiveTasks()
-	if err != nil {
-		return 0, fmt.Errorf("failed to check for active deployments: %w", err)
-	}
-	if active {
-		return 0, ErrActiveTasks
+	if cancelled() {
+		return 0, ErrPurgeCancelled
 	}
 
 	entries, err := os.ReadDir(g.root)

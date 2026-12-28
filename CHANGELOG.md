@@ -9,10 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The **Repository cache** section of the side panel shows how full the cache volume is,
-  with used and free space and the number of cached repositories on that replica. It
-  refreshes after each purge. The same numbers are available to privileged sessions from
-  `GET /api/v1/repo-cache`.
+- The **Repository cache** section of the side panel shows how full the cache volume of
+  every running replica is, with used and free space and the number of cached repositories.
+  Each replica can be purged on its own, or all of them at once. The same data is available
+  to privileged sessions from `GET /api/v1/repo-cache`.
+
+### Changed
+
+- `DELETE /api/v1/repo-cache` now purges every running replica, or only the one named in
+  `?replica=`. Each replica deletes its cache in the background, so the endpoint answers
+  `202` with the number of replicas asked instead of `200` with the number of repositories
+  removed. The outcome appears in `GET /api/v1/repo-cache`.
 
 ### Fixed
 

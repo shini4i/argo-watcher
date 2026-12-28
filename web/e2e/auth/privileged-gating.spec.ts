@@ -72,12 +72,12 @@ test.describe('privileged control gating', () => {
 
     // The purge needs no in-progress deployment; the seeded task is already deployed.
     await page.getByRole('button', { name: 'Purge', exact: true }).click();
-    const usageReread = page.waitForResponse(
-      response => response.url().endsWith('/api/v1/repo-cache') && response.request().method() === 'GET',
-    );
     await page.getByRole('button', { name: 'Purge cache' }).click();
-    await expect(page.getByText(/Repository cache purged: \d+ cached repositories removed\./)).toBeVisible();
-    expect((await usageReread).status(), 'the usage is read again after the purge').toBe(200);
+    await expect(page.getByText('Repository cache purge requested.')).toBeVisible();
+    // The replica picks the request up on its next poll and reports the outcome.
+    await expect(page.getByText(/The last purge removed \d+ cached repositor(y|ies)\./)).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test('a regular user gets no privileged control, and the server agrees', async ({ page, request }) => {
