@@ -111,14 +111,35 @@ On `SIGTERM` the server fails `/readyz` immediately, then keeps serving normally
 
 ### Repository cache
 
-`GET /api/v1/repo-cache` reports how full the cache volume is on the replica that serves the request: `{"total_bytes", "used_bytes", "available_bytes", "repos"}`. The byte counts are those of the filesystem holding `REPO_CACHE_PATH`, or of its nearest existing parent before the first clone creates it. `available_bytes` leaves out the blocks reserved for root, which argo-watcher cannot write. `repos` counts the cached clones. It follows the same registration and privilege rules as the purge below. The Web UI shows it as a usage bar above **Purge**.
+Each replica keeps its own cache under `REPO_CACHE_PATH`. Both endpoints cover every running replica, whichever one serves the request. Like the deploy lock, they are **registered only when OIDC is enabled** and need a session in one of the `OIDC_PRIVILEGED_GROUPS`. The Web UI offers them in the drawer that opens from the logo.
 
-`DELETE /api/v1/repo-cache` deletes every cached GitOps clone under `REPO_CACHE_PATH`. Like the deploy lock, it is **registered only when OIDC is enabled** and needs a session in one of the `OIDC_PRIVILEGED_GROUPS`. The Web UI offers it as **Purge** in the drawer that opens from the logo.
+`GET /api/v1/repo-cache` lists the running replicas:
 
-- It answers `409` while a deployment that presented a valid credential is in progress on any replica, or while another purge runs. It deletes nothing in that case. Deployments without a credential do not block it, because they never write to git.
-- It waits for write-backs already in progress before it deletes anything. A deployment submitted during the purge is accepted, and its write-back waits for the purge to finish.
-- It deletes only the cache on the replica that serves the request. With several replicas, each one keeps its own cache.
-- It answers `200` with `{"removed": N}`, the number of cached repositories removed. The next write-back to each one clones it again.
+```json
+{
+  "replicas": [
+    {
+      "name": "argo-watcher-0",
+      "usage": {"total_bytes": 10737418240, "used_bytes": 524288000, "available_bytes": 10213130240, "repos": 3},
+      "purge_pending": false,
+      "last_purge": {"finished_at": "2026-01-01T12:00:00Z", "removed": 2, "failed": false}
+    }
+  ]
+}
+```
+
+- `name` is the replica's hostname, which is the pod name on Kubernetes. Pass it as `?replica=` below.
+- `usage` is refreshed every 5 seconds. The byte counts are those of the filesystem holding `REPO_CACHE_PATH`, or of its nearest existing parent before the first clone creates it. `available_bytes` leaves out the blocks reserved for root, which argo-watcher cannot write. `repos` counts the cached clones. `usage` is `null` when the replica cannot read the volume.
+- `last_purge` is `null` until the replica has finished a purge. When `failed` is `true`, the reason is in that replica's log.
+- A replica that shuts down leaves the list at once. One that crashes leaves it after 30 seconds.
+
+`DELETE /api/v1/repo-cache` asks every running replica to delete its cached GitOps clones. Add `?replica=<name>` to purge only one.
+
+- It answers `202` with `{"requested": N}`, the number of replicas asked. Each one picks the request up within 2 seconds, and `purge_pending` stays `true` until it is done. Asking again meanwhile does not queue a second purge.
+- It answers `409` while a deployment that presented a valid credential is in progress on any replica, and purges nothing. Deployments without a credential do not block it, because they never write to git.
+- It answers `404` when the named replica is not running.
+- Each replica waits for its write-backs already in progress before it deletes anything. A deployment submitted meanwhile is accepted, and its write-back waits for the purge to finish. The next write-back to each repository clones it again.
+- With Postgres, a replica that restarts before it purged does so when it returns under the same name within a day.
 
 ## Endpoints
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/shini4i/argo-watcher/internal/argocd"
 	"github.com/shini4i/argo-watcher/internal/config"
+	"github.com/shini4i/argo-watcher/internal/replica"
 )
 
 func TestNewServer_Success(t *testing.T) {
@@ -39,6 +40,12 @@ func TestNewServer_Success(t *testing.T) {
 	// dropped wiring line would be caught before the lab.
 	assert.Equal(t, readinessDrainDelay, s.drainDelay)
 	assert.Nil(t, s.closeLockPool, "in-memory state opens no advisory-lock pool")
+
+	hostname, err := os.Hostname()
+	require.NoError(t, err)
+	replicas, err := s.env.replicas.List()
+	require.NoError(t, err)
+	assert.Equal(t, []replica.Replica{{Name: hostname}}, replicas, "a lone instance lists itself")
 }
 
 // NewServer must leave the global logger alone: main configures it once, and
@@ -91,6 +98,7 @@ func TestNewServer_PostgresBuildsADedicatedLockPool(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, s.closeLockPool, "the advisory locker must own the pool it holds connections from")
+	assert.IsType(t, &replica.PostgresStore{}, s.env.replicas, "replicas must share one registry")
 	t.Cleanup(func() {
 		s.probeCancel()
 		_ = s.closeLockPool()

@@ -35,6 +35,19 @@ When `STATE_TYPE=postgres` is set, Argo Watcher persists task data in PostgreSQL
 | `manual_lock` | `boolean NOT NULL DEFAULT false` | `true` while an operator-set lockdown is active. |
 | `override_until` | `timestamptz` | Deadline of a temporary override of a scheduled lockdown; `NULL` when none is active. |
 
+`replicas` holds one row per server instance, so any replica can report and purge the [repository cache](../reference/api.md#repository-cache) of all of them. Each instance refreshes its row every 5 seconds. A row not refreshed for 30 seconds counts as stopped, and one not refreshed for a day is deleted.
+
+| Column | Type | Notes |
+|---|---|---|
+| `name` | `text` | Primary key: the hostname, which is the pod name on Kubernetes. |
+| `last_seen_at` | `timestamptz NOT NULL` | Last heartbeat. Moved back on a graceful shutdown, so the replica counts as stopped at once. |
+| `total_bytes`, `used_bytes`, `available_bytes` | `bigint` | Size of the cache volume; `NULL` when the replica could not read it. |
+| `repos` | `int` | Number of cached repositories; `NULL` like the sizes. |
+| `purge_requested_at` | `timestamptz` | Set while a purge is waiting for the replica; `NULL` otherwise. |
+| `purge_finished_at` | `timestamptz` | When the last purge ended; `NULL` before the first. |
+| `purge_removed` | `int NOT NULL DEFAULT 0` | Cached repositories the last purge removed. |
+| `purge_failed` | `boolean NOT NULL DEFAULT false` | `true` when the last purge could not remove everything. |
+
 `schema_compatibility` records the oldest build allowed to run against the current schema, so a rolled-back release refuses to start rather than failing on something a later migration removed. See [Rolling back a release](#rolling-back-a-release). Like `deploy_lock` it always holds exactly one row.
 
 | Column | Type | Notes |

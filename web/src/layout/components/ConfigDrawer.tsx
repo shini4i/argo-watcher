@@ -3,15 +3,9 @@ import NightlightIcon from '@mui/icons-material/Nightlight';
 import LockIcon from '@mui/icons-material/Lock';
 import LockOpenIcon from '@mui/icons-material/LockOpen';
 import KeyIcon from '@mui/icons-material/Key';
-import DeleteSweepIcon from '@mui/icons-material/DeleteSweep';
 import {
   Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   Divider,
   Drawer,
   Stack,
@@ -29,8 +23,7 @@ import { useDeployLock } from '../../features/deployLock/DeployLockProvider';
 import { useOidcEnabled } from '../../shared/hooks/useOidcEnabled';
 import { useAppTokensAvailable } from '../../shared/hooks/useAppTokensAvailable';
 import { hasPrivilegedAccess } from '../../shared/utils/permissions';
-import { purgeRepoCache } from '../../features/repoCache/repoCacheService';
-import { RepoCacheUsageBar } from '../../features/repoCache/RepoCacheUsageBar';
+import { RepoCacheSection } from '../../features/repoCache/RepoCacheSection';
 import { useTimezone } from '../../shared/providers/TimezoneProvider';
 import { UserBadge } from './UserBadge';
 
@@ -45,10 +38,6 @@ const COPYRIGHT_YEAR = new Date().getFullYear();
 
 export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
   const [lockUpdating, setLockUpdating] = useState(false);
-  const [purgeConfirmOpen, setPurgeConfirmOpen] = useState(false);
-  const [purging, setPurging] = useState(false);
-  // Bumped after each purge attempt so the usage bar reads the volume again.
-  const [cacheUsageKey, setCacheUsageKey] = useState(0);
   const { mode, toggleMode } = useThemeMode();
   const { timezone, setTimezone } = useTimezone();
   const browserZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'local', []);
@@ -102,21 +91,6 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
       setLockUpdating(false);
     }
   }, [canToggleLock, deployLock, notify, releaseLock, setLock]);
-
-  const handleConfirmPurge = useCallback(async () => {
-    setPurging(true);
-    try {
-      const removed = await purgeRepoCache();
-      notify(`Repository cache purged: ${removed} cached repositories removed.`, { type: 'info' });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to purge the repository cache.';
-      notify(message, { type: 'error' });
-    } finally {
-      setPurging(false);
-      setPurgeConfirmOpen(false);
-      setCacheUsageKey(key => key + 1);
-    }
-  }, [notify]);
 
   const handleManageTokens = useCallback(() => {
     onClose();
@@ -269,84 +243,10 @@ export const ConfigDrawer = ({ open, onClose, version }: ConfigDrawerProps) => {
             <>
               <Divider />
 
-              <Stack spacing={1.5} component="section" aria-labelledby="drawer-repo-cache">
-                <Typography variant="subtitle2" sx={{
-                  color: 'text.secondary'
-                }}>
-                  <span id="drawer-repo-cache">Repository cache</span>
-                </Typography>
-                <RepoCacheUsageBar refreshKey={cacheUsageKey} />
-                <Stack
-                  direction="row"
-                  sx={{
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}>
-                  <Stack direction="row" spacing={1} sx={{
-                    alignItems: 'center'
-                  }}>
-                    <DeleteSweepIcon fontSize="small" />
-                    <Typography variant="body2">Delete cached GitOps clones</Typography>
-                  </Stack>
-                  <Button
-                    variant="outlined"
-                    size="small"
-                    color="warning"
-                    onClick={() => setPurgeConfirmOpen(true)}
-                    disabled={purging}
-                  >
-                    Purge
-                  </Button>
-                </Stack>
-              </Stack>
+              <RepoCacheSection />
             </>
           )}
         </Stack>
-
-        <Dialog
-          open={purgeConfirmOpen}
-          onClose={() => setPurgeConfirmOpen(false)}
-          fullWidth
-          maxWidth="xs"
-          aria-labelledby="purge-dialog-title"
-        >
-          <DialogTitle
-            id="purge-dialog-title"
-            sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}
-          >
-            <DeleteSweepIcon color="warning" />
-            Purge repository cache?
-          </DialogTitle>
-          <DialogContent>
-            <DialogContentText variant="body2">
-              This deletes every cached GitOps clone on this replica. The next write-back to each
-              repository clones it again.
-            </DialogContentText>
-            <DialogContentText variant="body2" sx={{ mt: 1.5 }}>
-              The purge is refused while a deployment with a valid credential is in progress.
-            </DialogContentText>
-          </DialogContent>
-          <DialogActions>
-            <Button
-              onClick={() => setPurgeConfirmOpen(false)}
-              color="inherit"
-              size="small"
-              disabled={purging}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleConfirmPurge}
-              variant="contained"
-              color="warning"
-              size="small"
-              autoFocus
-              disabled={purging}
-            >
-              Purge cache
-            </Button>
-          </DialogActions>
-        </Dialog>
 
         <Box
           sx={{

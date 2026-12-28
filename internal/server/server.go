@@ -17,6 +17,7 @@ import (
 	"github.com/shini4i/argo-watcher/internal/config"
 	"github.com/shini4i/argo-watcher/internal/lock"
 	prom "github.com/shini4i/argo-watcher/internal/prometheus"
+	"github.com/shini4i/argo-watcher/internal/replica"
 	"github.com/shini4i/argo-watcher/internal/state"
 	"github.com/shini4i/argo-watcher/internal/updater"
 )
@@ -85,6 +86,11 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 		}
 	}()
 	var deployLockStore lock.DeployLockStore
+	var replicas replica.Store
+	hostname, err := os.Hostname()
+	if err != nil {
+		return nil, fmt.Errorf("could not determine the hostname that names this replica: %w", err)
+	}
 	// Nil unless the state is Postgres, which turns application deploy tokens off:
 	// they must survive a restart and be visible to every replica.
 	var appTokenStore apptoken.Store
@@ -106,10 +112,12 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 		}
 		deployLockStore = lock.NewPostgresDeployLockStore(db)
 		appTokenStore = apptoken.NewPostgresStore(db)
+		replicas = replica.NewPostgresStore(db, hostname)
 		slog.Info("Using Postgres advisory locks for distributed locking and a shared deploy lock.")
 	} else {
 		locker = lock.NewInMemoryLocker()
 		deployLockStore = lock.NewInMemoryDeployLockStore()
+		replicas = replica.NewInMemoryStore(hostname)
 		slog.Warn("Using in-memory lock and deploy lock. This is not suitable for HA setups.")
 	}
 
@@ -148,6 +156,7 @@ func NewServer(serverConfig *config.ServerConfig, reg prometheus.Registerer) (*S
 		return nil, err
 	}
 	env.repoCache = repoCache
+	env.replicas = replicas
 
 	router := env.CreateRouter()
 
@@ -225,6 +234,9 @@ func (s *Server) serve(stop <-chan os.Signal) int {
 	// mid-rollout costs a few seconds of unattended time rather than the whole
 	// deployment (issue #152).
 	s.env.StartTaskReaper()
+
+	// List this instance with its cache usage, and carry out the purges asked of it.
+	s.env.StartReplicaReporter()
 
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

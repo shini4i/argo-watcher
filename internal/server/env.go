@@ -14,6 +14,7 @@ import (
 	"github.com/shini4i/argo-watcher/internal/config"
 	"github.com/shini4i/argo-watcher/internal/lock"
 	"github.com/shini4i/argo-watcher/internal/prometheus"
+	"github.com/shini4i/argo-watcher/internal/replica"
 	"github.com/shini4i/argo-watcher/internal/updater"
 )
 
@@ -46,6 +47,8 @@ type Env struct {
 	anonymousRollouts chan struct{}
 	// repoCache guards the on-disk repository cache. Nil in tests that never purge.
 	repoCache *updater.RepoCacheGate
+	// replicas is the registry of running instances. Set together with repoCache.
+	replicas replica.Store
 }
 
 // newRolloutSlots returns a channel with room for limit in-flight rollouts, or nil

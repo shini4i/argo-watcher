@@ -1,32 +1,40 @@
 package server
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/shini4i/argo-watcher/internal/models"
-	"github.com/shini4i/argo-watcher/internal/updater"
+	"github.com/shini4i/argo-watcher/internal/replica"
 )
 
 const repoCacheEndpoint = "/repo-cache"
 
-// RepoCachePurgeResponse reports how many cached repository clones a purge removed.
+// RepoCachePurgeResponse reports how many replicas were asked to purge their cache.
 type RepoCachePurgeResponse struct {
-	Removed int `json:"removed"`
+	Requested int `json:"requested"`
+}
+
+// RepoCacheResponse lists the running replicas with their repository cache.
+type RepoCacheResponse struct {
+	Replicas []replica.Replica `json:"replicas"`
 }
 
 // purgeRepoCache godoc
 // @Summary Purge the repository cache
-// @Description Deletes every cached GitOps clone on the replica that serves the request.
+// @Description Asks one running replica, or all of them, to delete every cached GitOps clone.
+// @Description Each replica does so within seconds, once its running write-backs finish; the
+// @Description outcome appears in the GET response.
 // @Description Refused while a deployment with a valid credential is in progress. A
 // @Description write-back that starts during the purge waits for it to finish.
 // @Description Only available when OIDC auth is enabled; requires a privileged session.
 // @Tags frontend
-// @Success 200 {object} RepoCachePurgeResponse
+// @Param replica query string false "Replica to purge; all running ones when omitted"
+// @Success 202 {object} RepoCachePurgeResponse
 // @Failure 401 {object} models.TaskStatus
-// @Failure 409 {object} models.TaskStatus "a credentialed deployment or a purge is running"
+// @Failure 404 {object} models.TaskStatus "no such replica is running"
+// @Failure 409 {object} models.TaskStatus "a credentialed deployment is running"
 // @Failure 500 {object} models.TaskStatus
 // @Router /api/v1/repo-cache [delete]
 func (env *Env) purgeRepoCache(w http.ResponseWriter, r *http.Request) {
@@ -35,47 +43,63 @@ func (env *Env) purgeRepoCache(w http.ResponseWriter, r *http.Request) {
 	}
 
 	username := env.requestUsername(r)
+	target := r.URL.Query().Get("replica")
 
-	removed, err := env.repoCache.Purge(env.hasDeploymentsInProgress)
-	switch {
-	case errors.Is(err, updater.ErrActiveTasks), errors.Is(err, updater.ErrPurgeInProgress):
-		writeJSON(w, http.StatusConflict, models.TaskStatus{
-			Status: "purge refused: " + err.Error(),
-			Error:  err.Error(),
-		})
+	active, err := env.hasDeploymentsInProgress()
+	if err != nil {
+		slog.Error("failed to check for active deployments before a cache purge", "user", username, "error", err)
+		writePurgeFailure(w)
 		return
-	case err != nil:
-		slog.Error("failed to purge the repository cache", "user", username, "removed", removed, "error", err)
-		writeJSON(w, http.StatusInternalServerError, models.TaskStatus{
-			Status: "failed to purge the repository cache",
-			Error:  internalErrorMessage,
-		})
+	}
+	if active {
+		const reason = "deployments are in progress"
+		writeJSON(w, http.StatusConflict, models.TaskStatus{Status: "purge refused: " + reason, Error: reason})
 		return
 	}
 
-	slog.Info("repository cache purged", "user", username, "removed", removed)
-	writeJSON(w, http.StatusOK, RepoCachePurgeResponse{Removed: removed})
+	requested, err := env.replicas.RequestPurge(target)
+	if err != nil {
+		slog.Error("failed to request a repository cache purge", "user", username, "replica", target, "error", err)
+		writePurgeFailure(w)
+		return
+	}
+	if requested == 0 {
+		const reason = "no such replica is running"
+		writeJSON(w, http.StatusNotFound, models.TaskStatus{Status: "purge refused: " + reason, Error: reason})
+		return
+	}
+
+	slog.Info("repository cache purge requested", "user", username, "replica", target, "requested", requested)
+	writeJSON(w, http.StatusAccepted, RepoCachePurgeResponse{Requested: requested})
 }
 
-// getRepoCacheUsage godoc
-// @Summary Read the repository cache usage
-// @Description Reports the size of the volume holding the GitOps cache and the number of
-// @Description cached clones on the replica that serves the request.
+// writePurgeFailure answers 500 without the cause, which stays in the log.
+func writePurgeFailure(w http.ResponseWriter) {
+	writeJSON(w, http.StatusInternalServerError, models.TaskStatus{
+		Status: "failed to request the repository cache purge",
+		Error:  internalErrorMessage,
+	})
+}
+
+// listRepoCaches godoc
+// @Summary List the repository cache of every running replica
+// @Description Reports, per running replica, the size of the volume holding the GitOps cache,
+// @Description the number of cached clones, and the state of its last purge.
 // @Description Only available when OIDC auth is enabled; requires a privileged session.
 // @Tags frontend
 // @Produce json
-// @Success 200 {object} models.RepoCacheUsage
+// @Success 200 {object} RepoCacheResponse
 // @Failure 401 {object} models.TaskStatus
 // @Failure 500 {object} models.TaskStatus
 // @Router /api/v1/repo-cache [get]
-func (env *Env) getRepoCacheUsage(w http.ResponseWriter, r *http.Request) {
+func (env *Env) listRepoCaches(w http.ResponseWriter, r *http.Request) {
 	if !env.requireOIDCAuth(w, r) {
 		return
 	}
 
-	usage, err := env.repoCache.Usage()
+	replicas, err := env.replicas.List()
 	if err != nil {
-		slog.Error("failed to read the repository cache usage", "error", err)
+		slog.Error("failed to list the running replicas", "error", err)
 		writeJSON(w, http.StatusInternalServerError, models.TaskStatus{
 			Status: "failed to read the repository cache usage",
 			Error:  internalErrorMessage,
@@ -83,7 +107,7 @@ func (env *Env) getRepoCacheUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, usage)
+	writeJSON(w, http.StatusOK, RepoCacheResponse{Replicas: replicas})
 }
 
 // hasDeploymentsInProgress reports whether any replica runs a deployment with a valid credential.

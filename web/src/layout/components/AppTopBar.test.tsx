@@ -39,6 +39,8 @@ vi.mock('../../shared/hooks/useAppTokensAvailable', () => ({
   useAppTokensAvailable: () => false,
 }));
 
+vi.mock('../../features/repoCache/RepoCacheSection', () => ({ RepoCacheSection: () => null }));
+
 vi.mock('../../auth/useSession', () => ({
   usePermissions: () => permissionsMock(),
   useIdentity: () => identityMock(),

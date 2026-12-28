@@ -1,6 +1,5 @@
-import { LinearProgress, Skeleton, Stack, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
-import { getRepoCacheUsage, type RepoCacheUsage } from './repoCacheService';
+import { LinearProgress, Stack, Typography } from '@mui/material';
+import type { RepoCacheUsage } from './repoCacheService';
 
 const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 
@@ -33,45 +32,16 @@ const barColor = (percent: number): 'primary' | 'warning' | 'error' => {
   return 'primary';
 };
 
-type UsageState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; usage: RepoCacheUsage };
-
 interface RepoCacheUsageBarProps {
-  /** Changing it reads the usage again, such as after a purge. */
-  refreshKey: number;
+  /** Null when the replica could not read its volume. */
+  usage: RepoCacheUsage | null;
+  /** Accessible name of the bar. */
+  label: string;
 }
 
-/**
- * Shows how full the cache volume is on the replica that answers.
- * The percentage is used / (used + available), as `df` computes it: root-reserved blocks,
- * which argo-watcher can never write, must not hide a full disk.
- * @param props.refreshKey Changing it reads the usage again.
- */
-export const RepoCacheUsageBar = ({ refreshKey }: RepoCacheUsageBarProps) => {
-  const [state, setState] = useState<UsageState>({ status: 'loading' });
-
-  useEffect(() => {
-    let cancelled = false;
-    getRepoCacheUsage()
-      .then(usage => {
-        if (!cancelled) {
-          setState({ status: 'ready', usage });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setState({ status: 'error' });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshKey]);
-
-  if (state.status === 'loading') {
-    return <Skeleton variant="rounded" height={44} />;
-  }
-
-  if (state.status === 'error') {
+/** Shows how full the cache volume of one replica is. */
+export const RepoCacheUsageBar = ({ usage, label }: RepoCacheUsageBarProps) => {
+  if (!usage) {
     return (
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         Volume usage is unavailable.
@@ -79,7 +49,9 @@ export const RepoCacheUsageBar = ({ refreshKey }: RepoCacheUsageBarProps) => {
     );
   }
 
-  const { used_bytes: used, available_bytes: available, total_bytes: total, repos } = state.usage;
+  const { used_bytes: used, available_bytes: available, total_bytes: total, repos } = usage;
+  // As `df` computes it: root-reserved blocks, which argo-watcher can never write, must not
+  // hide a full disk.
   const writable = used + available;
   const percent = writable > 0 ? Math.round((used / writable) * 100) : 0;
 
@@ -95,11 +67,11 @@ export const RepoCacheUsageBar = ({ refreshKey }: RepoCacheUsageBarProps) => {
         variant="determinate"
         value={percent}
         color={barColor(percent)}
-        aria-label="Repository cache volume usage"
+        aria-label={label}
         sx={{ height: 8, borderRadius: 1 }}
       />
       <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-        {`${formatBytes(available)} free · ${repos} cached ${repos === 1 ? 'repository' : 'repositories'} on this replica`}
+        {`${formatBytes(available)} free · ${repos} cached ${repos === 1 ? 'repository' : 'repositories'}`}
       </Typography>
     </Stack>
   );
