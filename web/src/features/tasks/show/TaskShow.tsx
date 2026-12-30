@@ -66,6 +66,13 @@ const normalizeTimestamp = (value: unknown): number | null => {
   return null;
 };
 
+/**
+ * @description The timeout a redeploy asks for. The server stores its default on tasks that named
+ * none, so only a longer one is repeated: an old default would undo a later increase.
+ */
+const redeployTimeout = (stored: number | undefined, serverDefault = 0): number | undefined =>
+  stored && stored > serverDefault ? stored : undefined;
+
 interface RollbackState {
   disabled: boolean;
   message: string;
@@ -167,6 +174,7 @@ export const TaskShow = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [rollbackLoading, setRollbackLoading] = useState(false);
   const { config: configData, error: configError } = useServerConfig();
+  const defaultTimeout = configData?.deployment_timeout;
 
   const { data, isLoading, isError, error, refetch } = useTask(id);
 
@@ -264,6 +272,7 @@ export const TaskShow = () => {
         body: {
           ...data,
           author: identityEmail,
+          timeout: redeployTimeout(data.timeout, defaultTimeout),
         },
       });
 
@@ -276,7 +285,7 @@ export const TaskShow = () => {
     } finally {
       setRollbackLoading(false);
     }
-  }, [data, identityEmail, navigate, notify]);
+  }, [data, defaultTimeout, identityEmail, navigate, notify]);
 
   if (!id) {
     return (

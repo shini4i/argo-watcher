@@ -115,7 +115,7 @@ func TestGetAppSummariesIgnoresAppAndStatusParams(t *testing.T) {
 	_, _ = getSummary(t, router, "?from_timestamp=0&app=checkout&status=failed&search=x&author=y")
 
 	assert.Empty(t, seen.App)
-	assert.Empty(t, seen.Status)
+	assert.Empty(t, seen.Statuses)
 	assert.Empty(t, seen.Search)
 	assert.Empty(t, seen.Author)
 }

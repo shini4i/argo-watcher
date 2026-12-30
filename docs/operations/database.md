@@ -17,7 +17,7 @@ When `STATE_TYPE=postgres` is set, Argo Watcher persists task data in PostgreSQL
 | `is_rollback` | `boolean NOT NULL DEFAULT false` | `true` when this task's image set was previously deployed for the app. |
 | `rollback_target_id` | `text NOT NULL DEFAULT ''` | ID of the earlier task this deployment rolls back to; empty when not a rollback. |
 | `validated` | `boolean NOT NULL DEFAULT false` | `true` when the request that created the task presented a valid credential. Gates the git write-back and what the task may supersede; never exposed through the API. |
-| `timeout` | `int NOT NULL DEFAULT 0` | Per-task rollout deadline in seconds; `0` when the client did not override `DEPLOYMENT_TIMEOUT`. |
+| `timeout` | `int NOT NULL DEFAULT 0` | Rollout deadline in seconds: the client's `TASK_TIMEOUT` (at most 86400), or the server's `DEPLOYMENT_TIMEOUT` at submission when the client named none. |
 | `refresh` | `boolean` | Per-task override of `ARGO_REFRESH_APP`; `NULL` when the client omitted it, which is distinct from an explicit `false`. |
 | `owner_id` | `text` | The replica currently monitoring the rollout; `NULL` when unclaimed. See [High Availability](high-availability.md#task-ownership). |
 | `lease_expires_at` | `timestamptz` | When that claim lapses. A lapsed claim on an in-progress task is taken over by another replica; indexed for that sweep via the partial index `idx_tasks_claimable`. Read together with `owner_id`, it also says which kind of unclaimed a task is: both `NULL` means never claimed, while a `NULL` owner with a deadline set means a replica released it on shutdown for another to resume — only the former may still have its outcome written by the replica that accepted it. |

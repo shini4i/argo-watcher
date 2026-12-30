@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -244,7 +245,7 @@ func (env *Env) addTask(w http.ResponseWriter, r *http.Request) {
 // @Description Get all tasks that match the provided parameters
 // @Tags backend, frontend
 // @Param app query string false "App name"
-// @Param status query string false "Task status (e.g. 'in progress', 'failed', 'deployed', 'cancelled')"
+// @Param status query []string false "Status; repeat to match any" collectionFormat(multi)
 // @Param search query string false "Substring of app, author or image:tag"
 // @Param author query string false "Exact author, case-insensitive"
 // @Param from_timestamp query int true "From timestamp" default(1648390029)
@@ -264,10 +265,16 @@ func (env *Env) getState(w http.ResponseWriter, r *http.Request) {
 		endTime = float64(time.Now().Unix())
 	}
 	app := query.Get("app")
-	status := query.Get("status")
-	if status != "" && !models.IsAllowedTaskStatus(status) {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unsupported status filter"})
-		return
+	var statuses []string
+	for _, status := range query["status"] {
+		if status == "" || slices.Contains(statuses, status) {
+			continue
+		}
+		if !models.IsAllowedTaskStatus(status) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "unsupported status filter"})
+			return
+		}
+		statuses = append(statuses, status)
 	}
 
 	search := strings.TrimSpace(query.Get("search"))
@@ -295,7 +302,7 @@ func (env *Env) getState(w http.ResponseWriter, r *http.Request) {
 		StartTime: startTime,
 		EndTime:   endTime,
 		App:       app,
-		Status:    status,
+		Statuses:  statuses,
 		Search:    search,
 		Author:    author,
 		Limit:     limit,
@@ -379,6 +386,8 @@ func (env *Env) getTaskStatus(w http.ResponseWriter, r *http.Request) {
 			StatusReason:     task.StatusReason,
 			IsRollback:       task.IsRollback,
 			RollbackTargetId: task.RollbackTargetId,
+			Timeout:          task.Timeout,
+			Refresh:          task.Refresh,
 		})
 	}
 }

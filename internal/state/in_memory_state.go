@@ -74,7 +74,7 @@ func taskMatchesFilters(task models.Task, filter models.TaskFilter) bool {
 	if filter.App != "" && filter.App != task.App {
 		return false
 	}
-	if filter.Status != "" && filter.Status != task.Status {
+	if len(filter.Statuses) > 0 && !slices.Contains(filter.Statuses, task.Status) {
 		return false
 	}
 	if filter.ValidatedOnly && !task.Validated {

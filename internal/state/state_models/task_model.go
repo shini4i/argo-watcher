@@ -24,9 +24,8 @@ type TaskModel struct {
 	// Validated is persisted because SupersedeAndAdd weighs it against the
 	// superseding task, which may be handled by another replica.
 	Validated bool `gorm:"column:validated;not null;default:false;"`
-	// Timeout is the per-task rollout deadline in seconds, 0 when the client did
-	// not override the instance default. Persisted so a task resumed by another
-	// replica keeps the deadline it was accepted with.
+	// Timeout is the rollout deadline in seconds, the instance default of the time when the
+	// client named none. Persisted so a task resumed by another replica keeps it.
 	Timeout int `gorm:"column:timeout;not null;default:0;"`
 	// Refresh optionally overrides the instance-wide ARGO_REFRESH_APP setting.
 	// NULL means the client omitted it, which is distinct from an explicit false.
@@ -49,12 +48,11 @@ func (TaskModel) TableName() string {
 	return "tasks"
 }
 
-// ConvertToExternalTask maps the row onto the API-facing task. The fields that grant
-// authority or steer the rollout — Validated, Timeout, Refresh — are left out: clients
-// and status re-reads may not act on them; resuming uses ConvertToResumedTask instead.
-// AppConfirmed is carried, because it only bounds a metric label and is never served.
+// ConvertToExternalTask maps the row onto the API-facing task. Validated is left out, because
+// it grants authority; resuming uses ConvertToResumedTask instead. AppConfirmed is carried,
+// because it only bounds a metric label and is never served.
 func (ormTask *TaskModel) ConvertToExternalTask() *models.Task {
-	return &models.Task{
+	task := &models.Task{
 		Id:               ormTask.Id.String(),
 		Created:          float64(ormTask.Created.Unix()),
 		Updated:          float64(ormTask.Updated.Unix()),
@@ -67,22 +65,23 @@ func (ormTask *TaskModel) ConvertToExternalTask() *models.Task {
 		IsRollback:       ormTask.IsRollback,
 		RollbackTargetId: ormTask.RollbackTargetId,
 		AppConfirmed:     ormTask.AppConfirmed,
+		Timeout:          ormTask.Timeout,
 	}
-}
-
-// ConvertToResumedTask maps the row onto a task another replica resumes. Unlike
-// ConvertToExternalTask it carries what the rollout acts on: Validated, which gates the git
-// write-back; the Timeout and Refresh overrides it was accepted with; and the baseline images
-// hash, which can no longer be taken once the new images are rolled out.
-func (ormTask *TaskModel) ConvertToResumedTask() *models.Task {
-	task := ormTask.ConvertToExternalTask()
-	task.Validated = ormTask.Validated
-	task.Timeout = ormTask.Timeout
-	task.SavedAppStatus.ImagesHash = ormTask.BaselineImagesHash
 	if ormTask.Refresh.Valid {
 		refresh := ormTask.Refresh.Bool
 		task.Refresh = &refresh
 	}
+
+	return task
+}
+
+// ConvertToResumedTask maps the row onto a task another replica resumes. Unlike
+// ConvertToExternalTask it carries Validated, which gates the git write-back, and the baseline
+// images hash, which can no longer be taken once the new images are rolled out.
+func (ormTask *TaskModel) ConvertToResumedTask() *models.Task {
+	task := ormTask.ConvertToExternalTask()
+	task.Validated = ormTask.Validated
+	task.SavedAppStatus.ImagesHash = ormTask.BaselineImagesHash
 
 	return task
 }

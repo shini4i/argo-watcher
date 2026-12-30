@@ -38,11 +38,19 @@ const writeField = (field: string, value: string | number | undefined): void => 
   }
 };
 
+/** Stores the filters `search` names, leaving the others as remembered. */
 const writeStored = (search: HistorySearch): void => {
-  writeField('app', search.app);
-  writeField('start', search.startDate);
-  writeField('end', search.endDate);
+  if ('app' in search) writeField('app', search.app);
+  if ('startDate' in search) writeField('start', search.startDate);
+  if ('endDate' in search) writeField('end', search.endDate);
 };
+
+/** Names the given filters as the URL does; an empty one is present but undefined. */
+const toSearch = (values: Partial<HistoryFiltersValues>): HistorySearch => ({
+  ...('app' in values && { app: values.app || undefined }),
+  ...('start' in values && { startDate: values.start ?? undefined }),
+  ...('end' in values && { endDate: values.end ?? undefined }),
+});
 
 const TRIGGER_FORMAT: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
 
@@ -51,7 +59,7 @@ export interface HistoryTaskFilters {
   readonly applied: HistoryFiltersValues;
   /** `applied` as the task query takes it. */
   readonly filter: TaskListQueryFilter;
-  /** Changes the named filters, in the URL and in storage. */
+  /** Changes the named filters, and remembers those alone: the others may be a link's. */
   readonly apply: (patch: Partial<HistoryFiltersValues>) => void;
   /** Clears the application and the date range. */
   readonly clearAll: () => void;
@@ -83,17 +91,13 @@ export const useHistoryTaskFilters = (): HistoryTaskFilters => {
 
   const apply = useCallback(
     (patch: Partial<HistoryFiltersValues>) => {
-      const next = { ...applied, ...patch };
-      const picked: HistorySearch = {
-        app: next.app || undefined,
-        startDate: next.start ?? undefined,
-        endDate: next.end ?? undefined,
-      };
-      setStored(picked);
+      const picked = toSearch(patch);
+      const shown = toSearch({ ...applied, ...patch });
+      setStored(previous => ({ ...previous, ...picked }));
       writeStored(picked);
       void navigate({
         to: '.',
-        search: previous => ({ ...previous, ...picked }),
+        search: previous => ({ ...previous, ...shown }),
         replace: true,
         resetScroll: false,
       });

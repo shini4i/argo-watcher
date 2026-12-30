@@ -250,10 +250,10 @@ func (argo *Argo) AddTask(task models.Task) (*models.Task, error) {
 // current version — redeploying the current version is not a rollback.
 func (argo *Argo) detectRollback(task models.Task) (string, error) {
 	deployed, _, err := argo.State.GetTasks(models.TaskFilter{
-		EndTime: float64(time.Now().Unix()),
-		App:     task.App,
-		Status:  models.StatusDeployedMessage,
-		Limit:   rollbackHistoryWindow,
+		EndTime:  float64(time.Now().Unix()),
+		App:      task.App,
+		Statuses: []string{models.StatusDeployedMessage},
+		Limit:    rollbackHistoryWindow,
 	})
 	if err != nil {
 		// Treated as an empty history, this would record IsRollback=false for a task

@@ -25,8 +25,8 @@ func TestIsAllowedTaskStatus(t *testing.T) {
 }
 
 // FailedTaskStatuses feeds the `status IN (?)` predicate behind the per-app
-// failure counter, and web/src/features/tasks/utils/statusPresentation.tsx
-// mirrors the same set. Narrowing either silently understates the count.
+// failure counter, and web/src/data/taskStatuses.ts mirrors the same set. Narrowing
+// either silently understates the count.
 func TestFailedTaskStatuses(t *testing.T) {
 	failed := []string{
 		StatusFailedMessage,
@@ -39,6 +39,10 @@ func TestFailedTaskStatuses(t *testing.T) {
 	for _, status := range failed {
 		if !IsFailedTaskStatus(status) {
 			t.Errorf("IsFailedTaskStatus(%q) = false, want true", status)
+		}
+		// The Web UI asks for all of them at once, so one refused status fails its request.
+		if !IsAllowedTaskStatus(status) {
+			t.Errorf("IsAllowedTaskStatus(%q) = false, want true", status)
 		}
 	}
 

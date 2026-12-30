@@ -35,10 +35,9 @@ func TestConvertToExternalTask_WithholdsAuthority(t *testing.T) {
 
 	assert.False(t, external.Validated,
 		"the API-facing task must not claim authority it cannot prove")
-	// Timeout and Refresh steer the rollout, so folding them into the base
-	// converter would hand them to every re-read and to API clients.
-	assert.Zero(t, external.Timeout)
-	assert.Nil(t, external.Refresh)
+	assert.Equal(t, 900, external.Timeout, "a redeploy repeats the overrides it reads")
+	require.NotNil(t, external.Refresh)
+	assert.True(t, *external.Refresh)
 	assert.Equal(t, "app", external.App)
 	assert.Equal(t, models.StatusInProgressMessage, external.Status)
 }

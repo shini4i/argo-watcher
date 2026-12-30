@@ -16,6 +16,8 @@ export interface ServerConfig {
   state_type?: string;
   argo_cd_url?: string;
   argo_cd_url_alias?: string;
+  /** Default rollout window in seconds. */
+  deployment_timeout?: number;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

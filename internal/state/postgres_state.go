@@ -286,7 +286,7 @@ func (state *PostgresState) GetAppSummaries(filter models.TaskFilter) ([]models.
 	return summaries, nil
 }
 
-// GetTasks retrieves the tasks matching filter. Empty filter values (App, Status,
+// GetTasks retrieves the tasks matching filter. Empty filter values (App, Statuses,
 // Author, Search) are wildcards, and the Search clause mirrors models.Task.MatchesSearch.
 // It errors once the reads outlast longQueryTimeout.
 func (state *PostgresState) GetTasks(filter models.TaskFilter) ([]models.Task, int64, error) {
@@ -300,8 +300,8 @@ func (state *PostgresState) GetTasks(filter models.TaskFilter) ([]models.Task, i
 	if filter.App != "" {
 		query = query.Where(`"tasks"."app" = ?`, filter.App)
 	}
-	if filter.Status != "" {
-		query = query.Where(`"tasks"."status" = ?`, filter.Status)
+	if len(filter.Statuses) > 0 {
+		query = query.Where(`"tasks"."status" IN ?`, filter.Statuses)
 	}
 	if filter.ValidatedOnly {
 		query = query.Where(`"tasks"."validated"`)

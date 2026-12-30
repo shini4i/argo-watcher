@@ -1,5 +1,6 @@
 import { HttpError } from './httpError';
 import { buildQueryString, httpClient } from './httpClient';
+import { FAILED_STATUSES } from './taskStatuses';
 import type { TaskListFilter, TaskListResult, TasksResponse, TaskStatus } from './types';
 
 const TASKS_ENDPOINT = '/api/v1/tasks';
@@ -47,6 +48,12 @@ const toUnixSeconds = (value: Date | string | number | undefined, fallback: numb
   return Math.floor(parsed / 1000);
 };
 
+/** The statuses to ask for: `failed` stands for every failed one, an unknown one for no filter. */
+const selectStatuses = (status: string | undefined): readonly string[] | undefined => {
+  if (status === 'failed') return [...FAILED_STATUSES];
+  return status && ALLOWED_TASK_STATUSES.has(status) ? [status] : undefined;
+};
+
 const selectListWindow = (filter: TaskListQueryFilter) => {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const defaultFrom = nowSeconds - 24 * 60 * 60;
@@ -58,7 +65,7 @@ const selectListWindow = (filter: TaskListQueryFilter) => {
     from: fromCandidate == null ? defaultFrom : toUnixSeconds(fromCandidate, defaultFrom),
     to: toCandidate == null ? undefined : toUnixSeconds(toCandidate, nowSeconds),
     app: filter.app,
-    status: filter.status && ALLOWED_TASK_STATUSES.has(filter.status) ? filter.status : undefined,
+    status: selectStatuses(filter.status),
     search: filter.search?.trim() || undefined,
     author: filter.author?.trim() || undefined,
   };
@@ -66,7 +73,8 @@ const selectListWindow = (filter: TaskListQueryFilter) => {
 
 /**
  * @description Reads one page of tasks. Without a `from` the window starts
- * 24 hours ago; a status the backend does not accept is dropped.
+ * 24 hours ago. The `failed` status matches every failed one, `aborted` included; a
+ * status the backend does not accept is dropped.
  * @param query the filter and the page to read
  * @returns the page's rows and the total across all pages
  * @throws HttpError with the response status on a failed request or a body

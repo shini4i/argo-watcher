@@ -164,12 +164,19 @@ export const httpClient = async <T>(path: string, options: HttpClientOptions = {
   };
 };
 
-/** Serializes REST query parameters, omitting empty values. */
-export const buildQueryString = (params: Record<string, string | number | boolean | undefined>) => {
+/** Serializes REST query parameters, omitting empty values and repeating the key of a list. */
+export const buildQueryString = (
+  params: Record<string, string | number | boolean | readonly string[] | undefined>,
+) => {
   const searchParams = new URLSearchParams();
 
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === '') {
+      continue;
+    }
+
+    if (typeof value === 'object') {
+      value.forEach(item => searchParams.append(key, item));
       continue;
     }
 

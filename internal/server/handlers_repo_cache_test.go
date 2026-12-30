@@ -49,7 +49,7 @@ func newRepoCacheFixture(t *testing.T, strategies map[string]auth.AuthStrategy) 
 	repo.EXPECT().GetTasks(gomock.Any()).
 		DoAndReturn(func(filter models.TaskFilter) ([]models.Task, int64, error) {
 			fixture.counted++
-			assert.Equal(t, models.StatusInProgressMessage, filter.Status)
+			assert.Equal(t, []string{models.StatusInProgressMessage}, filter.Statuses)
 			assert.True(t, filter.ValidatedOnly,
 				"an uncredentialed task never touches the cache, so it must not block a purge")
 			// Created is sub-second and may come from a replica whose clock runs ahead.
