@@ -6,8 +6,8 @@ import { expectAppLoaded, KEYCLOAK_ORIGIN, mintToken, seedTask, signIn, waitForD
  * real OIDC identity — component tests stub both the HTTP client and the
  * identity, so neither the token nor the author is real there.
  */
-test('a privileged user can roll a task back, and the new task carries their identity', async ({ page, request }) => {
-  const id = await seedTask(request, 'rollback-source');
+test('a rollback carries the signed-in identity and the settings of the original task', async ({ page, request }) => {
+  const id = await seedTask(request, 'rollback-source', { timeout: 3600, refresh: false });
   await waitForDeployed(request, id);
 
   await page.goto(`/task/${id}`);
@@ -35,10 +35,12 @@ test('a privileged user can roll a task back, and the new task carries their ide
         const response = await request.get(`/api/v1/tasks?from_timestamp=${since}`, {
           headers: { 'Oidc-Authorization': `Bearer ${token}` },
         });
-        const body = (await response.json()) as { tasks?: { author?: string }[] };
-        return (body.tasks ?? []).map(task => task.author);
+        const body = (await response.json()) as {
+          tasks?: { author?: string; timeout?: number; refresh?: boolean }[];
+        };
+        return (body.tasks ?? []).map(({ author, timeout, refresh }) => ({ author, timeout, refresh }));
       },
-      { message: 'the rollback must create a task authored by the signed-in user' },
+      { message: 'the rollback must repeat the settings under the signed-in user' },
     )
-    .toContain('priv-user@example.com');
+    .toContainEqual({ author: 'priv-user@example.com', timeout: 3600, refresh: false });
 });

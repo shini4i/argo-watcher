@@ -9,14 +9,11 @@ const searchBox = (page: Page) => page.getByRole('textbox', { name: 'Search task
 const statusTab = (page: Page, name: string) =>
   page.getByRole('tablist', { name: 'Status filter' }).getByRole('tab', { name });
 
-/** Six tasks: 1 and 2 failed, 3 in progress, the rest deployed. */
-const mixedTasks = () =>
-  buildTasks(6, index => {
-    if (index <= 2) {
-      return { status: 'failed' };
-    }
-    return index === 3 ? { status: 'in progress' } : {};
-  });
+/** Six tasks: 1 failed, 2 aborted, 3 in progress, the rest deployed. */
+const mixedTasks = () => {
+  const statuses = ['failed', 'aborted', 'in progress'];
+  return buildTasks(6, index => ({ status: statuses[index - 1] ?? 'deployed' }));
+};
 
 test.describe('Recent filters', () => {
   test('a default view puts nothing in the URL and constrains nothing', async ({ page }) => {
@@ -46,6 +43,7 @@ test.describe('Recent filters', () => {
 
     await statusTab(page, 'Failed').click();
     await expect(viewLinks(page)).toHaveCount(2);
+    await expect(appCell(page, appName(2))).toBeVisible();
     await expect(statusTab(page, 'Failed')).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => searchParams(page)).toEqual({ status: 'failed' });
     await expectCounts();
@@ -144,6 +142,24 @@ test.describe('History filters', () => {
       from_timestamp: String(start),
       to_timestamp: String(end),
     });
+  });
+
+  // A remembered link range would hide every newer deployment on later visits.
+  test('changing the application on a linked page does not remember its dates', async ({ page }) => {
+    await stubTasksApi(page, buildTasks(3));
+    const end = Math.floor(Date.now() / 1000);
+    await page.goto(`/history?startDate=${end - 2 * 60 * 60}&endDate=${end}`);
+    await expect(viewLinks(page)).toHaveCount(3);
+
+    await page.getByPlaceholder('Filter by app').click();
+    await page.getByRole('option', { name: appName(2) }).click();
+    await expect(viewLinks(page)).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /Remove filter range/ })).toBeVisible();
+
+    await page.goto('/history');
+
+    await expect(page.getByRole('button', { name: `Remove filter app ${appName(2)}` })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Remove filter range/ })).toHaveCount(0);
   });
 
   test('picked filters reach the URL and come back on a later visit until cleared', async ({ page }) => {

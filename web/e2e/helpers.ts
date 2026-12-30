@@ -20,14 +20,20 @@ export const MOCK_TAG = 'v0.0.1';
  * the authenticated and unauthenticated servers without a credential.
  *
  * @param author - recorded on the task, used by specs to identify their own seed.
+ * @param overrides - the rollout settings a pipeline would send, for specs that check them.
  */
-export const seedTask = async (request: APIRequestContext, author: string): Promise<string> => {
+export const seedTask = async (
+  request: APIRequestContext,
+  author: string,
+  overrides: { timeout?: number; refresh?: boolean } = {},
+): Promise<string> => {
   const response = await request.post('/api/v1/tasks', {
     data: {
       app: MOCK_APP,
       author,
       project: 'e2e',
       images: [{ image: MOCK_APP, tag: MOCK_TAG }],
+      ...overrides,
     },
   });
   expect(response.status(), 'seeding a task must be accepted').toBe(202);
