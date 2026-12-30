@@ -300,6 +300,10 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 	// cannot clobber the last-known-good status we want to report on timeout.
 	var application *models.Application
 
+	// outageErr is the failure of the latest completed poll when ArgoCD was unreachable, nil
+	// once it answers again. While set, application is a snapshot from before the outage.
+	var outageErr error
+
 	start := time.Now()
 	refresh := monitor.resolveRefresh(task)
 	retryOptions, deadline := monitor.configureRetryOptions(task)
@@ -337,6 +341,13 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 		}
 
 		app, fetchErr := monitor.FetchApplication(ctx, task.App, refresh)
+		// A poll cut off by the window closing says nothing new about ArgoCD.
+		if ctx.Err() == nil {
+			outageErr = nil
+			if fetchErr != nil && isArgoUnavailable(fetchErr) {
+				outageErr = fetchErr
+			}
+		}
 		if fetchErr != nil {
 			return handleApplicationFetchError(task, fetchErr)
 		}
@@ -373,7 +384,10 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 
 	// A nil application means no fetch ever succeeded, so the error is returned as-is for
 	// the caller to classify (e.g. connection refused -> aborted).
-	if application != nil && rolloutStateAlreadyObserved(err) {
+	switch {
+	case outageErr != nil && errors.Is(err, context.DeadlineExceeded):
+		err = outageErr
+	case application != nil && rolloutStateAlreadyObserved(err):
 		err = nil
 	}
 

@@ -112,3 +112,22 @@ func TestPostgresDeployLockStore_SharedAcrossInstances(t *testing.T) {
 	assert.False(t, state.ManualLock)
 	assert.WithinDuration(t, until, state.OverrideUntil, time.Second)
 }
+
+// Every submission reads the deploy lock, so a stalled statement must give up by itself.
+func TestPostgresDeployLockStore_GivesUpWhenStalled(t *testing.T) {
+	db := newDeployLockTestDB(t)
+	tx := db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { tx.Rollback() })
+	require.NoError(t, tx.Exec("LOCK TABLE deploy_lock IN ACCESS EXCLUSIVE MODE").Error)
+
+	store := NewPostgresDeployLockStore(db)
+	started := time.Now()
+	written := make(chan error, 1)
+	go func() { written <- store.Release(time.Time{}) }()
+	_, err := store.State()
+
+	require.Error(t, err)
+	require.Error(t, <-written)
+	assert.Less(t, time.Since(started), 2*lockQueryTimeout)
+}

@@ -1,6 +1,7 @@
 package apptoken
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -13,6 +14,10 @@ import (
 
 // whereID is the predicate every by-id statement in this store shares.
 const whereID = "id = ?"
+
+// submissionQueryTimeout bounds the statements every token-authorized submission runs. The
+// DSN's connect_timeout does not cover a statement stalled on an open connection.
+const submissionQueryTimeout = 5 * time.Second
 
 // tokenRow is the app_tokens table. It stays unexported: the scope is three columns
 // on the wire and one Scope everywhere else, and nothing outside this file should
@@ -106,11 +111,14 @@ func (s *PostgresStore) Issue(scope Scope, description, createdBy string, expire
 // Lookup finds a token by the digest of the presented secret, one indexed read.
 // No constant-time comparison is needed: there is no stored secret to compare
 // against, only a digest a caller cannot reach without already holding 256 bits
-// of the right value.
+// of the right value. A read that outlasts submissionQueryTimeout is an error.
 func (s *PostgresStore) Lookup(secret string) (*Token, error) {
 	var row tokenRow
 
-	err := s.db.Where("token_hash = ?", Hash(secret)).Take(&row).Error
+	ctx, cancel := context.WithTimeout(context.Background(), submissionQueryTimeout)
+	defer cancel()
+
+	err := s.db.WithContext(ctx).Where("token_hash = ?", Hash(secret)).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -166,9 +174,13 @@ func (s *PostgresStore) Revoke(id uuid.UUID) error {
 }
 
 // MarkUsed records that the token authorized a deployment. A failure here must not
-// fail the deployment, so callers log it and carry on; it is bookkeeping.
+// fail the deployment, so callers log it and carry on; it is bookkeeping. A write that outlasts
+// submissionQueryTimeout is such a failure.
 func (s *PostgresStore) MarkUsed(id uuid.UUID) error {
-	if err := s.db.Model(&tokenRow{}).Where(whereID, id).Update("last_used_at", time.Now()).Error; err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), submissionQueryTimeout)
+	defer cancel()
+
+	if err := s.db.WithContext(ctx).Model(&tokenRow{}).Where(whereID, id).Update("last_used_at", time.Now()).Error; err != nil {
 		return fmt.Errorf("failed to record use of the application deploy token: %w", err)
 	}
 

@@ -77,7 +77,10 @@ const claimQueryTTLSeconds = float64(TaskLeaseTTL) / float64(time.Second)
 // after a task is accepted, so the replica that will monitor it holds the lease
 // from the start rather than from its first renewal.
 func (state *PostgresState) ClaimTask(id string) error {
-	result := state.orm.Exec(`
+	ctx, cancel := context.WithTimeout(context.Background(), taskQueryTimeout)
+	defer cancel()
+
+	result := state.orm.WithContext(ctx).Exec(`
 		UPDATE tasks
 		SET owner_id = ?, lease_expires_at = now() + make_interval(secs => ?)
 		WHERE id = ?`,
@@ -120,7 +123,10 @@ func (state *PostgresState) RenewLease(id string) (bool, error) {
 // next sweep instead of making them wait out the full TTL. A cleared owner alongside
 // a stamped deadline is what marks a row released; SetTaskStatus's fence reads both.
 func (state *PostgresState) ReleaseOwnedLeases() (int64, error) {
-	result := state.orm.Exec(`
+	ctx, cancel := context.WithTimeout(context.Background(), taskQueryTimeout)
+	defer cancel()
+
+	result := state.orm.WithContext(ctx).Exec(`
 		UPDATE tasks
 		SET owner_id = NULL, lease_expires_at = now()
 		WHERE owner_id = ? AND status = ?`,
@@ -153,7 +159,11 @@ func (state *PostgresState) ReleaseOwnedLeases() (int64, error) {
 func (state *PostgresState) ClaimExpiredTasks(limit int) ([]models.Task, error) {
 	var claimed []state_models.TaskModel
 
-	err := state.orm.Raw(`
+	// If a sweep that timed out landed anyway, nothing renews its claims and they lapse again.
+	ctx, cancel := context.WithTimeout(context.Background(), taskQueryTimeout)
+	defer cancel()
+
+	err := state.orm.WithContext(ctx).Raw(`
 		UPDATE tasks
 		SET owner_id = ?, lease_expires_at = now() + make_interval(secs => ?)
 		WHERE id IN (
@@ -209,7 +219,10 @@ func (state *InMemoryState) RecordConfirmedApp(id string, _ []byte) error {
 // saw the application before the rollout changed it, so its hash is the one worth keeping.
 // The hash travels as hex because gorm expands a bound []byte into a value list.
 func (state *PostgresState) RecordConfirmedApp(id string, hash []byte) error {
-	result := state.orm.Model(&state_models.TaskModel{}).
+	ctx, cancel := context.WithTimeout(context.Background(), taskQueryTimeout)
+	defer cancel()
+
+	result := state.orm.WithContext(ctx).Model(&state_models.TaskModel{}).
 		Where("id = ?", id).
 		Updates(map[string]any{
 			"app_confirmed": true,

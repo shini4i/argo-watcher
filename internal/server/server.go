@@ -351,9 +351,8 @@ func (s *Server) shutdown(srv httpShutdowner) {
 	s.env.releaseTaskLeases()
 
 	// Last of all. A holder still in flight keeps its checked-out connection through
-	// COMMIT — Close does not interrupt one — and a waiter whose next probe fails is
-	// absorbed by WaitForRollout's draining arm, which writes no status. Safe only
-	// because the process exits straight after this.
+	// COMMIT — Close does not interrupt one — and a waiter keeps retrying its failing
+	// probe, so it writes no status. Safe only because the process exits straight after this.
 	if s.closeLockPool != nil {
 		if err := s.closeLockPool(); err != nil {
 			slog.Error("failed to close the advisory-lock connection pool", "error", err)
