@@ -17,7 +17,6 @@ extra_css:
 
 theme:
   name: 'material'
-  custom_dir: docs-overrides
   font: false
   logo: 'assets/logo.png'
   favicon: 'assets/favicon.ico'
@@ -137,7 +136,8 @@ plugins:
       cards_layout_options:
         background_color: '#1B1B1D'
   # Serves fonts, Mermaid and contributor avatars from the docs site itself, so
-  # reading the docs sends nothing to Google, unpkg or GitHub.
+  # reading the docs sends nothing to Google or unpkg. The theme's star and release
+  # counts still come from api.github.com.
   - privacy:
       enabled: !ENV [READTHEDOCS, false]
   - glightbox
