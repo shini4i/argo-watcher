@@ -36,6 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   blamed Argo CD.
 - A newline or space around `WEBHOOK_AUTHORIZATION_HEADER_VALUE` is ignored, as it is for
   the other tokens. A trailing newline used to make every webhook fail.
+- The Overview shows an error when it gets a page instead of data, for example from a proxy
+  asking for a sign-in. It showed zeros, as if nothing had been deployed.
+- The Overview refreshes itself every minute while its tab is visible. A page left open kept
+  the numbers from when it was loaded.
+- A session that expires while the Overview is open is renewed, or leads to a new sign-in, as
+  on the task pages.
 
 ## [1.9.1] - 2026-12-28
 

@@ -1,5 +1,7 @@
+import { focusManager } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpError } from '../../data/httpError';
 import { useAppSummaries } from './useAppSummaries';
 import { WINDOW_SECONDS } from './types';
 import { createQueryClientWrapper } from '../../test/queryClientWrapper';
@@ -12,6 +14,11 @@ vi.mock('../../data/httpClient', async importOriginal => ({
   httpClient: (...args: unknown[]) => httpClient(...args),
 }));
 
+const signOutIfAccessDenied = vi.fn();
+vi.mock('../../auth/useSignOut', () => ({
+  useSignOutIfAccessDenied: () => signOutIfAccessDenied,
+}));
+
 const ok = (body: unknown) => Promise.resolve({ data: body, status: 200, headers: {} as Headers });
 
 const lastUrl = () => httpClient.mock.calls.at(-1)![0] as string;
@@ -21,6 +28,7 @@ const NOW_MS = Date.parse('2026-09-07T12:00:00Z');
 describe('useAppSummaries', () => {
   beforeEach(() => {
     httpClient.mockReset();
+    signOutIfAccessDenied.mockReset().mockResolvedValue(false);
     httpClient.mockImplementation(() => ok({ apps: [], total_apps: 0 }));
     // Date.now is pinned rather than the whole timer set: waitFor polls on real
     // timers, and faking them starves it.
@@ -165,6 +173,20 @@ describe('useAppSummaries', () => {
     expect(result.current.isRefreshing).toBe(false);
   });
 
+  // An empty previous window would otherwise claim the next one is empty too.
+  it('is pending, not empty, while the window after an empty one loads', async () => {
+    const { result, rerender } = renderHook(
+      ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
+      { wrapper: newWrapper(), initialProps: { w: '24h' as '24h' | '30d' } },
+    );
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+
+    httpClient.mockImplementation(() => new Promise(() => {}));
+    rerender({ w: '30d' });
+
+    expect(result.current.isPending).toBe(true);
+  });
+
   // Leaving the previous error set kept the error screen up for the whole
   // retry, so Retry read as a dead button and invited repeated clicking.
   it('drops the previous error as soon as a retry starts', async () => {
@@ -256,33 +278,7 @@ describe('useAppSummaries', () => {
     await waitFor(() => expect(result.current.range.start).toBe(nowSeconds - WINDOW_SECONDS['30d']));
   });
 
-  it('reports a manual refetch over rows on screen as a refresh', async () => {
-    httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
-    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
-    await waitFor(() => expect(result.current.apps).toHaveLength(1));
-
-    let release: (value: unknown) => void = () => {};
-    httpClient.mockImplementation(() => new Promise(resolve => { release = resolve; }));
-    act(() => {
-      result.current.refetch();
-    });
-
-    await waitFor(() => expect(result.current.isRefreshing).toBe(true));
-    expect(result.current.isPending).toBe(false);
-    expect(result.current.error).toBeNull();
-    expect(result.current.apps.map(app => app.app)).toEqual(['checkout']);
-
-    await act(async () => {
-      release({ data: { apps: [{ app: 'payments' }], total_apps: 1 }, status: 200, headers: {} });
-    });
-
-    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
-    expect(result.current.apps.map(app => app.app)).toEqual(['payments']);
-  });
-
-  // Returning to a window must start a fresh request, not match the answer it
-  // got before the detour, or the refetch runs without a refresh indicator.
-  it('reports a refresh when the window returns before the detour answers', async () => {
+  it('shows the rows it already has on returning to a window, and refreshes them silently', async () => {
     httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
     const { result, rerender } = renderHook(
       ({ w }: { w: '24h' | '30d' }) => useAppSummaries(w),
@@ -295,7 +291,8 @@ describe('useAppSummaries', () => {
     rerender({ w: '24h' });
 
     await waitFor(() => expect(httpClient).toHaveBeenCalledTimes(3));
-    expect(result.current.isRefreshing).toBe(true);
+    expect(result.current.apps).toHaveLength(1);
+    expect(result.current.isRefreshing).toBe(false);
   });
 
   it('keeps the previous range when the next window fails', async () => {
@@ -311,5 +308,117 @@ describe('useAppSummaries', () => {
 
     await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
     expect(result.current.range.start).toBe(Math.floor(NOW_MS / 1000) - WINDOW_SECONDS['24h']);
+  });
+
+  // A proxy's login page answers 200 with HTML; zeros would read as "all clear".
+  it.each([
+    ['JSON', undefined],
+    ['a list of applications', {}],
+  ])('treats a success without %s as a failure', async (_missing, body) => {
+    httpClient.mockImplementation(() => ok(body));
+
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
+
+    await waitFor(() => expect(result.current.error).toMatchObject({ status: 0 }));
+  });
+
+  it('repeats a refused read once the session was renewed', async () => {
+    httpClient.mockImplementationOnce(() => Promise.reject(new HttpError('unauthorized', 401)));
+    httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
+
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
+
+    await waitFor(() => expect(result.current.apps).toHaveLength(1));
+    expect(signOutIfAccessDenied).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useAppSummaries refresh', () => {
+  beforeEach(() => {
+    httpClient.mockReset();
+    signOutIfAccessDenied.mockReset().mockResolvedValue(false);
+    httpClient.mockImplementation(() => ok({ apps: [{ app: 'checkout' }], total_apps: 1 }));
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    vi.useRealTimers();
+  });
+
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('reads again every minute without dimming or clearing the rows', async () => {
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
+    await advance(0);
+    const firstEnd = result.current.range.end;
+
+    let release: (value: unknown) => void = () => {};
+    httpClient.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    await advance(60_000);
+    await advance(10);
+
+    expect(httpClient).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({ isPending: false, isRefreshing: false });
+    expect(result.current.apps).toHaveLength(1);
+
+    release({ data: { apps: [], total_apps: 0 }, status: 200, headers: {} });
+    await advance(0);
+    expect(result.current.apps).toEqual([]);
+    expect(result.current.range.end).toBeGreaterThanOrEqual(firstEnd + 60);
+  });
+
+  // A skeleton on every tick would make an empty estate blink.
+  it('does not fall back to skeletons while an empty window refreshes', async () => {
+    httpClient.mockImplementation(() => ok({ apps: [], total_apps: 0 }));
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
+    await advance(0);
+
+    httpClient.mockImplementation(() => new Promise(() => {}));
+    await advance(60_000);
+    await advance(10);
+
+    expect(httpClient).toHaveBeenCalledTimes(2);
+    expect(result.current.isPending).toBe(false);
+  });
+
+  it('keeps the error up while a refresh runs, and recovers by itself', async () => {
+    const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
+    await advance(0);
+    httpClient.mockImplementation(() => Promise.reject(new Error('network down')));
+    await advance(60_000);
+    // The failure settles over a few more timer turns than an answer does.
+    await advance(10);
+    expect(result.current.error).toBeInstanceOf(Error);
+
+    let release: (value: unknown) => void = () => {};
+    httpClient.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    await advance(60_000);
+    await advance(10);
+    expect(result.current).toMatchObject({ isPending: false, error: expect.any(Error) });
+
+    release({ data: { apps: [{ app: 'checkout' }], total_apps: 1 }, status: 200, headers: {} });
+    await advance(0);
+    expect(result.current.error).toBeNull();
+    expect(result.current.apps).toHaveLength(1);
+  });
+
+  it('pauses in a hidden tab, and reads at once when the reader returns', async () => {
+    renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
+    await advance(0);
+
+    focusManager.setFocused(false);
+    await advance(150_000);
+    expect(httpClient).toHaveBeenCalledTimes(1);
+
+    act(() => focusManager.setFocused(true));
+    await advance(0);
+    expect(httpClient).toHaveBeenCalledTimes(2);
+
+    // Switching tabs back and forth must not repeat the aggregate each time.
+    focusManager.setFocused(false);
+    act(() => focusManager.setFocused(true));
+    await advance(0);
+    expect(httpClient).toHaveBeenCalledTimes(2);
   });
 });

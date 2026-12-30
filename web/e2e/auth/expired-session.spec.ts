@@ -130,7 +130,6 @@ test('a session that expires in the browser is renewed by the next move to anoth
       request.frame() === page.mainFrame() &&
       request.url().startsWith(KEYCLOAK_ORIGIN),
   );
-  // Overview: Recent and History re-read on a timer, and a refused read there signs out alone.
   const signedIn = page.waitForResponse(
     response => TOKEN_ENDPOINT.test(response.url()) && !isRenewal(response.request()) && response.ok(),
   );
@@ -173,5 +172,30 @@ test('a session rejected on a task page leads to the login form, and signing in 
   await page.unroute(taskRead);
   await signIn(page);
   await expectAppLoaded(page);
+  expectOnApp(page);
+});
+
+// The overview has a read of its own, which must save the session like the task pages do.
+test('a refused overview read renews the token and repeats the read', async ({ page }) => {
+  const isSummary = (url: string) => new URL(url).pathname === '/api/v1/apps/summary';
+  await page.goto('/overview');
+  await page.waitForURL(url => url.href.startsWith(KEYCLOAK_ORIGIN));
+  // The first read must be answered before the refusal below is armed, or it takes it.
+  const firstRead = page.waitForResponse(response => isSummary(response.url()) && response.ok());
+  await signIn(page);
+  await firstRead;
+
+  await page.route(
+    url => isSummary(url.href),
+    route => route.fulfill({ status: 401, json: { status: 'unauthorized' } }),
+    { times: 1 },
+  );
+  const renewal = page.waitForResponse(TOKEN_ENDPOINT);
+  const repeated = page.waitForResponse(response => isSummary(response.url()) && response.ok());
+  await page.getByRole('tab', { name: '7 d' }).click();
+
+  expect((await renewal).ok()).toBe(true);
+  await repeated;
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
   expectOnApp(page);
 });

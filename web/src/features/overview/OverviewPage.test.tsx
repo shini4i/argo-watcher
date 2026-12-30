@@ -14,6 +14,10 @@ vi.mock('../../data/httpClient', async importOriginal => ({
   httpClient: (...args: unknown[]) => httpClient(...args),
 }));
 
+vi.mock('../../auth/useSignOut', () => ({
+  useSignOutIfAccessDenied: () => () => Promise.resolve(false),
+}));
+
 const notify = vi.fn();
 vi.mock('../../shared/hooks/useCopyToClipboard', () => ({
   useCopyToClipboard: () => notify,
