@@ -138,7 +138,7 @@ func (env *Env) getVersion(w http.ResponseWriter, _ *http.Request) {
 // @Failure 406 {object} models.TaskStatus
 // @Failure 413 {object} models.TaskStatus "the request body is larger than the server accepts"
 // @Failure 429 {object} models.TaskStatus "MAX_ANONYMOUS_ROLLOUTS anonymous rollouts in progress"
-// @Failure 503 {object} models.TaskStatus "the credential could not be checked; retry"
+// @Failure 503 {object} models.TaskStatus "a dependency is unreachable; retry"
 // @Router /api/v1/tasks [post]
 func (env *Env) addTask(w http.ResponseWriter, r *http.Request) {
 	var task models.Task
@@ -154,7 +154,16 @@ func (env *Env) addTask(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// reject deploys while a lockdown (manual or scheduled) is active
-	if env.lockdown.IsLocked() {
+	locked, err := env.lockdown.resolve()
+	if err != nil {
+		slog.Error("failed to read deploy lock state, rejecting the task", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, models.TaskStatus{
+			Status: "down",
+			Error:  "cannot read the deploy lock from the database",
+		})
+		return
+	}
+	if locked {
 		slog.Warn("deploy lock is set, rejecting the task")
 		writeJSON(w, http.StatusNotAcceptable, models.TaskStatus{
 			Status: "rejected",

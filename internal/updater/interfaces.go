@@ -22,17 +22,9 @@ var ErrSSHKeyNotFound = errors.New("SSH key file not found")
 // ErrSSHKeyEmpty is returned when the SSH key file is empty.
 var ErrSSHKeyEmpty = errors.New("SSH key file is empty")
 
-// IsPermanent reports whether err describes a failure that retrying cannot fix.
-//
-// Two classes are treated as permanent:
-//   - SSH key pre-flight validation errors (ErrSSHKeyNotProvided, ErrSSHKeyNotFound,
-//     ErrSSHKeyEmpty): the key is missing or unreadable on every attempt.
-//   - Git transport authentication errors (transport.ErrAuthenticationRequired,
-//     transport.ErrAuthorizationFailed): the server rejected our credentials and
-//     will continue to do so regardless of how many times we retry.
-//
-// Everything else — network errors, push races, transient git server failures,
-// per-attempt context deadlines — is retryable.
+// IsPermanent reports whether retrying cannot fix err: the SSH key file is missing or empty, or
+// an HTTP remote rejected our credentials. Everything else is retryable, a key refused over SSH
+// included: a git host whose key lookup is briefly down answers a valid key the same way.
 func IsPermanent(err error) bool {
 	if err == nil {
 		return false

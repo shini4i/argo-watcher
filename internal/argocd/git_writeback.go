@@ -225,8 +225,8 @@ func gitUpdateBackoff(attempt uint) time.Duration {
 // wall clock is GitOpTimeout * GitMaxAttempts plus the sum of the inter-attempt
 // backoffs, each bounded by gitUpdateMaxBackoff.
 //
-// Permanent errors (see updater.IsPermanent) short-circuit the loop — a bad SSH key
-// or auth failure fails the same way on every attempt.
+// Permanent errors (see updater.IsPermanent) short-circuit the loop: a missing SSH key
+// file fails the same way on every attempt.
 func runGitUpdateWithRetry(parentCtx context.Context, repo *updater.GitRepo, appName string, gitopsRepo *models.GitopsRepo, writeBack *appWriteBack, task *models.Task, isSuperseded func() bool) error {
 	maxAttempts := repo.GitMaxAttempts()
 	opTimeout := repo.GitOpTimeout()

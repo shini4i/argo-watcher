@@ -142,25 +142,9 @@ func (l *Lockdown) parse(schedules string) error {
 	return nil
 }
 
-// IsLocked reports whether the system is under lockdown: true when a manual
-// lock is active, or when the current time falls within a scheduled lockdown
-// that is not currently overridden.
-//
-// A failure to read the shared state is treated as locked. Rejecting a
-// deployment while the state is unknown is recoverable; letting one through
-// during a freeze because the database blinked is not.
-func (l *Lockdown) IsLocked() bool {
-	locked, err := l.resolve()
-	if err != nil {
-		slog.Error("failed to read deploy lock state, assuming locked", "error", err)
-	}
-
-	return locked
-}
-
-// resolve reports the current lock state along with any store read error. On a read
-// error it returns the fail-closed answer (locked) and the error: enforcement acts on
-// the answer, while the watcher and the status read treat the state as unknown.
+// resolve reports whether deployments are frozen: by a manual lock, or by a scheduled lockdown
+// that is not overridden. When the store cannot be read it returns locked and the error:
+// rejecting a deployment while the state is unknown is recoverable, deploying in a freeze is not.
 func (l *Lockdown) resolve() (bool, error) {
 	state, err := l.store.State()
 	if err != nil {
@@ -171,7 +155,7 @@ func (l *Lockdown) resolve() (bool, error) {
 }
 
 // isLockedWith resolves the lock state for a given store state and instant. It
-// is separate from IsLocked so the precedence rules can be tested without a
+// is separate from resolve so the precedence rules can be tested without a
 // store or a clock.
 func (l *Lockdown) isLockedWith(state lock.DeployLockState, now time.Time) bool {
 	if state.ManualLock {
