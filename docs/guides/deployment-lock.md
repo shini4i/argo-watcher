@@ -67,4 +67,4 @@ With `STATE_TYPE=postgres` the manual lock and its suppression live in the datab
 With `STATE_TYPE=in-memory` the lock lives in the process that served the request. That is correct for a single replica — the only supported configuration for in-memory state — but it is lost on restart.
 
 !!! warning
-    If the database cannot be read, the lock state is unknown and deploys are rejected as though a lock were held. Rejecting a deployment during an outage is recoverable; letting one through during a freeze is not. See [All deployments rejected as locked](../operations/troubleshooting.md#all-deployments-rejected-as-locked-but-nobody-set-a-lock).
+    If the database cannot be read, the lock state is unknown and deploys are rejected with `503` and `cannot read the deploy lock from the database`. Rejecting a deployment during an outage is recoverable; letting one through during a freeze is not. See [Every deployment rejected because the deploy lock cannot be read](../operations/troubleshooting.md#every-deployment-rejected-because-the-deploy-lock-cannot-be-read).

@@ -55,6 +55,14 @@ func (failingDeployLockStore) Release(_ time.Time) error {
 	return errors.New("database is unreachable")
 }
 
+// isLocked returns the lock state, failing the test when it cannot be read.
+func isLocked(t *testing.T, l *Lockdown) bool {
+	t.Helper()
+	locked, err := l.resolve()
+	assert.NoError(t, err)
+	return locked
+}
+
 func TestLockdown_Parse(t *testing.T) {
 	var testCases = []struct {
 		input             string
@@ -134,8 +142,8 @@ func TestLockdown_SetLock_ReleaseLock(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			l := newTestLockdown(t, "")
 			tt.action(t, l)
-			isLocked := l.IsLocked()
-			assert.Equal(t, tt.expectedLock, isLocked)
+			locked := isLocked(t, l)
+			assert.Equal(t, tt.expectedLock, locked)
 		})
 	}
 }
@@ -144,10 +152,10 @@ func TestLockdown_ReleaseLockOverride(t *testing.T) {
 	t.Run("release overrides an active scheduled lockdown", func(t *testing.T) {
 		l := newTestLockdown(t, "")
 		l.Schedules = []LockdownSchedule{scheduleAround(-2*time.Minute, 2*time.Minute)}
-		require.True(t, l.IsLocked(), "the schedule should lock the system")
+		require.True(t, isLocked(t, l), "the schedule should lock the system")
 
 		require.NoError(t, l.ReleaseLock())
-		assert.False(t, l.IsLocked(), "the release should suppress the scheduled lockdown")
+		assert.False(t, isLocked(t, l), "the release should suppress the scheduled lockdown")
 	})
 
 	t.Run("the schedule takes effect again once the override expires", func(t *testing.T) {
@@ -156,10 +164,10 @@ func TestLockdown_ReleaseLockOverride(t *testing.T) {
 		l.overrideDuration = 10 * time.Millisecond
 
 		require.NoError(t, l.ReleaseLock())
-		require.False(t, l.IsLocked())
+		require.False(t, isLocked(t, l))
 
 		time.Sleep(20 * time.Millisecond)
-		assert.True(t, l.IsLocked(), "the scheduled lockdown should resume after the override deadline")
+		assert.True(t, isLocked(t, l), "the scheduled lockdown should resume after the override deadline")
 	})
 
 	t.Run("no override is created without an active schedule", func(t *testing.T) {
@@ -177,18 +185,19 @@ func TestLockdown_ReleaseLockOverride(t *testing.T) {
 		l.Schedules = []LockdownSchedule{scheduleAround(-2*time.Minute, 2*time.Minute)}
 
 		require.NoError(t, l.ReleaseLock())
-		require.False(t, l.IsLocked())
+		require.False(t, isLocked(t, l))
 
 		require.NoError(t, l.SetLock())
-		assert.True(t, l.IsLocked())
+		assert.True(t, isLocked(t, l))
 	})
 }
 
-// TestLockdown_IsLockedFailsClosed verifies that an unreadable shared lock state
-// rejects deployments instead of silently letting them through during a freeze.
-func TestLockdown_IsLockedFailsClosed(t *testing.T) {
+// An unreadable shared lock must never read as unlocked: that would deploy during a freeze.
+func TestLockdown_ResolveFailsClosed(t *testing.T) {
 	l := &Lockdown{store: failingDeployLockStore{}, overrideDuration: defaultOverrideDuration}
-	assert.True(t, l.IsLocked())
+	locked, err := l.resolve()
+	assert.Error(t, err)
+	assert.True(t, locked)
 }
 
 func TestTimeWithinSchedule(t *testing.T) {
@@ -408,9 +417,9 @@ func TestLockdown_ConcurrentAccess(t *testing.T) {
 			// valid on the goroutine running the test.
 			for j := 0; j < 100; j++ {
 				assert.NoError(t, l.SetLock())
-				_ = l.IsLocked()
+				_ = isLocked(t, l)
 				assert.NoError(t, l.ReleaseLock())
-				_ = l.IsLocked()
+				_ = isLocked(t, l)
 			}
 		}()
 	}
@@ -418,7 +427,7 @@ func TestLockdown_ConcurrentAccess(t *testing.T) {
 	wg.Wait()
 
 	// No race conditions should have occurred (test passes if no data race detected with -race flag)
-	assert.False(t, l.IsLocked())
+	assert.False(t, isLocked(t, l))
 }
 
 // recoveringDeployLockStore fails its first read only.
@@ -490,7 +499,7 @@ func TestLockdown_WatchTransitions(t *testing.T) {
 	t.Run("notifies on a schedule-derived transition", func(t *testing.T) {
 		l := newTestLockdown(t, "")
 		l.Schedules = []LockdownSchedule{scheduleAround(-2*time.Minute, 2*time.Minute)}
-		assert.True(t, l.IsLocked(), "schedule should lock the system at baseline")
+		assert.True(t, isLocked(t, l), "schedule should lock the system at baseline")
 
 		stop := make(chan struct{})
 		defer close(stop)

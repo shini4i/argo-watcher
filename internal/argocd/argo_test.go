@@ -173,7 +173,7 @@ func TestArgoCheck(t *testing.T) {
 	})
 }
 
-func TestArgoIsAvailable(t *testing.T) {
+func TestArgoUnavailableReason(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
@@ -182,7 +182,7 @@ func TestArgoIsAvailable(t *testing.T) {
 		argo.Init(newTaskRepositoryMock(ctrl), newArgoApiMock(ctrl), mocks.NewMockMetricsInterface(ctrl))
 		// Optimistic default avoids a spurious "unreachable" banner before the
 		// first liveness probe runs.
-		assert.True(t, argo.IsAvailable())
+		assert.Equal(t, ReasonNone, argo.UnavailableReason())
 	})
 
 	t.Run("Check flips the cached state and mirrors the gauge", func(t *testing.T) {
@@ -210,11 +210,11 @@ func TestArgoIsAvailable(t *testing.T) {
 
 		_, err := argo.Check()
 		assert.Error(t, err)
-		assert.False(t, argo.IsAvailable())
+		assert.Equal(t, ReasonArgoCD, argo.UnavailableReason())
 
 		_, err = argo.Check()
 		assert.NoError(t, err)
-		assert.True(t, argo.IsAvailable())
+		assert.Equal(t, ReasonNone, argo.UnavailableReason())
 	})
 }
 
@@ -238,6 +238,21 @@ func TestArgoAddTask(t *testing.T) {
 
 		assert.Nil(t, newTask)
 		assert.EqualError(t, err, models.StatusArgoCDUnavailableMessage)
+	})
+
+	t.Run("names the subsystem that is down", func(t *testing.T) {
+		for reason, message := range map[string]string{
+			ReasonDatabase: "cannot connect to database",
+			ReasonBoth:     "cannot connect to database; argocd is unavailable",
+		} {
+			argo := &Argo{}
+			argo.Init(newTaskRepositoryMock(ctrl), newArgoApiMock(ctrl), mocks.NewMockMetricsInterface(ctrl))
+			argo.reason.Store(reason)
+
+			_, err := argo.AddTask(models.Task{})
+
+			assert.EqualError(t, err, message)
+		}
 	})
 
 	t.Run("Argo - Image not passed", func(t *testing.T) {

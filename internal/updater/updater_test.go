@@ -150,6 +150,7 @@ func TestIsPermanent(t *testing.T) {
 		{"transport auth failed is permanent", transport.ErrAuthorizationFailed, true},
 		{"wrapped transport auth failed is permanent", fmt.Errorf("push: %w", transport.ErrAuthorizationFailed), true},
 		{"network error is not permanent", errors.New("connection refused"), false},
+		{"SSH refusal is retryable", errors.New("ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain"), false},
 		{"push race error is not permanent", errors.New("non-fast-forward update"), false},
 		{"context deadline exceeded is retryable", context.DeadlineExceeded, false},
 	}

@@ -1675,6 +1675,23 @@ func TestAddTaskEndpoint(t *testing.T) {
 		assert.Contains(t, w.Body.String(), "lockdown is active")
 	})
 
+	t.Run("an unreadable lock refuses the task without claiming a lockdown", func(t *testing.T) {
+		lockdown, err := NewLockdown("", failingDeployLockStore{})
+		require.NoError(t, err)
+		// No repository: a task that got past the lock would panic.
+		env := &Env{lockdown: lockdown}
+		router := chi.NewRouter()
+		router.Post("/api/v1/tasks", env.addTask)
+
+		taskJSON := `{"app": "test-app", "author": "a", "project": "p", "images": [{"image": "test", "tag": "v1"}]}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks", strings.NewReader(taskJSON))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+		assert.JSONEq(t, `{"status": "down", "error": "cannot read the deploy lock from the database"}`, w.Body.String())
+	})
+
 	t.Run("returns 401 with reason when token validation fails", func(t *testing.T) {
 		// A bad token is a client mistake, not a server failure — 401, not 500.
 		// The strategy's error must surface in the response body so the client
@@ -1990,7 +2007,7 @@ func TestSetDeployLockWithKeycloak(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), "deploy lock is set")
-		assert.True(t, lockdown.IsLocked())
+		assert.True(t, isLocked(t, lockdown))
 	})
 }
 
@@ -2080,7 +2097,7 @@ func TestSetDeployLockRejectsLegacyKeycloakHeader(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
-	assert.False(t, lockdown.IsLocked())
+	assert.False(t, isLocked(t, lockdown))
 }
 
 func TestReleaseDeployLockWithKeycloak(t *testing.T) {
@@ -2139,7 +2156,7 @@ func TestReleaseDeployLockWithKeycloak(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, w.Code)
 		assert.Contains(t, w.Body.String(), "deploy lock is released")
-		assert.False(t, lockdown.IsLocked())
+		assert.False(t, isLocked(t, lockdown))
 	})
 }
 

@@ -70,7 +70,7 @@ type Argo struct {
 	api     ArgoApiInterface
 	State   state.TaskRepository
 	// reason caches which subsystem, if any, was unreachable at the most recent
-	// Check so it can be read synchronously (IsAvailable / UnavailableReason) off
+	// Check so it can be read synchronously (UnavailableReason) off
 	// any request path. An empty reason (ReasonNone) means everything is
 	// reachable. The background liveness probe keeps it fresh; AddTask gates on it
 	// and the frontend "unreachable" banner names the cause from it (issue #498).
@@ -139,15 +139,9 @@ func (argo *Argo) setReason(reason string) {
 	argo.metrics.SetStateUnavailable(reason == ReasonDatabase || reason == ReasonBoth)
 }
 
-// IsAvailable reports whether everything was reachable at the most recent Check,
-// without performing a live probe. The background liveness probe
-// (StartLivenessProbe) keeps this current, so reads never block on a live call.
-func (argo *Argo) IsAvailable() bool {
-	return argo.UnavailableReason() == ReasonNone
-}
-
 // UnavailableReason reports which subsystem was unreachable at the most recent
-// Check, or ReasonNone when everything was reachable.
+// Check, or ReasonNone when everything was reachable. The liveness probe keeps it current,
+// so reads never block on a live call.
 func (argo *Argo) UnavailableReason() string {
 	return argo.reason.Load().(string)
 }
@@ -188,7 +182,12 @@ func (argo *Argo) AddTask(task models.Task) (*models.Task, error) {
 	// ARGO_API_TIMEOUT) until the client's own HTTP timeout fires and masks the
 	// cause as a bare "context deadline exceeded" (issue #498). The liveness
 	// probe keeps this state fresh.
-	if !argo.IsAvailable() {
+	switch argo.UnavailableReason() {
+	case ReasonDatabase:
+		return nil, errors.New(models.StatusConnectionUnavailable)
+	case ReasonBoth:
+		return nil, fmt.Errorf("%s; %s", models.StatusConnectionUnavailable, models.StatusArgoCDUnavailableMessage)
+	case ReasonArgoCD:
 		return nil, errors.New(models.StatusArgoCDUnavailableMessage)
 	}
 

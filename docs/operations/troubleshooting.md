@@ -322,17 +322,17 @@ A third candidate is a proxy that rewrites `Host` to its upstream instead of pre
 
 2. On an nginx Ingress, make sure the read timeout is long enough to hold the connection open (`nginx.ingress.kubernetes.io/proxy-read-timeout`).
 
-## All deployments rejected as locked, but nobody set a lock
+## Every deployment rejected because the deploy lock cannot be read
 
-**Symptom:** every deployment is rejected with `406` and `lockdown is active, deployments are not accepted`, with no manual lock set and no scheduled window open.
+**Symptom:** every deployment is rejected with `503` and `cannot read the deploy lock from the database`.
 
-**Cause:** with `STATE_TYPE=postgres` the lock lives in the database. If it cannot be read the server fails closed and treats the unknown state as locked. Two different problems do that: the database is unreachable, or the `deploy_lock` table does not exist because migration `000006` was never applied.
+**Cause:** with `STATE_TYPE=postgres` the lock lives in the database. If it cannot be read the server cannot rule out a freeze, so it refuses deployments. Two different problems do that: the database is unreachable, or the `deploy_lock` table does not exist because migration `000006` was never applied.
 
 **How to verify**
 
 - `GET /api/v1/deploy-lock` answers `503` with `deploy lock state is unavailable`. An answer of `true` means a manual lock or a scheduled window is in force.
-- The log contains `failed to read deploy lock state, assuming locked`. The error on that line tells the two apart: a connection error for an outage, `relation "deploy_lock" does not exist` for a missing migration.
-- `/api/v1/reachability` reports the `database` reason only for a genuine outage. A healthy reachability response alongside a permanent lock points at the migration.
+- The log contains `failed to read deploy lock state`. The error on that line tells the two apart: a connection error for an outage, `relation "deploy_lock" does not exist` for a missing migration.
+- `/api/v1/reachability` reports the `database` reason only for a genuine outage. A healthy reachability response alongside this error points at the migration.
 
 **Fix:** restore connectivity, or [apply the migrations](database.md#migrations). Lock resolution returns to normal on the next successful read.
 
@@ -344,7 +344,7 @@ A third candidate is a proxy that rewrites `Host` to its upstream instead of pre
 
 - A [scheduled window](../guides/deployment-lock.md#scheduled-lockdown) is open. Releasing inside a window only suppresses it for 15 minutes.
 - The `DELETE` never reached the server: those endpoints exist only when OIDC is enabled, and require a privileged group.
-- The lock state cannot be read at all — see [the entry above](#all-deployments-rejected-as-locked-but-nobody-set-a-lock).
+- The lock state cannot be read at all — see [the entry above](#every-deployment-rejected-because-the-deploy-lock-cannot-be-read).
 
 **How to verify**
 

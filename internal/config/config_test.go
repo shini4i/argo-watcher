@@ -46,11 +46,14 @@ func TestNewServerConfig(t *testing.T) {
 		t.Setenv("JWT_SECRET", "  jwt-secret\n")
 		t.Setenv("JWT_ISSUER", "  https://ci.example.com\n")
 		t.Setenv("JWT_AUDIENCE", "  argo-watcher\n")
+		t.Setenv("WEBHOOK_AUTHORIZATION_HEADER_VALUE", "  Bearer webhook-token\n")
 		t.Setenv("STATE_TYPE", "in-memory")
 
 		cfg, err := NewServerConfig()
 
 		assert.NoError(t, err)
+		// Go refuses to send a header value containing a newline.
+		assert.Equal(t, "Bearer webhook-token", cfg.Webhook.Token)
 		assert.Equal(t, "secret-token", cfg.ArgoToken)
 		assert.Equal(t, "deploy-token", cfg.DeployToken)
 		assert.Equal(t, "jwt-secret", cfg.JWTSecret)

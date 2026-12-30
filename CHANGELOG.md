@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With Postgres, a database failover that leaves connections open but silent no longer
   stops a replica from taking over abandoned deployments, or holds up new submissions, for
   minutes. Those queries now have a time limit.
+- A deployment submitted while the database is unreachable is refused with `503` and an error
+  naming the database. It was refused with `406` and "lockdown is active", or the error
+  blamed Argo CD.
+- A newline or space around `WEBHOOK_AUTHORIZATION_HEADER_VALUE` is ignored, as it is for
+  the other tokens. A trailing newline used to make every webhook fail.
 
 ## [1.9.1] - 2026-12-28
 

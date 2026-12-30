@@ -259,7 +259,7 @@ func TestDeployLockProviderUnavailable(t *testing.T) {
 	env.CreateRouter().ServeHTTP(recorder, req)
 
 	assert.Equal(t, http.StatusServiceUnavailable, recorder.Code)
-	assert.False(t, env.lockdown.IsLocked(), "a failed authorization must not set the lock")
+	assert.False(t, isLocked(t, env.lockdown), "a failed authorization must not set the lock")
 }
 
 func TestReadAuthOpenEndpoints(t *testing.T) {

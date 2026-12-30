@@ -348,6 +348,7 @@ func NewServerConfig() (*ServerConfig, error) {
 	config.JWTSecret = strings.TrimSpace(config.JWTSecret)
 	config.JWTIssuer = strings.TrimSpace(config.JWTIssuer)
 	config.JWTAudience = strings.TrimSpace(config.JWTAudience)
+	config.Webhook.Token = strings.TrimSpace(config.Webhook.Token)
 	config.Mattermost.Token = strings.TrimSpace(config.Mattermost.Token)
 	// Group membership is matched exactly against the provider's claim, so a spaced
 	// list entry would silently deny every privileged action to that group. The client
