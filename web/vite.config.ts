@@ -50,6 +50,9 @@ export default defineConfig(({ command }) => {
       outDir: 'dist',
       // dist/ is served publicly by the Go server, so maps would expose the app's sources.
       sourcemap: false,
+      // Inlined assets become data: URLs, and the server's font-src blocks those. Some
+      // font subsets are small enough to be inlined by default.
+      assetsInlineLimit: 0,
     },
   };
 });

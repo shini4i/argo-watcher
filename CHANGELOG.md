@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/v1/tasks` accepts `status` more than once and returns the tasks in any of the
   named statuses. `GET /api/v1/tasks/{id}` now includes the task's `timeout` and `refresh`,
   as does the task list with Postgres.
+- The web UI serves its own fonts instead of loading them from Google, which saw the address
+  and browser of everyone who opened it. The UI now also looks the same without internet
+  access, and the `Content-Security-Policy` header no longer allows the Google font hosts.
 
 ### Fixed
 

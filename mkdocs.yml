@@ -1,5 +1,7 @@
 site_name: Argo Watcher
-site_url: https://argo-watcher.readthedocs.io
+# Read the Docs serves the site under a versioned path (e.g. /en/latest/), and the
+# privacy plugin builds the address of the Mermaid script from site_url.
+site_url: !ENV [READTHEDOCS_CANONICAL_URL, 'https://argo-watcher.readthedocs.io']
 site_description: Documentation for Argo Watcher - wait for an Argo CD deployment from your CI pipeline and learn whether the image you built rolled out
 site_author: Vadim Gedz
 copyright: Copyright &copy; 2023 - 2026 Vadim Gedz
@@ -15,6 +17,7 @@ extra_css:
 
 theme:
   name: 'material'
+  custom_dir: docs-overrides
   font: false
   logo: 'assets/logo.png'
   favicon: 'assets/favicon.ico'
@@ -119,9 +122,10 @@ markdown_extensions:
 
 plugins:
   - search
-  # git-committers needs the GitHub API and social fetches fonts, so both are
-  # limited to the Read the Docs build (READTHEDOCS=True there) — a local
-  # `mkdocs build --strict` must pass offline, without a token.
+  # git-committers needs the GitHub API, social fetches fonts and privacy downloads
+  # every external asset, so all three are limited to the Read the Docs build
+  # (READTHEDOCS=True there) — a local `mkdocs build --strict` must pass offline,
+  # without a token.
   - git-committers:
       repository: shini4i/argo-watcher
       branch: main
@@ -132,6 +136,10 @@ plugins:
       enabled: !ENV [READTHEDOCS, false]
       cards_layout_options:
         background_color: '#1B1B1D'
+  # Serves fonts, Mermaid and contributor avatars from the docs site itself, so
+  # reading the docs sends nothing to Google, unpkg or GitHub.
+  - privacy:
+      enabled: !ENV [READTHEDOCS, false]
   - glightbox
   - swagger-ui-tag:
       extra_css:
