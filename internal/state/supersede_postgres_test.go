@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"sync"
 	"testing"
@@ -182,13 +183,7 @@ func TestPostgresState_SingleTaskQueriesGiveUpWhenStalled(t *testing.T) {
 	env := newPostgresTestEnv(t)
 	task := env.addTask(t, sampleTask("app-stalled"))
 
-	db, err := env.state.orm.DB()
-	require.NoError(t, err)
-	tx, err := db.BeginTx(context.Background(), nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = tx.Rollback() })
-	_, err = tx.Exec("LOCK TABLE tasks IN ACCESS EXCLUSIVE MODE")
-	require.NoError(t, err)
+	tx := lockTasksTable(t, env)
 
 	started := time.Now()
 	readErr := make(chan error, 1)
@@ -199,11 +194,68 @@ func TestPostgresState_SingleTaskQueriesGiveUpWhenStalled(t *testing.T) {
 	writeErr := env.state.SetTaskStatus(task.Id, models.StatusDeployedMessage, "")
 
 	require.Error(t, writeErr)
-	err = <-readErr
+	err := <-readErr
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrTaskNotFound, "an unreadable task is not a missing one")
 	assert.Less(t, time.Since(started), 2*taskQueryTimeout)
 
 	require.NoError(t, tx.Rollback())
 	assertStatus(t, env.state, task.Id, models.StatusInProgressMessage)
+}
+
+// The reaper and the shutdown handover run each of these on one goroutine, so a statement
+// that never returned would stop this replica from taking over any deployment.
+func TestPostgresState_LeaseQueriesGiveUpWhenStalled(t *testing.T) {
+	env := newPostgresTestEnv(t)
+	task := env.addTask(t, sampleTask("app-stalled"))
+	lockTasksTable(t, env)
+
+	queries := map[string]func() error{
+		"claim expired": func() error { _, err := env.state.ClaimExpiredTasks(1); return err },
+		"claim":         func() error { return env.state.ClaimTask(task.Id) },
+		"release":       func() error { _, err := env.state.ReleaseOwnedLeases(); return err },
+		"confirm":       func() error { return env.state.RecordConfirmedApp(task.Id, []byte{1}) },
+	}
+
+	started := time.Now()
+	var wg sync.WaitGroup
+	for name, query := range queries {
+		wg.Go(func() { assert.Error(t, query(), name) })
+	}
+	wg.Wait()
+	assert.Less(t, time.Since(started), 2*taskQueryTimeout)
+}
+
+// A stalled submission must free its slot, or ten of them block every later one.
+func TestPostgresState_SubmissionGivesUpWhenStalled(t *testing.T) {
+	env := newPostgresTestEnv(t)
+	env.state.longQueryTimeout = 500 * time.Millisecond
+	lockTasksTable(t, env)
+
+	started := time.Now()
+	_, _, err := env.state.SupersedeAndAdd(sampleTask("app-stalled"), "superseded")
+
+	require.Error(t, err)
+	assert.Less(t, time.Since(started), 5*time.Second)
+	assert.Empty(t, env.state.submissions)
+
+	// Read before every submission, to tell a rollback from a deployment.
+	_, _, err = env.state.GetTasks(models.TaskFilter{EndTime: float64(time.Now().Unix())})
+	require.Error(t, err)
+	assert.Less(t, time.Since(started), 5*time.Second)
+}
+
+// lockTasksTable stalls every query on the tasks table until the test ends.
+func lockTasksTable(t *testing.T, env *postgresTestEnv) *sql.Tx {
+	t.Helper()
+
+	db, err := env.state.orm.DB()
+	require.NoError(t, err)
+	tx, err := db.BeginTx(context.Background(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	_, err = tx.Exec("LOCK TABLE tasks IN ACCESS EXCLUSIVE MODE")
+	require.NoError(t, err)
+
+	return tx
 }

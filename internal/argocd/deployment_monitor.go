@@ -300,6 +300,10 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 	// cannot clobber the last-known-good status we want to report on timeout.
 	var application *models.Application
 
+	// outageErr is the failure of the latest completed poll when ArgoCD was unreachable, nil
+	// once it answers again. While set, application is a snapshot from before the outage.
+	var outageErr error
+
 	start := time.Now()
 	refresh := monitor.resolveRefresh(task)
 	retryOptions, deadline := monitor.configureRetryOptions(task)
@@ -337,6 +341,7 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 		}
 
 		app, fetchErr := monitor.FetchApplication(ctx, task.App, refresh)
+		outageErr = currentOutage(ctx, outageErr, fetchErr)
 		if fetchErr != nil {
 			return handleApplicationFetchError(task, fetchErr)
 		}
@@ -371,13 +376,33 @@ func (monitor *DeploymentMonitor) WaitRollout(task models.Task, abandoned func()
 		return statusErr
 	})
 
-	// A nil application means no fetch ever succeeded, so the error is returned as-is for
-	// the caller to classify (e.g. connection refused -> aborted).
-	if application != nil && rolloutStateAlreadyObserved(err) {
-		err = nil
-	}
+	return application, time.Since(start), rolloutLoopError(application, outageErr, err)
+}
 
-	return application, time.Since(start), err
+// currentOutage returns the ArgoCD outage a poll that ended with fetchErr leaves in place, nil
+// when ArgoCD answered it. A poll cut off by the window closing says nothing new.
+func currentOutage(ctx context.Context, previous, fetchErr error) error {
+	if ctx.Err() != nil {
+		return previous
+	}
+	if isArgoUnavailable(fetchErr) {
+		return fetchErr
+	}
+	return nil
+}
+
+// rolloutLoopError returns what the poll loop reports for err: the outage when the window closed
+// during one, nil when application already holds the state to judge, err otherwise. Without an
+// application no fetch ever succeeded, so the caller classifies err itself.
+func rolloutLoopError(application *models.Application, outageErr, err error) error {
+	switch {
+	case outageErr != nil && errors.Is(err, context.DeadlineExceeded):
+		return outageErr
+	case application != nil && rolloutStateAlreadyObserved(err):
+		return nil
+	default:
+		return err
+	}
 }
 
 // rolloutStateAlreadyObserved reports whether err means the poll loop ended with the application's

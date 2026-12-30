@@ -47,6 +47,8 @@ type PostgresState struct {
 	retentionDays    int
 	// submissions holds one slot per submission that has a pooled connection.
 	submissions chan struct{}
+	// longQueryTimeout bounds a task listing, and a submission once it has its slot.
+	longQueryTimeout time.Duration
 }
 
 var _ TaskRepository = (*PostgresState)(nil)
@@ -77,6 +79,7 @@ func (state *PostgresState) Connect(serverConfig *config.ServerConfig) error {
 	slog.Debug("Task lease owner id assigned", "owner_id", ownerId)
 
 	state.submissions = make(chan struct{}, maxConcurrentSubmissions)
+	state.longQueryTimeout = longQueryTimeout
 
 	state.retentionEnabled = serverConfig.TaskRetentionEnabled
 	state.retentionDays = serverConfig.TaskRetentionDays
@@ -101,6 +104,11 @@ const (
 // for their application lock. An app name can be crafted to collide with a repository
 // lock, whose holder queries this pool and would otherwise deadlock with its own waiters.
 const maxConcurrentSubmissions = maxOpenConns / 2
+
+// longQueryTimeout is longer than taskQueryTimeout because a submission waits by design for
+// the others of its application, and a listing may scan a long history. It matches the web UI's
+// request timeout and stays below the CI client's 60s.
+const longQueryTimeout = 30 * time.Second
 
 // configurePool bounds the pool. Queries queue in Go once the cap is reached, which
 // is safe only because nothing holds a connection from this pool across work that
@@ -280,11 +288,15 @@ func (state *PostgresState) GetAppSummaries(filter models.TaskFilter) ([]models.
 
 // GetTasks retrieves the tasks matching filter. Empty filter values (App, Status,
 // Author, Search) are wildcards, and the Search clause mirrors models.Task.MatchesSearch.
+// It errors once the reads outlast longQueryTimeout.
 func (state *PostgresState) GetTasks(filter models.TaskFilter) ([]models.Task, int64, error) {
 	startTimeUTC := time.Unix(int64(filter.StartTime), 0).UTC()
 	endTimeUTC := time.Unix(int64(filter.EndTime), 0).UTC()
 
-	query := state.orm.Model(&state_models.TaskModel{}).Where("created > ?", startTimeUTC).Where("created <= ?", endTimeUTC)
+	ctx, cancel := context.WithTimeout(context.Background(), state.longQueryTimeout)
+	defer cancel()
+
+	query := state.orm.WithContext(ctx).Model(&state_models.TaskModel{}).Where("created > ?", startTimeUTC).Where("created <= ?", endTimeUTC)
 	if filter.App != "" {
 		query = query.Where(`"tasks"."app" = ?`, filter.App)
 	}
@@ -344,9 +356,9 @@ func (state *PostgresState) GetTasks(filter models.TaskFilter) ([]models.Task, i
 	return tasks, total, nil
 }
 
-// taskQueryTimeout bounds one read or status write of a single task. The DSN's
+// taskQueryTimeout bounds one read, status write or lease statement. The DSN's
 // connect_timeout does not cover a statement on an open connection, so a stalled one would
-// block the rollout monitor indefinitely.
+// block the rollout monitor or the reaper indefinitely.
 const taskQueryTimeout = 5 * time.Second
 
 // GetTask retrieves a task by id. It returns ErrTaskNotFound when the id is
@@ -432,10 +444,10 @@ func classifyRefusedWrite(orm *gorm.DB, id uuid.UUID) error {
 	return ErrTaskNotOwned
 }
 
-// SupersedeAndAdd serialises submissions per app with an advisory lock, then
-// cancels what the new task supersedes and inserts it in one transaction. The
-// supersede keeps its best-effort contract through a savepoint, so a failure
-// there cannot poison the insert. See the interface for the supersede rules.
+// SupersedeAndAdd serialises submissions per app with an advisory lock, then supersedes and
+// inserts in one transaction. A savepoint keeps the supersede best-effort: its failure cannot
+// poison the insert. It errors once the transaction outlasts longQueryTimeout. See the
+// interface for the supersede rules.
 func (state *PostgresState) SupersedeAndAdd(task models.Task, reason string) (*models.Task, int64, error) {
 	var (
 		added     *models.Task
@@ -446,7 +458,10 @@ func (state *PostgresState) SupersedeAndAdd(task models.Task, reason string) (*m
 	state.submissions <- struct{}{}
 	defer func() { <-state.submissions }()
 
-	err := state.orm.Transaction(func(tx *gorm.DB) error {
+	ctx, cancel := context.WithTimeout(context.Background(), state.longQueryTimeout)
+	defer cancel()
+
+	err := state.orm.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Serialised per application, so a concurrent submission for the same app
 		// waits rather than reading the set of in-progress tasks this one is about
 		// to join. Transaction-scoped: the lock is released by the commit below.

@@ -391,3 +391,23 @@ func TestPostgresStoreMarkUsedOnAnUnknownId(t *testing.T) {
 
 	assert.NoError(t, store.MarkUsed(uuid.New()))
 }
+
+// Every token-authorized submission runs these, so a stalled statement must give up by itself.
+func TestPostgresStore_SubmissionQueriesGiveUpWhenStalled(t *testing.T) {
+	db := newTestDB(t)
+	tx := db.Begin()
+	require.NoError(t, tx.Error)
+	t.Cleanup(func() { tx.Rollback() })
+	require.NoError(t, tx.Exec("LOCK TABLE app_tokens IN ACCESS EXCLUSIVE MODE").Error)
+
+	store := NewPostgresStore(db)
+	started := time.Now()
+	marked := make(chan error, 1)
+	go func() { marked <- store.MarkUsed(uuid.New()) }()
+	_, err := store.Lookup("awt_stalled")
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrNotFound, "an unreadable token is not a missing one")
+	require.Error(t, <-marked)
+	assert.Less(t, time.Since(started), 2*submissionQueryTimeout)
+}

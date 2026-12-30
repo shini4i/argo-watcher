@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A deployment whose timeout runs out while Argo CD is unreachable is marked `aborted`, with
+  the connection error as the reason. It could be marked `failed` with the application's
+  state from before the outage.
+- With Postgres, a git write-back waiting for its repository lock now waits out a database
+  restart of up to about 30 seconds. One failed query used to fail the deployment, and the
+  new image tag never reached git.
+- With Postgres, a database failover that leaves connections open but silent no longer
+  stops a replica from taking over abandoned deployments, or holds up new submissions, for
+  minutes. Those queries now have a time limit.
+
 ## [1.9.1] - 2026-12-28
 
 ### Added

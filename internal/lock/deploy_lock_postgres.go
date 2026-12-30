@@ -1,6 +1,7 @@
 package lock
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"time"
@@ -25,14 +26,18 @@ func NewPostgresDeployLockStore(db *gorm.DB) DeployLockStore {
 
 // State reads the shared deploy lock state. A missing row is reported as the
 // zero state (unlocked): the migration seeds the row, and Lock/Release recreate
-// it, so its absence means "never locked" rather than a failure.
+// it, so its absence means "never locked" rather than a failure. A read that outlasts
+// lockQueryTimeout is an error.
 func (s *PostgresDeployLockStore) State() (DeployLockState, error) {
 	var (
 		manualLock    bool
 		overrideUntil sql.NullTime
 	)
 
-	row := s.db.Raw("SELECT manual_lock, override_until FROM deploy_lock WHERE id = ?", deployLockRowID).Row()
+	ctx, cancel := context.WithTimeout(context.Background(), lockQueryTimeout)
+	defer cancel()
+
+	row := s.db.WithContext(ctx).Raw("SELECT manual_lock, override_until FROM deploy_lock WHERE id = ?", deployLockRowID).Row()
 	if err := row.Scan(&manualLock, &overrideUntil); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return DeployLockState{}, nil
@@ -57,11 +62,15 @@ func (s *PostgresDeployLockStore) Release(overrideUntil time.Time) error {
 }
 
 // write upserts the single deploy lock row. The upsert (rather than a plain
-// UPDATE) keeps the store working even if the seeded row was removed.
+// UPDATE) keeps the store working even if the seeded row was removed. A write that outlasts
+// lockQueryTimeout is an error.
 func (s *PostgresDeployLockStore) write(manualLock bool, overrideUntil time.Time) error {
 	until := sql.NullTime{Time: overrideUntil, Valid: !overrideUntil.IsZero()}
 
-	return s.db.Exec(`
+	ctx, cancel := context.WithTimeout(context.Background(), lockQueryTimeout)
+	defer cancel()
+
+	return s.db.WithContext(ctx).Exec(`
 		INSERT INTO deploy_lock (id, manual_lock, override_until)
 		VALUES (?, ?, ?)
 		ON CONFLICT (id) DO UPDATE

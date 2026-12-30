@@ -2,8 +2,10 @@ package lock
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,30 +77,155 @@ func TestPostgresLocker(t *testing.T) {
 	assert.Equal(t, expectedOrder, order, "The second goroutine should not have started until the first one committed its transaction")
 }
 
-// Acquiring is not the only way out of the poll loop: a failing probe must return its
-// error. Narrowing that exit turns a dead database into a loop that never returns —
-// reachable in normal operation, because shutdown closes this pool while waiters probe.
-func TestPostgresLocker_ProbeFailureEndsTheWait(t *testing.T) {
+// Acquiring is not the only way out of the poll loop: probes that keep failing must end
+// the wait, or a dead database turns it into a loop that never returns.
+func TestPostgresLocker_LastingProbeFailureEndsTheWait(t *testing.T) {
 	db := newLockerTestDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
-	locker := NewPostgresLocker(db)
+	locker := NewPostgresLocker(db).(*PostgresLocker)
+	locker.outageWindow = 300 * time.Millisecond
+	started := time.Now()
+	err = locker.WithLock("probe-error-key", func() error {
+		return errors.New("the callback must not run on a closed pool")
+	})
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "the callback must not run")
+	assert.Contains(t, err.Error(), "database")
+	assert.GreaterOrEqual(t, time.Since(started), 300*time.Millisecond)
+}
+
+// A database restart cuts every open connection. A write-back queued behind another must
+// outlive that, or its image tag never reaches git.
+func TestPostgresLocker_WaiterRidesOutABrokenConnection(t *testing.T) {
+	proxy := newFlakyProxy(t)
+	locker := NewPostgresLocker(proxy.db(t))
+
+	proxy.setMode(refuseConnections)
+	time.AfterFunc(time.Second, func() { proxy.setMode(forward) })
+
+	ran := false
+	require.NoError(t, locker.WithLock("broken-connection-key", func() error {
+		ran = true
+		return nil
+	}))
+	assert.True(t, ran)
+}
+
+// Losing the connection frees the advisory lock while its holder is still at work. Holders on
+// one replica share a clone on disk, so the next one must still wait for the first.
+func TestPostgresLocker_HoldersNeverOverlapAfterARestart(t *testing.T) {
+	proxy := newFlakyProxy(t)
+	locker := NewPostgresLocker(proxy.db(t))
+	key := "restart-overlap-key"
+
+	var holding atomic.Bool
+	held := make(chan struct{})
+	first := make(chan error, 1)
+	go func() {
+		first <- locker.WithLock(key, func() error {
+			holding.Store(true)
+			defer holding.Store(false)
+			close(held)
+			time.Sleep(3 * time.Second)
+			return nil
+		})
+	}()
+	<-held
+
+	proxy.setMode(refuseConnections)
+	proxy.setMode(forward)
+
+	require.NoError(t, locker.WithLock(key, func() error {
+		assert.False(t, holding.Load(), "two holders ran at once")
+		return nil
+	}))
+	require.NoError(t, <-first)
+}
+
+// A failover can leave a connection silent instead of closed. The probe must give it up.
+func TestPostgresLocker_ProbeGivesUpASilentConnection(t *testing.T) {
+	proxy := newFlakyProxy(t)
+	locker := NewPostgresLocker(proxy.db(t))
+	require.NoError(t, locker.WithLock("silent-connection-key", func() error { return nil }))
+
+	proxy.silenceOpenConnections()
+
+	started := time.Now()
+	require.NoError(t, locker.WithLock("silent-connection-key", func() error { return nil }))
+	assert.Less(t, time.Since(started), 2*lockQueryTimeout)
+}
+
+// The connection may go silent during a push. The finished work must still be reported soon.
+func TestPostgresLocker_CommitGivesUpASilentConnection(t *testing.T) {
+	proxy := newFlakyProxy(t)
+	locker := NewPostgresLocker(proxy.db(t))
+
+	calls := 0
 	done := make(chan error, 1)
 	go func() {
-		done <- locker.WithLock("probe-error-key", func() error {
-			return errors.New("the callback must not run on a closed pool")
+		done <- locker.WithLock("silent-commit-key", func() error {
+			calls++
+			proxy.silenceOpenConnections()
+			return nil
 		})
 	}()
 
 	select {
 	case err := <-done:
-		require.Error(t, err)
-		assert.NotContains(t, err.Error(), "the callback must not run")
-	case <-time.After(10 * time.Second):
-		t.Fatal("WithLock kept polling instead of returning the probe error")
+		require.NoError(t, err)
+		assert.Equal(t, 1, calls)
+	case <-time.After(2 * lockQueryTimeout):
+		t.Fatal("WithLock kept waiting for a COMMIT on a silent connection")
 	}
+}
+
+// Every connection may be busy with a write-back for longer than a probe is given. Queueing
+// for one is not an outage.
+func TestPostgresLocker_FullPoolIsNotAnOutage(t *testing.T) {
+	t.Parallel()
+	db := newLockerTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(lockMaxOpenConns)
+	locker := NewPostgresLocker(db).(*PostgresLocker)
+	locker.outageWindow = 0
+
+	var holding, finished sync.WaitGroup
+	for i := range lockMaxOpenConns {
+		holding.Add(1)
+		finished.Go(func() {
+			assert.NoError(t, locker.WithLock(fmt.Sprintf("full-pool-key-%d", i), func() error {
+				holding.Done()
+				time.Sleep(lockQueryTimeout + time.Second)
+				return nil
+			}))
+		})
+	}
+	holding.Wait()
+
+	assert.NoError(t, locker.WithLock("full-pool-waiter-key", func() error { return nil }))
+	finished.Wait()
+}
+
+// The probe's time limit must not run on into the work done under the lock.
+func TestPostgresLocker_CallbackMayOutlastTheProbeLimit(t *testing.T) {
+	t.Parallel()
+	db := newLockerTestDB(t)
+	locker := NewPostgresLocker(db)
+	key := "long-callback-key"
+
+	require.NoError(t, locker.WithLock(key, func() error {
+		time.Sleep(lockQueryTimeout + 500*time.Millisecond)
+
+		var free bool
+		require.NoError(t, db.Raw("SELECT pg_try_advisory_xact_lock(?)", GenerateLockID(key)).Scan(&free).Error)
+		assert.False(t, free, "the lock must be held for as long as the callback runs")
+		return nil
+	}))
 }
 
 // newLockerTestDB opens the shared integration database, or skips the test.
@@ -211,7 +338,8 @@ func TestPostgresLocker_WaiterDoesNotPinAConnection(t *testing.T) {
 
 	<-held
 	go func() {
-		done <- locker.WithLock(key, func() error { return nil })
+		// A second locker stands for another replica, which only the database holds back.
+		done <- NewPostgresLocker(db).WithLock(key, func() error { return nil })
 	}()
 
 	select {
