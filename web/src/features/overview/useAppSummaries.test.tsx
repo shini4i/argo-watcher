@@ -311,8 +311,11 @@ describe('useAppSummaries', () => {
   });
 
   // A proxy's login page answers 200 with HTML; zeros would read as "all clear".
-  it('treats a success without JSON as a failure', async () => {
-    httpClient.mockImplementation(() => ok(undefined));
+  it.each([
+    ['JSON', undefined],
+    ['a list of applications', {}],
+  ])('treats a success without %s as a failure', async (_missing, body) => {
+    httpClient.mockImplementation(() => ok(body));
 
     const { result } = renderHook(() => useAppSummaries('24h'), { wrapper: newWrapper() });
 

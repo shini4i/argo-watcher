@@ -38,7 +38,7 @@ const NO_RANGE: TimeRange = { start: 0, end: 0 };
  * @param window the overview window
  * @returns the rows and the range they were counted over
  * @throws HttpError when the body reports a soft error, or with status 0 when a 2xx
- * carried no JSON
+ * carried no application list
  */
 const fetchAppSummaries = async (window: OverviewWindow): Promise<AppSummariesAnswer> => {
   // The range is pinned per fetch rather than per render, so a re-render
@@ -47,16 +47,16 @@ const fetchAppSummaries = async (window: OverviewWindow): Promise<AppSummariesAn
   const range: TimeRange = { start: end - WINDOW_SECONDS[window], end };
   const query = buildQueryString({ from_timestamp: range.start, to_timestamp: range.end });
   const { data, status } = await httpClient<AppSummariesResponse>(`/api/v1/apps/summary${query}`);
-  // A 2xx without JSON is an intermediary answering, not an estate without applications.
-  if (!data) {
-    throw new HttpError('The server returned no application data', 0);
-  }
   // A soft error in the body means the aggregate failed; surfacing it as an
   // error keeps the page from rendering zeros as if they were counts.
-  if (data.error) {
+  if (data?.error) {
     throw new HttpError(data.error, status, data);
   }
-  return { apps: data.apps ?? [], range };
+  // The server always sends the list, so its absence means an intermediary answered.
+  if (!data?.apps) {
+    throw new HttpError('The server returned no application data', 0);
+  }
+  return { apps: data.apps, range };
 };
 
 /**
