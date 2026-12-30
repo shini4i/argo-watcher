@@ -56,3 +56,43 @@ test('a phone-width window scrolls the application list, not the page', async ({
   );
   expect(overflow).toBe(0);
 });
+
+// Zeros here would read as "all clear" while a proxy's login page is answering.
+test('an answer that is not JSON shows an error, never zeros', async ({ page }) => {
+  await page.route('**/api/v1/apps/summary?*', route =>
+    route.fulfill({ status: 200, contentType: 'text/html', body: '<html>Sign in</html>' }),
+  );
+
+  await page.goto('/overview');
+
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await expect(page.getByText('No deployments in this window')).toHaveCount(0);
+});
+
+test('an open overview picks up new deployments by itself', async ({ page }) => {
+  let apps: unknown[] = [];
+  await page.route('**/api/v1/apps/summary?*', route =>
+    route.fulfill({ json: { apps, total_apps: apps.length } }),
+  );
+  await page.clock.install();
+  await page.goto('/overview');
+  await expect(page.getByText('No deployments in this window')).toBeVisible();
+
+  apps = [
+    {
+      app: 'late-arrival',
+      project: 'e2e',
+      total: 1,
+      failed: 0,
+      running: 0,
+      deployed: 1,
+      median_duration_seconds: 5,
+      last_created: Math.floor(Date.now() / 1000),
+      last_status: 'deployed',
+      recent_statuses: ['deployed'],
+    },
+  ];
+  await page.clock.fastForward('01:01');
+
+  await expect(page.getByRole('link', { name: /^late-arrival\b/ })).toBeVisible();
+});
