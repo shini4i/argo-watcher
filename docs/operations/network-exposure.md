@@ -49,6 +49,16 @@ Five things stay open by design, and OIDC does not change any of them:
 - **`/livez`, `/readyz`.** The kubelet cannot perform an OIDC flow.
 - **`/metrics`.** Prometheus cannot perform an OIDC flow. It is served on `METRICS_PORT`, so an ingress routed to the API port does not publish it.
 
+## What Argo Watcher contacts
+
+Argo Watcher sends no telemetry and does not check for updates. The server connects only to the systems you configure: Argo CD, the database, the Git repositories it commits to, the OIDC provider and the [notification](../guides/notifications.md) destinations.
+
+The Web UI loads its fonts, scripts and styles from the server itself. With [OIDC](../guides/oidc.md) enabled, the browser also contacts:
+
+- **The OIDC provider**, to sign in and renew the session.
+- **The host of the user's avatar**, when the provider sends a `picture` claim. Some providers host avatars on a third-party domain. To avoid the request, stop the provider sending that claim.
+- **gravatar.com**, only when you set `OIDC_GRAVATAR_FALLBACK=true`. It is off by default.
+
 ## What to put in front
 
 Argo Watcher expects something else to decide who reaches it. In rough order of what most installs need:

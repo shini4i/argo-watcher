@@ -144,9 +144,9 @@ func TestContentSecurityPolicyDirectives(t *testing.T) {
 		"frame-ancestors": "'none'",
 		"frame-src":       "'none'",
 		// emotion (MUI) and swagger-ui both inject stylesheets and style attributes,
-		// and the Web UI loads its font from Google Fonts.
-		"style-src": "'self' 'unsafe-inline' https://fonts.googleapis.com",
-		"font-src":  "'self' https://fonts.gstatic.com",
+		// which a nonce cannot cover.
+		"style-src": "'self' 'unsafe-inline'",
+		"font-src":  "'self'",
 		// Avatars come from the OIDC `picture` claim or Gravatar, and swagger-ui's
 		// stylesheet embeds data: images.
 		"img-src": "'self' data: https:",

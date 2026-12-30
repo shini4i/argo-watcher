@@ -15,9 +15,9 @@ import (
 const cspHead = "default-src 'self'; " +
 	"script-src 'self'; " +
 	// emotion (MUI) and swagger-ui inject stylesheets and style attributes, and a
-	// nonce cannot cover the attributes. Google Fonts is loaded by web/index.html.
-	"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-	"font-src 'self' https://fonts.gstatic.com; " +
+	// nonce cannot cover the attributes.
+	"style-src 'self' 'unsafe-inline'; " +
+	"font-src 'self'; " +
 	// An avatar comes from the OIDC `picture` claim or Gravatar, so its host is not
 	// known here; swagger-ui's stylesheet embeds data: images.
 	"img-src 'self' data: https:; " +

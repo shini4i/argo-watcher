@@ -98,6 +98,10 @@ jobs:
           scanners: vuln
           severity: HIGH,CRITICAL
           exit-code: '1'
+        env:
+          # The two share one request to check.trivy.dev, so both must be off.
+          TRIVY_DISABLE_TELEMETRY: 'true'
+          TRIVY_SKIP_VERSION_CHECK: 'true'
 
   retirejs:
     name: retire.js (bundled JavaScript libraries)
