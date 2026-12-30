@@ -116,7 +116,7 @@ func (env *Env) listRepoCaches(w http.ResponseWriter, r *http.Request) {
 func (env *Env) hasDeploymentsInProgress() (bool, error) {
 	_, total, err := env.argo.State.GetTasks(models.TaskFilter{
 		EndTime:       float64(time.Now().Add(24 * time.Hour).Unix()),
-		Status:        models.StatusInProgressMessage,
+		Statuses:      []string{models.StatusInProgressMessage},
 		ValidatedOnly: true,
 		Limit:         1,
 	})

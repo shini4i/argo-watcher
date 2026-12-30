@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ const anyLimit = -1
 // — a caller's search term would narrow the history and pick a wrong target.
 func deployedHistoryFilter(app string, limit int) gomock.Matcher {
 	return gomock.Cond(func(filter models.TaskFilter) bool {
-		if filter.App != app || filter.Status != models.StatusDeployedMessage {
+		if filter.App != app || !slices.Equal(filter.Statuses, []string{models.StatusDeployedMessage}) {
 			return false
 		}
 		if filter.Offset != 0 || filter.Search != "" {

@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `GET /api/v1/tasks` accepts `status` more than once and returns the tasks in any of the
+  named statuses. `GET /api/v1/tasks/{id}` now includes the task's `timeout` and `refresh`,
+  as does the task list with Postgres.
+
 ### Fixed
 
+- **Deploy this version again** keeps the original deployment's refresh setting, and its
+  timeout when that is longer than the server's default. Both were lost, so rolling back a
+  slow application could be reported as failed while it was still progressing.
+- The **Failed** filter on the task list, and its count, include every failed deployment.
+  Those marked `aborted` were left out, although the list shows them in red.
+- Changing one filter on a history page opened from a link remembers only that filter. The
+  link's date range was remembered too, and hid newer deployments on later visits.
 - A deployment whose timeout runs out while Argo CD is unreachable is marked `aborted`, with
   the connection error as the reason. It could be marked `failed` with the application's
   state from before the outage.

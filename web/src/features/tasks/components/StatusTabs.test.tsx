@@ -65,6 +65,16 @@ describe('StatusTabs', () => {
     await expectTabCounts('11', '3', '7');
   });
 
+  it('counts every status the UI marks as failed under Failed', async () => {
+    const statuses = ['failed', 'aborted', 'argocd is unavailable', 'cancelled', 'app not found', 'deployed'];
+    fetchTasks.mockResolvedValue({
+      data: statuses.map((status, index) => ({ id: String(index), status })),
+      total: statuses.length,
+    });
+    renderTabs();
+    await expectTabCounts('6', '0', '3');
+  });
+
   // Every pill comes from the status-agnostic count query, not the list.
   it('keeps every count independent of the selected status tab', async () => {
     renderTabs({ value: 'failed', filter: { app: 'demo', status: 'failed' } });

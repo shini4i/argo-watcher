@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,7 +46,7 @@ type repoCapture struct {
 // expecting it cannot silently absorb a query for a different app or status.
 func deployedHistoryOf(app string) gomock.Matcher {
 	return gomock.Cond(func(filter models.TaskFilter) bool {
-		return filter.App == app && filter.Status == models.StatusDeployedMessage
+		return filter.App == app && slices.Equal(filter.Statuses, []string{models.StatusDeployedMessage})
 	})
 }
 
@@ -429,7 +430,7 @@ func TestGetStateForwardsFilters(t *testing.T) {
 
 	req, err := http.NewRequest(
 		http.MethodGet,
-		"/api/v1/tasks?from_timestamp=0&app=checkout-api&status=in+progress&search=+v1.2.3+",
+		"/api/v1/tasks?from_timestamp=0&app=checkout-api&status=failed&status=aborted&status=failed&status=&search=+v1.2.3+",
 		nil,
 	)
 	require.NoError(t, err)
@@ -439,7 +440,7 @@ func TestGetStateForwardsFilters(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "checkout-api", capture.lastFilter.App)
-	assert.Equal(t, "in progress", capture.lastFilter.Status)
+	assert.Equal(t, []string{"failed", "aborted"}, capture.lastFilter.Statuses)
 	assert.Equal(t, "v1.2.3", capture.lastFilter.Search)
 }
 
@@ -509,6 +510,7 @@ func TestGetStateRejectsUnknownStatus(t *testing.T) {
 		status   string
 		expected int
 	}{
+		{name: "unknown status after a known one rejected", status: "failed&status=pending", expected: http.StatusBadRequest},
 		{name: "unknown status rejected", status: "pending", expected: http.StatusBadRequest},
 		{name: "case-sensitive rejection", status: "In Progress", expected: http.StatusBadRequest},
 		{name: "empty status accepted", status: "", expected: http.StatusOK},
@@ -519,7 +521,7 @@ func TestGetStateRejectsUnknownStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			query := "?from_timestamp=0"
 			if tc.status != "" {
-				query += "&status=" + url.QueryEscape(tc.status)
+				query += "&status=" + strings.ReplaceAll(tc.status, " ", "+")
 			}
 			req, err := http.NewRequest(http.MethodGet, "/api/v1/tasks"+query, nil)
 			require.NoError(t, err)
@@ -1541,6 +1543,25 @@ func TestGetTaskStatusEndpoint(t *testing.T) {
 		// UI cannot tell a rollback apart from an ordinary deployment.
 		assert.Contains(t, w.Body.String(), `"is_rollback":true`)
 		assert.Contains(t, w.Body.String(), `"rollback_target_id":"previous-task-id"`)
+	})
+
+	t.Run("carries the overrides a redeploy repeats", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		repo, _ := newRepo(ctrl)
+		refresh := false
+		repo.EXPECT().GetTask(gomock.Any()).Return(&models.Task{Id: "id", Timeout: 3600, Refresh: &refresh}, nil)
+		argo := &argocd.Argo{}
+		argo.Init(repo, newArgoAPI(ctrl), newMetrics(ctrl))
+		env := &Env{argo: argo}
+
+		router := chi.NewRouter()
+		router.Get("/api/v1/tasks/{id}", env.getTaskStatus)
+
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/tasks/id", nil))
+
+		assert.Contains(t, w.Body.String(), `"timeout":3600`)
+		assert.Contains(t, w.Body.String(), `"refresh":false`)
 	})
 
 	t.Run("returns 404 when task not found", func(t *testing.T) {

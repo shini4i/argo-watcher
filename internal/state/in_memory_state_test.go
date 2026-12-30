@@ -84,13 +84,19 @@ func TestInMemoryState_GetTasks(t *testing.T) {
 	})
 
 	t.Run("filters by status", func(t *testing.T) {
-		tasks, total, _ := state.GetTasks(models.TaskFilter{StartTime: now - 10, EndTime: now + 10, Status: models.StatusInProgressMessage})
+		tasks, total, _ := state.GetTasks(models.TaskFilter{StartTime: now - 10, EndTime: now + 10, Statuses: []string{models.StatusInProgressMessage}})
 		assert.Len(t, tasks, 2)
 		assert.Equal(t, int64(2), total)
 	})
 
+	t.Run("matches any of several statuses", func(t *testing.T) {
+		_, total, _ := state.GetTasks(models.TaskFilter{StartTime: now - 10, EndTime: now + 10,
+			Statuses: []string{models.StatusFailedMessage, models.StatusInProgressMessage}})
+		assert.Equal(t, int64(2), total)
+	})
+
 	t.Run("returns empty for non-matching status", func(t *testing.T) {
-		tasks, total, _ := state.GetTasks(models.TaskFilter{StartTime: now - 10, EndTime: now + 10, Status: "deployed"})
+		tasks, total, _ := state.GetTasks(models.TaskFilter{StartTime: now - 10, EndTime: now + 10, Statuses: []string{"deployed"}})
 		assert.Empty(t, tasks)
 		assert.Equal(t, int64(0), total)
 	})

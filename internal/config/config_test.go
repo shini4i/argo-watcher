@@ -514,6 +514,14 @@ func TestServerConfig_JSONOIDCKey(t *testing.T) {
 	assert.NotContains(t, string(withPolicy), "require_task_read_auth")
 }
 
+// The redeploy button compares a task's stored timeout with this value.
+func TestServerConfig_JSONCarriesTheDeploymentTimeout(t *testing.T) {
+	jsonBytes, err := json.Marshal(&ServerConfig{DeploymentTimeout: 900})
+
+	require.NoError(t, err)
+	assert.Contains(t, string(jsonBytes), `"deployment_timeout":900`)
+}
+
 func TestServerConfig_JSONExcludesSensitiveFields(t *testing.T) {
 	databaseConfig := DatabaseConfig{}
 	config := &ServerConfig{

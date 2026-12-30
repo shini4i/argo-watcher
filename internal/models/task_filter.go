@@ -12,8 +12,8 @@ type TaskFilter struct {
 	EndTime float64
 	// App matches the application name exactly.
 	App string
-	// Status matches the task status exactly.
-	Status string
+	// Statuses keeps the tasks in any of these statuses; empty means every status.
+	Statuses []string
 	// ValidatedOnly keeps only tasks that presented a valid credential.
 	ValidatedOnly bool
 	// Search matches a case-insensitive substring of the app name, the author,

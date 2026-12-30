@@ -270,4 +270,8 @@ describe('buildQueryString', () => {
   it('skips empty parameters and encodes values', () => {
     expect(buildQueryString({ a: 1, b: '', c: 'value with space' })).toBe('?a=1&c=value+with+space');
   });
+
+  it('repeats the key for every entry of a list', () => {
+    expect(buildQueryString({ status: ['failed', 'aborted'] })).toBe('?status=failed&status=aborted');
+  });
 });

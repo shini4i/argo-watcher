@@ -695,6 +695,32 @@ describe('TaskShow', () => {
     expect((options as { headers?: Record<string, string> }).headers).toBeUndefined();
   });
 
+  it.each([
+    { name: 'a timeout above the default', stored: 3600, serverDefault: 900, sent: 3600 },
+    { name: 'no timeout when the default has been raised since', stored: 300, serverDefault: 900, sent: undefined },
+    { name: 'the timeout when the default is unknown', stored: 300, serverDefault: undefined, sent: 300 },
+  ])('redeploys with $name, and the refresh override', async ({ stored, serverDefault, sent }) => {
+    configResponse = { oidc: { enabled: false }, deployment_timeout: serverDefault };
+    mockUseTask.mockReturnValue({
+      data: { ...buildTask({ status: 'deployed' }), timeout: stored, refresh: false },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    await renderWithRouter('/task/task-1');
+    fireEvent.click(screen.getByRole('button', { name: /Deploy this version again/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Roll back$/ }));
+
+    await waitFor(() => expect(mockHttpClient).toHaveBeenCalledWith('/api/v1/tasks', expect.any(Object)));
+    const [, options] = mockHttpClient.mock.calls.find(([url]) => url === '/api/v1/tasks') as [
+      string,
+      { body: Record<string, unknown> },
+    ];
+    expect(options.body.refresh).toBe(false);
+    expect(options.body.timeout).toBe(sent);
+  });
+
   it('disables rollback button when deploy lock active', async () => {
     mockUseDeployLockState.mockReturnValue(true);
     mockUseTask.mockReturnValue({

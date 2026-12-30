@@ -132,7 +132,10 @@ type TaskStatus struct {
 	// rollback apart from an ordinary deployment and link to what it returned to.
 	IsRollback       bool   `json:"is_rollback,omitempty"`
 	RollbackTargetId string `json:"rollback_target_id,omitempty"`
-	Error            string `json:"error,omitempty"`
+	// The overrides the task was accepted with, so the Web UI can redeploy with the same ones.
+	Timeout int    `json:"timeout,omitempty"`
+	Refresh *bool  `json:"refresh,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 type ArgoApiErrorResponse struct {

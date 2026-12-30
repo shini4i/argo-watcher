@@ -63,7 +63,7 @@ const filterTasks = (tasks: StubTask[], params: URLSearchParams): StubTask[] => 
   const from = Number(params.get('from_timestamp') ?? 0);
   const to = Number(params.get('to_timestamp') ?? Number.POSITIVE_INFINITY);
   const app = params.get('app');
-  const status = params.get('status');
+  const statuses = params.getAll('status');
   const author = params.get('author')?.toLowerCase();
   const search = params.get('search')?.toLowerCase();
 
@@ -73,7 +73,7 @@ const filterTasks = (tasks: StubTask[], params: URLSearchParams): StubTask[] => 
       task.created > from &&
       task.created <= to &&
       (!app || task.app === app) &&
-      (!status || task.status === status) &&
+      (statuses.length === 0 || statuses.includes(task.status)) &&
       (!author || task.author.toLowerCase() === author) &&
       (!search || haystack.some(value => value.toLowerCase().includes(search)))
     );

@@ -100,7 +100,7 @@ func TestInMemoryState_GetAppSummaries_HonoursOnlyTheWindow(t *testing.T) {
 		StartTime: 100,
 		EndTime:   1000,
 		App:       "checkout",
-		Status:    models.StatusFailedMessage,
+		Statuses:  []string{models.StatusFailedMessage},
 	}
 	summaries, err := state.GetAppSummaries(filter)
 	require.NoError(t, err)

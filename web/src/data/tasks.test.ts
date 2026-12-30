@@ -69,6 +69,18 @@ describe('fetchTasks', () => {
     expect(params.get('to_timestamp')).toBe('200');
   });
 
+  it.each([
+    ['failed', ['failed', 'aborted', 'argocd is unavailable', 'cannot connect to database', 'failed to login to argocd']],
+    ['aborted', ['aborted']],
+    ['nonsense', []],
+  ])('asks for the statuses behind the %s filter', async (status, sent) => {
+    httpClient.mockReturnValue(answer({ tasks: [], total: 0 }));
+
+    await fetchTasks({ page: 1, perPage: 5, filter: { status } });
+
+    expect(paramsOf(httpClient.mock.calls[0][0] as string).getAll('status')).toEqual(sent);
+  });
+
   it('returns the rows and a total that defaults to zero', async () => {
     httpClient.mockReturnValue(answer({ tasks: [{ id: '1' }] }));
 

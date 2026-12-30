@@ -151,13 +151,17 @@ func TestPostgresState_GetTasks(t *testing.T) {
 	assert.Len(t, tasks, 1)
 	assert.Equal(t, int64(1), total)
 
-	tasks, total, _ = env.state.GetTasks(models.TaskFilter{StartTime: start, EndTime: end, Status: models.StatusInProgressMessage})
+	tasks, total, _ = env.state.GetTasks(models.TaskFilter{StartTime: start, EndTime: end, Statuses: []string{models.StatusInProgressMessage}})
 	assert.Len(t, tasks, 3)
 	assert.Equal(t, int64(3), total)
 
-	tasks, total, _ = env.state.GetTasks(models.TaskFilter{StartTime: start, EndTime: end, Status: "deployed"})
+	tasks, total, _ = env.state.GetTasks(models.TaskFilter{StartTime: start, EndTime: end, Statuses: []string{"deployed"}})
 	assert.Empty(t, tasks)
 	assert.Equal(t, int64(0), total)
+
+	_, total, _ = env.state.GetTasks(models.TaskFilter{StartTime: start, EndTime: end,
+		Statuses: []string{"deployed", models.StatusInProgressMessage}})
+	assert.Equal(t, int64(3), total)
 }
 
 // The sweep's status is a SQL literal so a generic plan can use the partial index;

@@ -5,6 +5,7 @@ import { useAccessCheckedRead } from '../../../auth/useAccessCheckedRead';
 import { fetchTasks, type TaskListQueryFilter } from '../../../data/tasks';
 import { TASK_LISTS_KEY } from '../useTaskList';
 import { tokens } from '../../../theme/tokens';
+import { isFailedStatus } from '../utils/statusPresentation';
 import { PillTabs, type PillTabSpec } from './PillTabs';
 
 interface StatusTabsProps {
@@ -18,13 +19,12 @@ interface StatusTabsProps {
 interface TabSpec {
   readonly id: string | null;
   readonly label: string;
-  readonly statusFilter?: string;
 }
 
 const TABS: ReadonlyArray<TabSpec> = [
   { id: null, label: 'All' },
-  { id: 'in progress', label: 'In progress', statusFilter: 'in progress' },
-  { id: 'failed', label: 'Failed', statusFilter: 'failed' },
+  { id: 'in progress', label: 'In progress' },
+  { id: 'failed', label: 'Failed' },
 ];
 
 // staleTime only dedupes mounts and tab switches: the toolbar's refresh
@@ -113,7 +113,7 @@ export const StatusTabs = ({ value, onChange, filter }: StatusTabsProps) => {
   const counts: Record<string, number> = {
     all: total,
     'in progress': statusCounts.get('in progress') ?? 0,
-    failed: statusCounts.get('failed') ?? 0,
+    failed: [...statusCounts].reduce((sum, [status, count]) => (isFailedStatus(status) ? sum + count : sum), 0),
   };
 
   const pillTabs: PillTabSpec[] = TABS.map(tab => {

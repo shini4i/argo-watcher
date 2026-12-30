@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ParsedLocation } from '@tanstack/react-router';
-import { useLocation } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { TestRouter, routerReady } from '../../../test/TestRouter';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { blockStorageAccess } from '../../../test/blockStorage';
@@ -63,9 +63,15 @@ const sampleTasks: Task[] = [
 ];
 
 let capturedLocation: ParsedLocation | undefined;
+/** Opens History as the top bar's link does, without a search. */
+let openHistory: () => Promise<void>;
 
 const LocationObserver = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    openHistory = () => act(() => navigate({ to: '/history', search: {} }));
+  }, [navigate]);
   useEffect(() => {
     capturedLocation = location;
   }, [location]);
@@ -180,6 +186,50 @@ describe('HistoryFilters', () => {
 
     expect(listFilter()).toEqual({ app: 'linked' });
     expect(localStorage.getItem('historyTasks.app')).toBe('stored');
+  });
+
+  it('remembers only the filter that was changed on a linked page', async () => {
+    localStorage.setItem('historyTasks.app', 'stored');
+    await renderFilters('/history?app=linked&startDate=100&endDate=200');
+
+    fireEvent.change(screen.getByTestId('app-filter'), { target: { value: 'other' } });
+    await waitFor(() => expect(listFilter()).toEqual({ app: 'other', start: 100, end: 200 }));
+    expect(localStorage.getItem('historyTasks.app')).toBe('other');
+    expect(localStorage.getItem('historyTasks.start')).toBeNull();
+    expect(localStorage.getItem('historyTasks.end')).toBeNull();
+  });
+
+  it('keeps the remembered app when a range is picked on a linked page', async () => {
+    localStorage.setItem('historyTasks.app', 'stored');
+    await renderFilters('/history?app=linked');
+
+    fireEvent.click(screen.getByRole('button', { name: 'choose-range' }));
+    await waitFor(() => expect(localStorage.getItem('historyTasks.start')).toBe('1700000000'));
+    expect(listFilter()).toMatchObject({ app: 'linked' });
+    expect(localStorage.getItem('historyTasks.app')).toBe('stored');
+  });
+
+  it('drops a linked range when History is opened again in the same session', async () => {
+    await renderFilters('/history?startDate=100&endDate=200');
+    fireEvent.change(screen.getByTestId('app-filter'), { target: { value: 'other' } });
+    await waitFor(() => expect(listFilter()).toEqual({ app: 'other', start: 100, end: 200 }));
+
+    await openHistory();
+
+    await waitFor(() => expect(listFilter()).toEqual({ app: 'other' }));
+  });
+
+  it('keeps a remembered filter in the URL and the session when another one changes', async () => {
+    localStorage.setItem('historyTasks.app', 'beta');
+    await renderFilters('/history');
+
+    fireEvent.click(screen.getByRole('button', { name: 'choose-range' }));
+    await waitFor(() => expect(capturedLocation?.searchStr).toContain('startDate=1700000000'));
+    expect(capturedLocation?.searchStr).toContain('app=beta');
+
+    await openHistory();
+
+    await waitFor(() => expect(listFilter()).toEqual({ app: 'beta', start: 1700000000, end: 1700100000 }));
   });
 
   it('remembers a picked range, and forgets it once removed', async () => {
